@@ -1,0 +1,83 @@
+import type { EditBrief } from "../presets/schema.ts";
+import { CutPlanSchema, type CutPlan, type CutSegment, type KeepPause } from "./schema.ts";
+import { round3, type Span } from "./speech.ts";
+
+/** Below this confidence a human should look. */
+export const REVIEW_BELOW = 0.6;
+/** A pause is shortened only if that saves this much; otherwise it plays whole. */
+export const MIN_PAUSE_CUT_SEC = 0.5;
+
+export interface PlanWarning {
+  code: "story_order" | "unreliable_time" | "not_transcribed" | "over_target" | "pause_not_found" | "no_music" | "music_repeats";
+  message: string;
+}
+
+/** A segment and the span it plays in its clip (-1 for footage without speech). */
+export interface Placed {
+  index: number;
+  segment: CutSegment;
+}
+
+export function newSegment(clipId: string, sentenceIds: string[], start: number, end: number, reason: string, confidence: number): CutSegment {
+  return { clipId, sentenceIds, start, end, reason, confidence, takeRank: null, alternatives: [], review: confidence < REVIEW_BELOW };
+}
+
+export interface AssembleInput {
+  /** In timeline order. The segments' edges change where pauses are shortened. */
+  placed: Placed[];
+  spans: ReadonlyMap<string, Span[]>;
+  brief: EditBrief;
+  dropped: CutPlan["dropped"];
+  keepPauses: KeepPause[];
+  createdAt?: string;
+  /** Receives marks that match no pause. */
+  warnings: PlanWarning[];
+}
+
+/** The last step of every plan, whoever chose the segments: shortens the pauses and adds everything up. */
+export function assemblePlan({ placed, spans, brief, dropped, keepPauses, createdAt, warnings }: AssembleInput): CutPlan {
+  const { params } = brief;
+  // Pauses between (or inside) sentences that play one after the other, as they were recorded.
+  const pauses: CutPlan["pauses"] = [];
+  const found = new Set<KeepPause>();
+  for (let i = 1; i < placed.length; i++) {
+    const [a, b] = [placed[i - 1]!, placed[i]!];
+    const { clipId } = a.segment;
+    if (b.segment.clipId !== clipId || a.index < 0 || b.index !== a.index + 1) continue;
+    const s = spans.get(clipId)!;
+    const [from, to] = [s[a.index]!.end, s[b.index]!.start];
+    const gap = to - from;
+    const marks = keepPauses.filter((k) => k.clipId === clipId && k.time >= from && k.time <= to);
+    for (const m of marks) found.add(m);
+    const mark = marks.at(-1);
+    // A pause is only shortened where it saves at least MIN_PAUSE_CUT_SEC: a cut inside one shot is a visible jump, and
+    // 59 cuts of 0.02–0.4 s in a 4-minute vlog played as stutter (found on real footage).
+    const shorter = Math.min(gap, params.maxPauseSec);
+    const kept = mark ? Math.min(gap, mark.keepSec ?? gap) : gap - shorter >= MIN_PAUSE_CUT_SEC ? shorter : gap;
+    const whole = kept === gap;
+    const half = kept / 2;
+    a.segment.end = round3(from + half);
+    b.segment.start = whole ? a.segment.end : round3(to - half);
+    if (gap > params.maxPauseSec) pauses.push({ clipId, start: round3(from), end: round3(to), keptSec: round3(kept) });
+  }
+  for (const k of keepPauses) {
+    if (found.has(k)) continue;
+    const here = pauses.filter((p) => p.clipId === k.clipId).map((p) => `${p.start}–${p.end}`);
+    warnings.push({ code: "pause_not_found", message: `No pause between or inside kept sentences at ${k.time}s in ${k.clipId}${here.length ? ` (long pauses there: ${here.join(", ")})` : ""}. The mark is saved but has no effect.` });
+  }
+
+  const segments = placed.map((u) => u.segment);
+  return CutPlanSchema.parse({
+    schema: "siftcut.cut_plan",
+    version: 1,
+    createdAt: createdAt ?? new Date().toISOString(),
+    briefPresetId: brief.presetId,
+    params,
+    targetDurationSec: params.targetDurationSec,
+    segments,
+    dropped,
+    keepPauses,
+    pauses,
+    totalDurationSec: round3(segments.reduce((sum, s) => sum + s.end - s.start, 0)),
+  } satisfies CutPlan);
+}

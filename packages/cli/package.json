@@ -1,0 +1,16 @@
+{
+  "name": "@siftcut/cli",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "bin": {
+    "siftcut": "./src/index.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@siftcut/core": "workspace:*",
+    "commander": "^13.1.0",
+    "zod": "^3.25.76"
+  }
+}

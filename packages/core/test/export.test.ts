@@ -1,0 +1,938 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, extname, join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DROP_KINDS, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, subtitleLines, taiwanese, titlePieces, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
+import type { TakeGroup } from "../src/takes/schema.ts";
+import type { Sentence, Transcript } from "../src/transcribe/schema.ts";
+import { samplesAt } from "../src/export/timeline.ts";
+import { toMarkersEdl } from "../src/export/markers-edl.ts";
+import { chapterMarkers } from "../src/export/review.ts";
+import type { Manifest } from "../src/manifest/schema.ts";
+import { getClip, saveClipSummary } from "../src/director/index.ts";
+import { checkCutPlan, createCutPlan, readCutPlan, type CutPlan, type CutSegment } from "../src/plan/index.ts";
+import { PACING_TABLE, createEditBrief, writeEditBrief } from "../src/presets/index.ts";
+import { scanFolder } from "../src/scan.ts";
+import { cmp, div, framesToSeconds, mul, parseRational, rat, toNumber, toString, type Rational } from "../src/time/rational.ts";
+import { buildTranscript } from "../src/transcribe/index.ts";
+import { readWavMono16 } from "../src/transcribe/wav.ts";
+import type { Word } from "../src/transcribe/whisper.ts";
+import { FOOTAGE_DIR, GENERATED_DIR, VOICE_DIR, type ExpectedClip, type VoiceScript } from "../../../scripts/gen-fixtures.ts";
+
+// ---------------------------------------------------------------------------
+// A fixed project covering what real footage mixes; no files are read, so the golden files are the same everywhere.
+// ---------------------------------------------------------------------------
+
+const media = (clipId: string, path: string, fps: string, seconds: number, more: Partial<ExportMedia> & { timecode?: string } = {}): ExportMedia => {
+  const rate = parseFps(fps);
+  const { timecode, ...rest } = more;
+  const tc = parseTimecode(timecode ?? null, rate);
+  const total = mul(rat(seconds), rate);
+  return {
+    clipId, path, fps: rate, frames: total.num / total.den, startFrame: tc.frame, dropFrame: tc.dropFrame,
+    width: 1920, height: 1080, audioChannels: 2, audioRate: 48000, color: "rec709", ...rest,
+  };
+};
+const MEDIA = new Map(
+  [
+    media("film", "/footage/法会 & \"day 1\"/clip #1 100%.mp4", "24000/1001", 20),
+    media("drop", "/footage/drop.mov", "30000/1001", 20, { timecode: "01:00:00;00" }),
+    media("ndf", "/footage/ndf.mp4", "30", 20, { timecode: "10:00:00:00", audioChannels: 1 }),
+    media("phone", "/footage/IMG_1403.MOV", "60", 20, { gainDb: 6.5 }),
+    media("pal", "/footage/silent.mp4", "25", 10, { audioChannels: 0, audioRate: 0 }),
+    media("hlg", "/footage/DJI_0001.MP4", "30000/1001", 20, { width: 3840, height: 2160, color: "hlg", timecode: "00:59:59:29" }),
+    media("vertical", "/footage/vertical.mp4", "60000/1001", 10, { width: 1080, height: 1920 }),
+    media("proxy", "/work/proxies/vfr_cfr.mp4", "30", 6),
+  ].map((m) => [m.clipId, m]),
+);
+
+const seg = (clipId: string, start: number, end: number, more: Partial<CutSegment> = {}): CutSegment => ({
+  clipId, sentenceIds: ["s1"], start, end, reason: "The only take of this line.", confidence: 0.8, takeRank: null, alternatives: [], review: false, ...more,
+});
+const planWith = (aspect: CutPlan["params"]["aspect"], segments: CutSegment[]): CutPlan =>
+  ({ params: { aspect }, segments }) as unknown as CutPlan;
+
+const PROJECT = (aspect: CutPlan["params"]["aspect"] = "16:9") =>
+  planWith(aspect, [
+    seg("film", 1.234, 4.321),
+    // One piece: the second sentence continues where the first ends.
+    seg("drop", 2, 5.005, { sentenceIds: ["s1"] }),
+    seg("drop", 5.005, 8.1, {
+      sentenceIds: ["s2"], confidence: 0.4, review: true, takeRank: 1,
+      reason: 'Best of 2: complete & fluent. "Too close" <to call>\nsecond line',
+      alternatives: [{ clipId: "ndf", sentenceIds: ["s4"], start: 3.1, end: 5.25, score: 0.87 }],
+    }),
+    // Not one piece: a pause was cut out.
+    seg("drop", 9, 10.5, { sentenceIds: ["s3"] }),
+    seg("ndf", 0, 2.5),
+    seg("phone", 4.4667, 8.19),
+    seg("pal", 0, 10, { sentenceIds: [], confidence: 0.3, review: true, reason: "No speech: the whole clip is kept to choose from." }),
+    seg("hlg", 12.0001, 20),
+    seg("vertical", 1, 3),
+    seg("proxy", 2, 4.5),
+    // The end is past the last whole frame, and this one is shorter than two fades.
+    seg("phone", 19.98, 20),
+  ]);
+
+const COMBINATIONS: Array<{ name: string; fps: string; aspect: CutPlan["params"]["aspect"] }> = [
+  { name: "23.976-16x9", fps: "23.976", aspect: "16:9" },
+  { name: "29.97-16x9", fps: "29.97", aspect: "16:9" },
+  { name: "30-16x9", fps: "30", aspect: "16:9" },
+  { name: "60-16x9", fps: "60", aspect: "16:9" },
+  { name: "29.97-9x16", fps: "29.97", aspect: "9:16" },
+  { name: "29.97-1x1", fps: "29.97", aspect: "1:1" },
+];
+// With a rendered place card on V3, cut short by an emphasis word after it.
+const timelineFor = (c: (typeof COMBINATIONS)[number]) => {
+  const t = buildTimeline(PROJECT(c.aspect), MEDIA, { name: "法会 & tests", fps: parseFps(c.fps) });
+  const card = media("titles/place-大阪.mov", "/work/titles/place-大阪.mov", "29.97", 3, { audioChannels: 0, audioRate: 0 });
+  const word = media("titles/emphasis-好吃.mov", "/work/titles/emphasis-好吃.mov", "29.97", 2, { audioChannels: 0, audioRate: 0 });
+  t.titles = titlePieces(
+    [
+      { title: { kind: "place", text: "大阪", file: "titles/place-大阪.mov", start: 2, end: 5 }, media: card },
+      { title: { kind: "emphasis", text: "好吃", file: "titles/emphasis-好吃.mov", start: 4.5, end: 6.5 }, media: word },
+    ],
+    t,
+  );
+  return t;
+};
+const GOLDEN = join(import.meta.dirname, "golden", "export");
+
+// A montage: picture only, two songs back to back, dissolves, shots moved in a vertical frame, chapter markers.
+const MONTAGE = (): Timeline => {
+  const shot = (clipId: string, start: number, end: number, more: Partial<CutSegment> = {}) =>
+    seg(clipId, start, end, { sentenceIds: [], reason: "On the beat.", frameX: 0.3, ...more });
+  const plan = {
+    ...planWith("9:16", [
+      shot("film", 2, 4.5),
+      shot("hlg", 3, 5.1, { frameX: 0.5, motion: "in" }),
+      shot("phone", 6, 8.2, { transition: { type: "dissolve", sec: 0.4 } }),
+      shot("vertical", 2, 4, { frameX: undefined }),
+      shot("drop", 10, 12.6, { frameX: 0.75, transition: { type: "dissolve", sec: 0.4 } }),
+    ]),
+    kind: "montage",
+    chapters: [{ segment: 0, title: "2026-11-20 09:00" }, { segment: 2, title: "2026-11-21 14:05" }],
+  } as unknown as CutPlan;
+  const pictures = new Map([...MEDIA].map(([id, m]) => [id, { ...m, audioChannels: 0 }]));
+  const t = buildTimeline(plan, pictures, { name: "法会 montage", fps: parseFps("29.97"), moreMarkers: chapterMarkers(plan), onTotal: true });
+  const half = t.duration / 2n;
+  t.music = [
+    { at: 0n, path: "/music/first song.mp3", start: 120n, duration: half, available: half + 120n, channels: 2, sampleRate: 44100, gainDb: 0 },
+    { at: half, path: "/music/二.m4a", start: 0n, duration: t.duration - half, available: 9000n, channels: 2, sampleRate: 48000, gainDb: -6 },
+  ];
+  return t;
+};
+
+it("makes the timeline the size most of the cut is shot in, not its first shot's", () => {
+  const shot = (clipId: string, start: number, end: number) => seg(clipId, start, end, { sentenceIds: [], reason: "On the beat." });
+  const plan = { ...planWith("16:9", [shot("film", 2, 3), shot("hlg", 3, 8), shot("hlg", 9, 12)]), kind: "montage" } as unknown as CutPlan;
+  const t = buildTimeline(plan, MEDIA, { name: "size", fps: parseFps("29.97"), onTotal: true });
+  expect(Math.min(MEDIA.get("film")!.width, MEDIA.get("film")!.height)).toBeLessThan(Math.min(MEDIA.get("hlg")!.width, MEDIA.get("hlg")!.height));
+  expect(t.height).toBe(Math.min(MEDIA.get("hlg")!.width, MEDIA.get("hlg")!.height));
+});
+
+// Resolve 21.2.1's own OTIO export of the Japan montage (REPORT-RESOLVE-2): 25 fps clips in a 23.976 timeline.
+it("writes OTIO source times as Resolve does, so 25 fps clips in a 23.976 timeline are found", () => {
+  const pal = (clipId: string, timecode: string) => media(clipId, `/footage/${clipId}.MP4`, "25", 30, { timecode });
+  const clips = new Map([pal("0150", "02:30:57:16"), pal("0212", "00:18:31:13")].map((m) => [m.clipId, m]));
+  const plan = { ...planWith("16:9", [seg("0150", 0, 2.5, { sentenceIds: [] }), seg("0212", 41 / 25, 4, { sentenceIds: [] })]), kind: "montage" } as unknown as CutPlan;
+  const t = buildTimeline(plan, clips, { name: "pal", fps: parseFps("23.976"), onTotal: true });
+  type Clip = { source_range: { start_time: { rate: number; value: number } }; markers: Array<{ marked_range: { start_time: { value: number } }; metadata: { Resolve_OTIO: { Note: string } }; comment: string }> };
+  const otio = JSON.parse(toOtio(t)) as { tracks: { children: Array<{ children: Clip[] }> } };
+  const [a, b] = otio.tracks.children[0]!.children;
+  expect(a!.source_range.start_time.rate).toBeCloseTo(24000 / 1001, 9);
+  expect(a!.source_range.start_time.value).toBeCloseTo(217383.36, 6);
+  expect(b!.source_range.start_time.value).toBeCloseTo(26717.48, 6);
+  // Markers the same way, with the note where Resolve reads it.
+  expect(b!.markers[0]!.marked_range.start_time.value).toBeCloseTo(26717.48, 6);
+  expect(b!.markers[0]!.metadata.Resolve_OTIO.Note).toBe(b!.markers[0]!.comment);
+});
+
+it("writes the markers as an EDL Resolve adds onto the FCPXML timeline, one per frame, with their colours", () => {
+  const t = timelineFor(COMBINATIONS[0]!);
+  const edl = toMarkersEdl(t)!;
+  const markers = t.pieces.flatMap((p) => p.markers.map((mk) => ({ ...mk, at: p.offset + mk.at })));
+  const lines = edl.split("\n").filter((l) => l.startsWith(" |C:"));
+  expect(edl.startsWith("TITLE: 法会 & tests\nFCM: NON-DROP FRAME\n")).toBe(true);
+  expect(lines).toHaveLength(markers.length);
+  expect(lines.every((l) => /^ \|C:ResolveColor(Red|Yellow|Green|Cyan|Blue|Purple|Pink) \|M:[^|\n]+ \|D:1$/.test(l))).toBe(true);
+  const record = edl.split("\n").filter((l) => /^\d{3,}  /.test(l)).map((l) => l.trim().split(/\s+/)[6]!);
+  expect(new Set(record).size).toBe(record.length);
+  const first = markers.reduce((x, y) => (y.at < x.at ? y : x));
+  expect(record[0]).toBe(formatTimecode(first.at, t.fps, false));
+  expect(lines.some((l) => l.includes("|C:ResolveColorRed |M:REVIEW"))).toBe(true);
+  expect(toMarkersEdl({ ...t, pieces: t.pieces.map((p) => ({ ...p, markers: [] })) })).toBeNull();
+});
+
+describe("golden files: montage-29.97-9x16", () => {
+  const t = MONTAGE();
+  it("has what a montage needs", () => {
+    expect(t.pieces.filter((p) => p.dissolveIn > 0n)).toHaveLength(2);
+    expect(t.pieces.flatMap((p) => p.markers.filter((m) => m.title.startsWith("Chapter")))).toHaveLength(2);
+  });
+  it("FCPXML", () => expect(toFcpxml(t)).toMatchFileSnapshot(join(GOLDEN, "montage-29.97-9x16.fcpxml")));
+  it("OTIO", () => expect(toOtio(t)).toMatchFileSnapshot(join(GOLDEN, "montage-29.97-9x16.otio")));
+  it("Premiere XML", () => expect(toXmeml(t)).toMatchFileSnapshot(join(GOLDEN, "montage-29.97-9x16.xml")));
+});
+
+describe.each(COMBINATIONS)("golden files: $name", (c) => {
+  const t = timelineFor(c);
+  it("FCPXML", () => expect(toFcpxml(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.fcpxml`)));
+  it("OTIO", () => expect(toOtio(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.otio`)));
+  it("Premiere XML", () => expect(toXmeml(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.xml`)));
+});
+
+it("has no golden files without a test", () => {
+  expect(readdirSync(GOLDEN).sort()).toEqual([...COMBINATIONS, { name: "montage-29.97-9x16" }].flatMap((c) => [`${c.name}.fcpxml`, `${c.name}.otio`, `${c.name}.xml`]).sort());
+});
+
+// ---------------------------------------------------------------------------
+// Golden files only show that nothing changed. These read the files back and check that they are right.
+// ---------------------------------------------------------------------------
+
+const time = (s: string): Rational => {
+  expect(s).toMatch(/^\d+(\/\d+)?s$/);
+  return parseRational(s.slice(0, -1))!;
+};
+const isWhole = (seconds: Rational, fps: Rational) => mul(seconds, fps).den === 1n;
+const attributes = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
+
+describe.each(COMBINATIONS)("timeline is consistent: $name", (c) => {
+  const t = timelineFor(c);
+  const xml = toFcpxml(t);
+
+  it("FCPXML: no gaps, whole frames, inside each file, same speed, markers inside their clip", () => {
+    const formats = new Map([...xml.matchAll(/<format [^>]*>/g)].map((m) => attributes(m[0])).map((a) => [a.id!, div(rat(1), time(a.frameDuration!))]));
+    const assets = new Map([...xml.matchAll(/<asset [^>]*>/g)].map((m) => attributes(m[0])).map((a) => [a.id!, a]));
+    const clips = [...xml.matchAll(/<asset-clip [\s\S]*?(?:<\/asset-clip>|\/>(?=\s*<(?:asset-clip|\/spine)))/g)].map((m) => m[0]);
+    expect(clips).toHaveLength(t.pieces.length);
+    let next = rat(0);
+    for (const body of clips) {
+      const a = attributes(body.slice(0, body.indexOf(">")));
+      const asset = assets.get(a.ref!)!;
+      const [offset, start, duration] = [time(a.offset!), time(a.start!), time(a.duration!)];
+      expect(cmp(offset, next)).toBe(0);
+      expect(isWhole(offset, t.fps) && isWhole(duration, t.fps)).toBe(true);
+      expect(isWhole(start, formats.get(asset.format!)!)).toBe(true);
+      const [assetStart, assetDuration] = [toNumber(time(asset.start!)), toNumber(time(asset.duration!))];
+      expect(toNumber(start)).toBeGreaterThanOrEqual(assetStart);
+      expect(toNumber(start) + toNumber(duration)).toBeLessThanOrEqual(assetStart + assetDuration + 1e-9);
+      // A different frame rate must say that it is not a speed change.
+      const own = body.indexOf("<asset-clip", 1) > 0 ? body.slice(0, body.indexOf("<asset-clip", 1)) : body;
+      expect(own.includes('<conform-rate scaleEnabled="0"')).toBe(cmp(formats.get(asset.format!)!, t.fps) !== 0);
+      for (const m of body.matchAll(/<marker [^>]*>/g)) {
+        const at = toNumber(time(attributes(m[0]).start!)) - toNumber(start);
+        expect(at).toBeGreaterThanOrEqual(0);
+        expect(at).toBeLessThan(toNumber(duration));
+      }
+      next = rat(offset.num * duration.den + duration.num * offset.den, offset.den * duration.den);
+    }
+    expect(cmp(next, time(attributes(/<sequence [^>]*>/.exec(xml)![0]).duration!))).toBe(0);
+    expect(xml.match(/<marker /g)).toHaveLength(PROJECT().segments.length);
+  });
+
+  it("fades every end of every piece with sound, by 33–42 ms and at most half the piece", () => {
+    for (const p of t.pieces) {
+      const ms = toNumber(framesToSeconds(p.fade, t.fps)) * 1000;
+      if (!p.media.audioChannels) expect(p.fade).toBe(0n);
+      else if (p.duration >= 4n) expect(ms > 33 && ms < 42).toBe(true);
+      expect(p.fade * 2n <= p.duration).toBe(true);
+    }
+    const withFade = t.pieces.filter((p) => p.fade > 0n).length;
+    expect(xml.match(/<fadeIn /g)).toHaveLength(withFade);
+    expect(xml.match(/<fadeOut /g)).toHaveLength(withFade);
+  });
+
+  it("OTIO: both tracks are as long as the timeline, and cross fades only use frames that exist", () => {
+    type Item = { OTIO_SCHEMA: string; source_range: { start_time: { value: number; rate: number }; duration: { value: number; rate: number } }; in_offset: { value: number } };
+    const otio = JSON.parse(toOtio(t)) as { tracks: { children: Array<{ name: string; kind: string; children: Item[] }> } };
+    for (const track of otio.tracks.children.filter((x) => x.name === "V1" || x.name === "A1")) {
+      const items = track.children.filter((x) => x.OTIO_SCHEMA !== "Transition.1");
+      expect(items.map((x) => BigInt(x.source_range.duration.value))).toEqual(t.pieces.map((p) => p.duration));
+      track.children.forEach((x, i) => {
+        if (x.OTIO_SCHEMA !== "Transition.1") return;
+        expect(track.kind).toBe("Audio");
+        const piece = track.children.slice(0, i).filter((y) => y.OTIO_SCHEMA !== "Transition.1").length - 1;
+        const [a, b] = [t.pieces[piece]!, t.pieces[piece + 1]!];
+        const used = toNumber(framesToSeconds(a.sourceFrame, a.media.fps)) + toNumber(framesToSeconds(a.duration + b.fade, t.fps));
+        expect(used).toBeLessThanOrEqual(toNumber(framesToSeconds(a.media.frames, a.media.fps)) + 1e-9);
+        expect(toNumber(framesToSeconds(b.sourceFrame, b.media.fps))).toBeGreaterThanOrEqual(toNumber(framesToSeconds(a.fade, t.fps)) - 1e-9);
+      });
+    }
+  });
+});
+
+describe.each(COMBINATIONS)("Premiere XML is consistent: $name", (c) => {
+  const t = timelineFor(c);
+  const xml = toXmeml(t);
+  const value = (body: string, name: string) => Number(new RegExp(`<${name}>(-?\\d+)</${name}>`).exec(body)![1]);
+  // Sequence > media > video|audio > track > clipitem, two spaces a level; <file> has <video> and <audio> too.
+  const clipitems = (track: string) => [...track.matchAll(/^ {10}<clipitem id="([^"]+)">([\s\S]*?)^ {10}<\/clipitem>/gm)].map((m) => ({ id: m[1]!, body: m[2]! }));
+  const tracks = (kind: string) => [...new RegExp(`^ {6}<${kind}>[\\s\\S]*?^ {6}</${kind}>`, "m").exec(xml)![0].matchAll(/^ {8}<track>[\s\S]*?^ {8}<\/track>/gm)].map((m) => m[0]);
+
+  it("plays every piece in order, in sequence frames, inside its file, with the file's own rate only on <file>", () => {
+    const [video] = tracks("video");
+    const clips = clipitems(video!);
+    expect(clips).toHaveLength(t.pieces.length);
+    clips.forEach(({ body }, i) => {
+      const p = t.pieces[i]!;
+      const [start, end, sourceIn, out, length] = ["start", "end", "in", "out", "duration"].map((n) => value(body, n)) as [number, number, number, number, number];
+      expect([start, end]).toEqual([Number(p.offset), Number(p.offset + p.duration)]);
+      expect(out - sourceIn).toBe(end - start);
+      expect(sourceIn).toBeGreaterThanOrEqual(0);
+      expect(out).toBeLessThanOrEqual(length);
+      // Where the piece starts in the file, to within a frame of the sequence.
+      const seconds = toNumber(framesToSeconds(p.sourceFrame, p.media.fps));
+      expect(Math.abs(sourceIn / toNumber(t.fps) - seconds)).toBeLessThanOrEqual(1 / toNumber(t.fps));
+    });
+    expect(value(xml, "duration")).toBe(Number(t.duration));
+  });
+
+  it("gives each channel (up to two) its own audio track, linked to the video", () => {
+    const audio = tracks("audio");
+    expect(audio).toHaveLength(2);
+    const ids = new Set([...xml.matchAll(/<clipitem id="([^"]+)">/g)].map((m) => m[1]!));
+    audio.forEach((track, k) => {
+      const clips = clipitems(track);
+      expect(clips).toHaveLength(t.pieces.filter((p) => p.media.audioChannels > k).length);
+      for (const { body } of clips) expect(body).toMatch(new RegExp(`<sourcetrack>\\s*<mediatype>audio</mediatype>\\s*<trackindex>${k + 1}</trackindex>`));
+    });
+    for (const m of xml.matchAll(/<linkclipref>([^<]+)<\/linkclipref>/g)) expect(ids.has(m[1]!)).toBe(true);
+  });
+
+  it("writes each file once, then refers to it, and puts every marker on the sequence", () => {
+    expect(xml.match(/<file id="[^"]+">/g)).toHaveLength(new Set([...t.pieces, ...(t.titles ?? [])].map((p) => p.media)).size);
+    expect(xml.match(/<marker>/g)).toHaveLength(PROJECT().segments.length);
+    expect(xml).toContain("<string>01:00:00;00</string>");
+    expect(xml).toContain("file://localhost/footage/%E6%B3%95%E4%BC%9A%20&amp;%20%22day%201%22/clip%20%231%20100%25.mp4");
+  });
+});
+
+// Final Cut Pro refuses files that break Apple's DTD. It is Apple's file, so it is not in the repo.
+const DTD = process.env.SIFTCUT_FCPXML_DTD;
+it.skipIf(!DTD)("golden FCPXML files match Apple's DTD (SIFTCUT_FCPXML_DTD)", () => {
+  for (const c of [...COMBINATIONS, { name: "montage-29.97-9x16" }]) execFileSync("xmllint", ["--noout", "--nonet", "--dtdvalid", DTD!, join(GOLDEN, `${c.name}.fcpxml`)]);
+});
+
+describe("timeline details", () => {
+  const build = (segments: CutSegment[], fps?: string, aspect: CutPlan["params"]["aspect"] = "16:9") =>
+    buildTimeline(planWith(aspect, segments), MEDIA, { name: "t", fps: fps ? parseFps(fps) : undefined });
+
+  it("joins touching segments into one piece, with each segment's marker where it starts", () => {
+    const t = build([seg("phone", 1, 2), seg("phone", 2, 4), seg("phone", 5, 6), seg("phone", 3, 4)]);
+    expect(t.pieces.map((p) => [p.sourceFrame, p.offset, p.duration, p.markers.map((m) => m.at)])).toEqual([
+      [60n, 0n, 180n, [0n, 60n]],
+      [300n, 180n, 60n, [0n]],
+      [180n, 240n, 60n, [0n]],
+    ]);
+  });
+
+  it("uses the frame rate of most of the cut unless told otherwise", () => {
+    expect(toString(build([seg("phone", 0, 2), seg("film", 0, 5), seg("phone", 4, 6)]).fps)).toBe("24000/1001");
+    expect(toString(build([seg("film", 0, 5)], "25").fps)).toBe("25");
+  });
+
+  it("takes the size from the footage as shown, and fills only landscape footage in vertical or square", () => {
+    const size = (id: string, aspect: CutPlan["params"]["aspect"]) => ((t: Timeline) => [t.width, t.height, t.pieces[0]!.fill])(build([seg(id, 0, 1)], undefined, aspect));
+    expect(size("phone", "16:9")).toEqual([1920, 1080, false]);
+    expect(size("phone", "9:16")).toEqual([1080, 1920, true]);
+    expect(size("phone", "1:1")).toEqual([1080, 1080, true]);
+    expect(size("vertical", "16:9")).toEqual([1920, 1080, false]);
+    expect(size("vertical", "9:16")).toEqual([1080, 1920, false]);
+    expect(size("hlg", "16:9")).toEqual([3840, 2160, false]);
+  });
+
+  it("puts the reason, confidence, review state and other takes in the marker", () => {
+    const m = build(PROJECT().segments).pieces[1]!.markers[1]!;
+    expect(m.title).toMatch(/^REVIEW \(0\.40\): Best of 2/);
+    expect(m.note).toBe("drop s2. Other takes: ndf s4 at 3.10–5.25s (score 0.87)");
+    expect(build([seg("phone", 0, 1)]).pieces[0]!.markers[0]!.title).toBe("Keep (0.80): The only take of this line.");
+  });
+
+  it("never reaches past the end of the file, even for a sliver at its end", () => {
+    for (const fps of ["23.976", "25", "29.97", "60"]) {
+      const p = build([seg("phone", 19.99, 20)], fps).pieces[0]!;
+      const end = toNumber(framesToSeconds(p.sourceFrame, p.media.fps)) + toNumber(framesToSeconds(p.duration, parseFps(fps)));
+      expect(p.duration).toBe(1n);
+      expect(end).toBeLessThanOrEqual(20 + 1e-9);
+    }
+  });
+
+  it("pushes in every second piece of a run of jump cuts, except where B-roll covers the cut", () => {
+    const run = [seg("phone", 1, 2), seg("phone", 3, 4), seg("phone", 5, 6), seg("phone", 7, 8), seg("film", 1, 2), seg("phone", 9, 10)];
+    expect(build(run).pieces.map((p) => p.punchIn ?? false)).toEqual([false, true, false, true, false, false]);
+    const covered = buildTimeline({ ...planWith("16:9", run), cutaways: [{ over: { clipId: "phone", sentenceId: "s1" }, clipId: "film", start: 0, end: 2.5, reason: "x" }] }, MEDIA, { name: "t" });
+    expect(covered.pieces.map((p) => p.punchIn ?? false)).toEqual([false, false, false, true, false, false]); // 2.5 s of B-roll covers two cuts
+    expect(toFcpxml(build(run))).toContain('<adjust-transform scale="1.12 1.12"/>');
+    // A muted shot (picture only, even with words inside its range) is B-roll, not a jump cut.
+    const quiet = [seg("phone", 1, 2), seg("phone", 3, 4, { muted: true }), seg("phone", 5, 6, { muted: true })];
+    expect(build(quiet).pieces.map((p) => p.punchIn ?? false)).toEqual([false, false, false]);
+  });
+
+  it("explains an empty plan", () => expect(() => build([])).toThrow(/no segments/));
+
+  it("turns subtitles into Traditional Chinese with Taiwan's words when asked", async () => {
+    const tw = await taiwanese();
+    expect(tw("这个视频的软件，坐出租车去大阪城，70元人民币")).toBe("這個影片的軟體，坐計程車去大阪城，70元人民幣");
+    expect(tw("大家投的最多的还是它的性能，性能很强")).toBe("大家投的最多的還是它的性能，性能很強");
+    expect(subtitleLines(tw("我们在机场里party time一下再去买Lululemon"))).toEqual(["我們在機場裡party time", "一下再去買Lululemon"]);
+  });
+
+  it("breaks subtitles into short lines: at punctuation for Chinese, between words otherwise", () => {
+    expect(subtitleLines("我们今天去大阪城，人特别多，然后吃了一家很好吃的寿司店。")).toEqual(["我们今天去大阪城，人特别多", "然后吃了一家很好吃的寿司店"]);
+    expect(subtitleLines("这一家店真的是我这次来日本吃过的最好吃的一家")).toEqual(["这一家店真的是我这次来", "日本吃过的最好吃的一家"]);
+    // Never inside a word, a name or a number (EP1 v3: "par / ty time", "Lululem / on", "70元人 / 民币").
+    expect(subtitleLines("然后我们在机场里party time一下再去买Lululemon")).toEqual(["然后我们在机场里party", "time一下再去买Lululemon"]);
+    // No line opens with a particle (EP2 had "看到|的", "全收集|嗎", "涼涼|啊").
+    for (const line of ["这是我在展会上看到的最奇怪的一个镜头了", "你们觉得这些相机我是不是要全收集吗", "最近尼康在国内的情况有点凉凉啊大家说"])
+      expect(subtitleLines(line).slice(1).every((l) => !/^[的吗啊]/.test(l))).toBe(true);
+    const price = subtitleLines("这件外套打完折一共是七千日元差不多是370元人民币吧");
+    expect(price.join("")).toBe("这件外套打完折一共是七千日元差不多是370元人民币吧");
+    expect(price.some((l) => l.includes("370元人民币"))).toBe(true);
+    expect(subtitleLines("First, mount the camera on the tripod and level it before you start recording.")).toEqual(["First, mount the camera on the tripod and", "level it before you start recording."]);
+  });
+
+  it("gives a cut in sound a longer fade, at most a quarter of its piece", () => {
+    const t = build([seg("phone", 1, 2), seg("phone", 3, 3.2)]);
+    const [a, b] = t.pieces;
+    const at = (f: bigint) => toNumber(framesToSeconds(f, t.fps));
+    const cuts: CutCheck[] = [
+      { at: at(a!.offset + a!.duration), clipId: "phone", side: "out", marginSec: 0, fadeSec: 0, problem: "cuts_sound" },
+      { at: at(b!.offset), clipId: "phone", side: "in", marginSec: 0, fadeSec: 0, problem: "cuts_sound" },
+    ];
+    const before = [a!.fade, b!.fade];
+    softenCutsInSound(t, cuts);
+    expect(at(a!.fade)).toBeCloseTo(SOFT_FADE_SEC, 1);
+    expect(a!.fade).toBeGreaterThan(before[0]!);
+    expect(b!.fade).toBe(b!.duration / 4n > before[1]! ? b!.duration / 4n : before[1]); // 0.2 s piece: a quarter
+    expect(cuts[0]!.fadeSec).toBe(at(a!.fade));
+  });
+});
+
+describe("frame rates, timecode and samples", () => {
+  it("reads frame rates", () => {
+    expect(["29.97", "23.976", "23.98", "59.94", "25", "30000/1001"].map((s) => toString(parseFps(s)))).toEqual(["30000/1001", "24000/1001", "24000/1001", "60000/1001", "25", "30000/1001"]);
+    for (const bad of ["", "0", "-30", "27.5", "fast"]) expect(() => parseFps(bad), bad).toThrow(/frame rate/);
+  });
+
+  it("reads timecode, including drop-frame", () => {
+    const [ntsc, ntsc60, p25] = [parseFps("29.97"), parseFps("59.94"), parseFps("25")];
+    expect(parseTimecode("01:00:00;00", ntsc)).toEqual({ frame: 107892n, dropFrame: true });
+    expect(parseTimecode("00:01:00;02", ntsc).frame).toBe(1800n); // numbers ;00 and ;01 are skipped
+    expect(parseTimecode("00:10:00;00", ntsc).frame).toBe(17982n);
+    expect(parseTimecode("01:00:00;00", ntsc60).frame).toBe(215784n);
+    expect(parseTimecode("01:00:00:00", ntsc)).toEqual({ frame: 108000n, dropFrame: false });
+    expect(parseTimecode("00:00:01:05", p25)).toEqual({ frame: 30n, dropFrame: false });
+    expect(parseTimecode(null, p25)).toEqual({ frame: 0n, dropFrame: false });
+  });
+
+  it("writes timecode back, including drop-frame", () => {
+    for (const [fps, tcs] of [
+      ["29.97", ["00:00:00;00", "00:00:59;29", "00:01:00;02", "00:09:59;29", "00:10:00;00", "01:00:00;00", "23:59:59;29"]],
+      ["59.94", ["00:01:00;04", "00:10:00;00", "10:00:00;00"]],
+      ["25", ["00:00:01:05", "10:00:00:00"]],
+      ["29.97", ["01:00:00:00"]],
+    ] as const) {
+      for (const tc of tcs) {
+        const { frame, dropFrame } = parseTimecode(tc, parseFps(fps));
+        expect(formatTimecode(frame, parseFps(fps), dropFrame), tc).toBe(tc);
+      }
+    }
+  });
+
+  it("does not drift between frames and audio samples", () => {
+    const fps = parseFps("29.97");
+    expect(samplesAt(30000n, fps, 48000)).toBe(48048000n);
+    expect(samplesAt(1n, fps, 48000)).toBe(1602n);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The whole step, with ffmpeg, on generated footage.
+// ---------------------------------------------------------------------------
+
+describe("exportCutPlan on generated footage", () => {
+  const voice = JSON.parse(readFileSync(join(VOICE_DIR, "talk_ng.json"), "utf8")) as VoiceScript;
+  const expected = (JSON.parse(readFileSync(join(GENERATED_DIR, "expected.json"), "utf8")) as { clips: ExpectedClip[] }).clips;
+  let workDir: string;
+  let manifestPath: string;
+  let manifest: Manifest;
+
+  beforeAll(async () => {
+    workDir = await mkdtemp(join(tmpdir(), "siftcut-export-"));
+    ({ manifest, manifestPath } = await scanFolder(FOOTAGE_DIR, { workDir, fixVfr: true }));
+    await mkdir(join(workDir, "transcripts"));
+    const clip = manifest.clips.find((c) => c.relPath === "clip17_takes_best.mp4")!;
+    const spoken = expected.find((e) => e.file === clip.relPath)!.lines!;
+    const words = spoken.flatMap((l): Word[] => {
+      const tokens = voice.lines.find((v) => v.id === l.id)!.text.split(" ");
+      const step = (l.endSec - l.startSec) / tokens.length;
+      return tokens.map((text, k) => ({ text, start: l.startSec + k * step, end: l.startSec + (k + 1) * step }));
+    });
+    clip.transcript = `transcripts/${clip.id}.json`;
+    await writeFile(join(workDir, clip.transcript), JSON.stringify(buildTranscript(words, await readWavMono16(join(workDir, clip.audioWav!)), { clipId: clip.id, model: "truth", language: "en", sourceMtimeMs: clip.mtimeMs })));
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    const brief = createEditBrief("selects", { purpose: "edit" });
+    await writeEditBrief(manifestPath, { ...brief, params: { ...brief.params, pacing: "standard", ...PACING_TABLE.standard } });
+    await createCutPlan(manifestPath);
+  }, 120_000);
+  afterAll(async () => {
+    await rm(workDir, { recursive: true, force: true });
+  });
+
+  /** "clipId sentenceId" of every take that lost, from takes.json. */
+  const takeLosers = () => {
+    const path = join(workDir, "takes.json");
+    if (!existsSync(path)) return [];
+    const t = JSON.parse(readFileSync(path, "utf8")) as { groups: Array<{ alternatives: Array<{ clipId: string; sentenceId: string }> }> };
+    return t.groups.flatMap((g) => g.alternatives.map((a) => `${a.clipId} ${a.sentenceId}`));
+  };
+  const probe = (file: string, entries: string) => execFileSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", entries, "-of", "json", file]).toString();
+  const sound = (file: string) => {
+    const b = execFileSync("ffmpeg", ["-v", "error", "-i", file, "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"], { maxBuffer: 1 << 28 });
+    return new Int16Array(b.buffer, b.byteOffset, b.length / 2);
+  };
+
+  it("lists tagged cutaways in decisions.md with their place in the cut", async () => {
+    const clip = (await getClip(manifestPath, "clip15_scenes"));
+    const shots = clip.scenes.map(({ scene }) => ({ scene, framing: scene ? ("close-up" as const) : ("long" as const), subject: `scene ${scene}`, action: "" }));
+    expect((await saveClipSummary(manifestPath, { clipId: clip.id, summary: "Test patterns.", usable: [{ start: 0, end: clip.durationSec, score: 0.5, reason: "x" }], dropped: [], shots })).problems).toEqual([]);
+    const { timeline } = await exportCutPlan(manifestPath, { formats: [], preview: false });
+    const ledger = readFileSync(join(workDir, "export", "decisions.md"), "utf8");
+    const piece = timeline.pieces.find((p) => p.media.clipId === "clip15_scenes")!;
+    const at = toNumber(framesToSeconds(piece.offset, timeline.fps));
+    const clock = `${Math.floor(at / 60)}:${(at % 60).toFixed(1).padStart(4, "0")}`;
+    // The whole clip is in the cut: its first shot starts where the piece does. Wide shots come first.
+    expect(ledger).toContain(`| long | clip15_scenes.mp4 | 0:00.0–`);
+    expect(ledger).toMatch(new RegExp(`\\| long \\| clip15_scenes\\.mp4 \\| \\S+ \\| ${clock.replace(".", "\\.")} \\| scene 0 \\|`));
+    expect(ledger.indexOf("| long |")).toBeLessThan(ledger.indexOf("| close-up |"));
+  });
+
+  it("organizes every clip into a Final Cut Pro event: keywords per scene, speech, ratings", async () => {
+    const scenes = manifest.clips.find((c) => c.relPath === "clip15_scenes.mp4")!;
+    const frame = (time: number, tag: string, framing: string, unusable = 0) => ({ time, file: "x.jpg", tags: [{ id: tag, score: 0.6 }], unusable, why: "blurry", framing: { id: framing, score: 0.8 }, embedding: "" });
+    const frames = scenes.scenes.map((sc, i) => frame((sc.start + sc.end) / 2, i === 0 ? "food" : "street", "wide", i === 1 ? 0.7 : 0));
+    // The last scene's two frames disagree on what it shows: no content keyword, only its shot size.
+    const last = scenes.scenes.at(-1)!;
+    frames.push(frame(last.start + 0.01, "dancing", "wide"));
+    const unusable = [{ start: scenes.scenes[1]!.start, end: scenes.scenes[1]!.end, why: "blurry" }];
+    await writeFile(join(workDir, "content.json"), JSON.stringify({ schema: "siftcut.content", version: 1, model: "stand-in", labels: [], clips: [{ clipId: scenes.id, frames, unusable }] }));
+    const r = await organizeFootage(manifestPath, { lang: "zh" });
+    await rm(join(workDir, "content.json"));
+    const xml = readFileSync(r.file, "utf8");
+    expect(r.clips + r.skipped.length).toBe(manifest.clips.length);
+    expect(xml.match(/<asset-clip /g)).toHaveLength(r.clips);
+    expect(xml).toContain(`<event name="${basename(manifest.footageDir)}">`);
+    // What the scenes show and their shot size; the blurry scene is rejected, not tagged.
+    expect(r.keywords["美食"]).toBeCloseTo(scenes.scenes[0]!.end - scenes.scenes[0]!.start, 1);
+    expect(r.keywords["远景"]).toBeGreaterThan(0);
+    expect(xml).toContain('value="reject" note="模糊失焦"');
+    // Where someone speaks (the transcribed clip), and what the cut uses, as favourites.
+    expect(r.keywords["对白"]).toBeGreaterThan(1);
+    expect(r.favoriteSec).toBeGreaterThan(1);
+    expect(xml).toContain('value="favorite" note="成片用到"');
+    expect(r.keywords["跳舞"]).toBeUndefined();
+    // Pieces of the cut that touch are one favourite range.
+    const sec = (t: string) => (t.includes("/") ? Number(t.split("/")[0]) / Number(t.slice(0, -1).split("/")[1]) : Number(t.slice(0, -1)));
+    for (const clipXml of xml.split("<asset-clip ").slice(1)) {
+      const favs = [...clipXml.matchAll(/<rating start="([^"]+)" duration="([^"]+)" value="favorite"/g)].map((m) => [sec(m[1]!), sec(m[1]!) + sec(m[2]!)] as const);
+      for (let i = 1; i < favs.length; i++) expect(favs[i]![0] - favs[i - 1]![1]).toBeGreaterThan(0.001);
+    }
+    // Clips scan rejected are kept, rejected whole.
+    for (const c of manifest.clips.filter((c) => c.status === "rejected" && c.video)) expect(xml).toContain(`name="${basename(c.file, extname(c.file))}"`);
+    expect(xml).not.toMatch(/扫描判为废片: [a-z]/);
+  });
+
+  it("dates a clip by its file name when it has one: creation_time is UTC", () => {
+    const at = (value: string) => ({ value, valid: true, source: "creation_time" });
+    expect(recordingDay({ file: "/x/DJI_20250228000102_0004_D.MP4", creationTime: at("2025-02-27T15:01:02.000Z") })).toBe("2025-02-28");
+    expect(recordingDay({ file: "/x/PXL_20250301_120000.mp4", creationTime: at("2025-03-01T03:00:00.000Z") })).toBe("2025-03-01");
+    expect(recordingDay({ file: "/x/clip1.mp4", creationTime: at("2025-03-01T23:00:00.000Z") })).toBe("2025-03-01");
+    expect(recordingDay({ file: "/x/clip1.mp4", creationTime: { value: null, valid: false, source: null } })).toBeNull();
+  });
+
+  it("lays cutaways on a second video track, picture only, and plays a teaser's song under its muted shots", async () => {
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    const line = plan.segments.find((s) => s.sentenceIds.length)!;
+    const broll = manifest.clips.find((c) => c.relPath === "clip15_scenes.mp4")!;
+    const song = join(workDir, "teaser.m4a");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*440*t):s=48000:d=20", "-c:a", "aac", song]);
+    // A teaser: one muted shot of the B-roll clip first, the song under it.
+    const teaser: CutSegment = { clipId: broll.id, sentenceIds: [], start: 2, end: 4, reason: "Teaser.", confidence: 0.8, takeRank: null, alternatives: [], review: false, muted: true, motion: "in" };
+    // A second one, pulling out, dissolving in.
+    const teaser2: CutSegment = { ...teaser, start: 4.5, end: 5.8, motion: "out", transition: { type: "dissolve", sec: 0.4 } };
+    const hand: CutPlan = {
+      ...plan,
+      segments: [teaser, teaser2, ...plan.segments],
+      dropped: plan.dropped.filter((d) => d.clipId !== broll.id),
+      music: [{ file: song, durationSec: 20, bpm: 120, start: 5, at: 0, length: 3.3 }],
+      cutaways: [{ over: { clipId: line.clipId, sentenceId: line.sentenceIds[0]! }, clipId: broll.id, start: 0.5, end: 2, reason: "The product." }],
+    };
+    const planPath = join(workDir, "broll_plan.json");
+    await writeFile(planPath, JSON.stringify(hand));
+    const { timeline: t, files } = await exportCutPlan(manifestPath, { planPath });
+    expect(t.pieces[0]!.media.audioChannels).toBe(0);
+    expect(t.music).toHaveLength(1);
+    // Mastered loud (about −9 LUFS): brought to MUSIC_LUFS (−17) under the teaser.
+    expect(t.music![0]!.gainDb).toBeGreaterThan(-10);
+    expect(t.music![0]!.gainDb).toBeLessThan(-6);
+    const lineAt = t.pieces.find((p) => p.media.clipId === line.clipId)!.offset;
+    expect(t.overlays).toHaveLength(1);
+    expect(t.overlays![0]).toMatchObject({ media: { clipId: broll.id, audioChannels: 0 } });
+    // From where the line itself begins: its segment starts the padding before it.
+    const lead = toNumber(framesToSeconds(t.overlays![0]!.offset - lineAt, t.fps));
+    expect(lead).toBeGreaterThanOrEqual(0);
+    expect(lead).toBeLessThan(0.3);
+    const read = (ext: string) => readFileSync(files.find((f) => f.endsWith(`timeline.${ext}`))!, "utf8");
+    expect(read("fcpxml")).toMatch(/<asset-clip ref="r\d+" name="clip15_scenes" lane="1" offset="[^"]+"/);
+    expect(t.pieces.slice(0, 2).map((p) => [p.motion, p.dissolveIn > 0n])).toEqual([["in", false], ["out", true]]);
+    expect(read("fcpxml")).toMatch(/<adjust-transform scale="1.13 1.13">\s*<param name="scale" value="1.13 1.13">\s*<keyframeAnimation>/);
+    expect(read("xml")).toContain('<clipitem id="clipitem-broll-1">');
+    const otio = JSON.parse(read("otio")) as { tracks: { children: { name: string; kind: string }[] } };
+    expect(otio.tracks.children.map((c) => c.name)).toEqual(["V1", "V2", "A1", "A2"]);
+    // In the preview: the teaser plays the song (a 440 Hz tone, loud), the B-roll covers the line's picture.
+    const preview = files.find((f) => f.endsWith("preview.mp4"))!;
+    const fps = toNumber(t.fps);
+    const vol = spawnSync("ffmpeg", ["-v", "info", "-ss", "0.3", "-t", "1.2", "-i", preview, "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"], { encoding: "utf8" }).stderr;
+    expect(Number(/mean_volume: (-?[\d.]+) dB/.exec(vol)![1])).toBeGreaterThan(-30);
+    const frame = (at: number) => execFileSync("ffmpeg", ["-v", "error", "-ss", at.toFixed(3), "-i", preview, "-frames:v", "1", "-vf", "scale=16:9,format=gray", "-f", "rawvideo", "-"]);
+    const source = (file: string, at: number) => execFileSync("ffmpeg", ["-v", "error", "-ss", at.toFixed(3), "-i", file, "-frames:v", "1", "-vf", "scale=16:9,format=gray", "-f", "rawvideo", "-"]);
+    const diff = (a: Buffer, b: Buffer) => a.reduce((s, x, i) => s + Math.abs(x - b[i]!), 0) / a.length;
+    const mid = Number(lineAt) / fps + 0.6;
+    const shown = frame(mid);
+    expect(diff(shown, source(broll.file, 0.5 + 0.6))).toBeLessThan(diff(shown, source(manifest.clips.find((c) => c.id === line.clipId)!.file, line.start + 0.6)));
+    // A dissolve with the clips' own sound: picture and sound still as long as the timeline.
+    const length = (stream: string) => Number(execFileSync("ffprobe", ["-v", "error", "-select_streams", stream, "-show_entries", "stream=duration", "-of", "csv=p=0", preview]).toString());
+    expect(length("v:0")).toBeCloseTo(Number(t.duration) / fps, 1);
+    expect(length("a:0")).toBeCloseTo(Number(t.duration) / fps, 1);
+    // It ends on a fade to black.
+    const last = frame(Number(t.duration) / fps - 0.05);
+    expect(last.reduce((a, x) => a + x, 0) / last.length).toBeLessThan(30);
+    // Every cut as rendered, one row each (get_seams); the two teaser shots of one clip are a jump cut.
+    const seamDir = join(dirname(preview), SEAM_DIR);
+    const seams = (await readSeams(seamDir))!;
+    expect(seams.seams).toHaveLength(t.pieces.length - 1);
+    // More than one select batch of frames (40), and every cut on a sheet.
+    expect(seams.seams.length * 4).toBeGreaterThan(40);
+    expect(seams.seams.every((x) => x.sheet)).toBe(true);
+    expect(seams.seams[0]).toMatchObject({ n: 1, from: { clipId: broll.id }, to: { clipId: broll.id }, dissolve: true, flags: ["jump_cut"], sheet: "seams-1.jpg" });
+    expect(seams.seams.slice(1).every((x) => !x.flags.includes("jump_cut") || x.from.clipId === x.to.clipId)).toBe(true);
+    const sheet = execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", join(seamDir, "seams-1.jpg")]).toString().trim().split(",").map(Number);
+    const rows = Math.min(10, seams.seams.length);
+    expect(sheet).toEqual([4 * 240 + 5 * 4, rows * 134 + (rows + 1) * 4]);
+    const md = readFileSync(join(dirname(preview), "decisions.md"), "utf8");
+    expect(md).toContain("## Seams");
+    expect(md).toMatch(/\| 1 \| 0:0\d\.\d \| clip15_scenes\.mp4 → clip15_scenes\.mp4 0:04\.\d \| jump cut: the same clip on both sides \|/);
+  }, 180_000);
+
+  it("fades a talking cut's bed in and out at a change of song, even into a song from its top", async () => {
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    const song = join(workDir, "bed.m4a");
+    const d = Math.ceil(plan.totalDurationSec) + 10;
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `aevalsrc=0.5*sin(2*PI*440*t):s=48000:d=${d}`, "-c:a", "aac", song]);
+    const half = Math.round(plan.totalDurationSec / 2);
+    const rest = plan.totalDurationSec - half;
+    const bed = { durationSec: d, bpm: 120, gainDb: -15 };
+    const hand: CutPlan = { ...plan, music: [{ ...bed, file: song, start: 0, at: 0, length: half }, { ...bed, file: song, start: 0, at: half, length: rest }] };
+    const planPath = join(workDir, "bed_plan.json");
+    await writeFile(planPath, JSON.stringify(hand));
+    const { timeline: t, files } = await exportCutPlan(manifestPath, { planPath });
+    const second = BigInt(Math.round(BED_FADE_SEC * toNumber(t.fps)));
+    // The second one also fades with the cut's end, as the preview does.
+    expect(t.music!.map((m) => [m.fadeIn ?? 0n, m.fadeOut ?? 0n])).toEqual([[0n, second], [second, second]]);
+    const fcpxml = readFileSync(files.find((f) => f.endsWith(".fcpxml") && !f.includes("rejects"))!, "utf8");
+    // As volume keyframes in the songs' own time: up from silence at the second song's start, down at the first's end.
+    expect(fcpxml.match(/<keyframe time="[^"]+" value="-96dB" curve="linear"\/>/g)).toHaveLength(3);
+  });
+
+  it("writes subtitles and titles.json, and lays a rendered title on a third video track with its alpha", async () => {
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    const [first, second] = plan.segments.filter((s) => s.sentenceIds.length && !s.muted);
+    const sentenceOf = (s: CutSegment) => {
+      const clip = manifest.clips.find((c) => c.id === s.clipId)!;
+      return (JSON.parse(readFileSync(join(workDir, clip.transcript!), "utf8")) as Transcript).sentences.find((x) => x.id === s.sentenceIds[0])!;
+    };
+    const word = sentenceOf(second!).text.split(" ")[2]!;
+    const hand: CutPlan = {
+      ...plan,
+      titles: [
+        { kind: "place", text: "Osaka", over: { clipId: first!.clipId, sentenceId: first!.sentenceIds[0]! }, reason: "Arrival." },
+        { kind: "emphasis", text: word, over: { clipId: second!.clipId, sentenceId: second!.sentenceIds[0]! }, reason: "The point." },
+      ],
+      subtitles: [{ clipId: first!.clipId, sentenceId: first!.sentenceIds[0]!, text: "Fixed subtitle text." }],
+    };
+    const planPath = join(workDir, "titles_plan.json");
+    await writeFile(planPath, JSON.stringify(hand));
+    // Only the place card is rendered: a red box in the middle of a transparent frame, ProRes 4444.
+    await mkdir(join(workDir, "titles"), { recursive: true });
+    const card = join(workDir, "titles", "place-Osaka.mov");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black@0:s=640x360:d=4:r=30,format=rgba,drawbox=x=240:y=135:w=160:h=90:color=red@1:t=fill:replace=1", "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", card]);
+    const { timeline: t, files, warnings } = await exportCutPlan(manifestPath, { planPath });
+    const out = (name: string) => readFileSync(files.find((f) => f.endsWith(name))!, "utf8");
+    const listed = JSON.parse(out("titles.json")) as { width: number; titles: { kind: string; text: string; file: string; start: number; durationSec: number }[] };
+    expect(listed.width).toBe(t.width);
+    expect(listed.titles.map((x) => [x.kind, x.file, x.durationSec])).toEqual([
+      ["place", "titles/place-Osaka.mov", 3],
+      ["emphasis", `titles/emphasis-${word}.mov`, 2],
+    ]);
+    expect(warnings.find((w) => w.code === "titles")?.message).toMatch(/^1 of 2 titles are not rendered yet/);
+    // The place card from where its line is heard; the word after the line begins.
+    const firstAt = toNumber(framesToSeconds(t.pieces.find((p) => p.media.clipId === first!.clipId && p.speech)!.offset, t.fps));
+    expect(listed.titles[0]!.start).toBeGreaterThanOrEqual(firstAt);
+    const srt = out("subtitles.srt");
+    expect(srt).toMatch(/^1\n\d\d:\d\d:\d\d,\d{3} --> \d\d:\d\d:\d\d,\d{3}\nFixed subtitle text\.\n/);
+    expect(srt).toContain(word);
+    expect(t.titles).toHaveLength(1);
+    expect(t.titles![0]!.media).toMatchObject({ clipId: "titles/place-Osaka.mov", audioChannels: 0 });
+    expect(out("timeline.fcpxml")).toMatch(/<asset-clip ref="r\d+" name="place-Osaka" lane="2" offset=/);
+    expect(out("timeline.xml")).toContain('<clipitem id="clipitem-title-1">');
+    const otio = JSON.parse(out("timeline.otio")) as { tracks: { children: { name: string }[] } };
+    expect(otio.tracks.children.map((c) => c.name)).toEqual(["V1", "V3", "A1"]);
+    // In the preview: red in the middle while the card is up, the footage around it.
+    const preview = files.find((f) => f.endsWith("preview.mp4"))!;
+    const at = toNumber(framesToSeconds(t.titles![0]!.offset, t.fps)) + 1;
+    const rgb = execFileSync("ffmpeg", ["-v", "error", "-ss", at.toFixed(3), "-i", preview, "-frames:v", "1", "-vf", "scale=16:9:flags=neighbor,format=rgb24", "-f", "rawvideo", "-"]);
+    const px = (x: number, y: number) => [...rgb.subarray((y * 16 + x) * 3, (y * 16 + x) * 3 + 3)];
+    const [r, g, b] = px(8, 4);
+    expect(r).toBeGreaterThan(180);
+    expect(Math.max(g!, b!)).toBeLessThan(80);
+    expect(px(0, 0)).not.toEqual(px(8, 4));
+  }, 180_000);
+
+  it("writes both timelines and a preview with exactly the timeline's frames, sound in step", async () => {
+    const { timeline: t, files, warnings } = await exportCutPlan(manifestPath);
+    expect(files.map((f) => f.slice(workDir.length + 1))).toEqual([
+      "export/timeline.fcpxml",
+      "export/timeline.otio",
+      "export/timeline.xml",
+      "export/timeline-markers.edl",
+      "export/subtitles.srt",
+      "export/rejects.fcpxml",
+      "export/rejects.otio",
+      "export/rejects.xml",
+      "export/rejects-markers.edl",
+      "export/decisions.md",
+      "export/preview.mp4",
+    ]);
+    // One fixture is flat enough to look like log, and nothing says which. The preview's true peak depends on the
+    // AAC encoder: ffmpeg 9.1 on a Mac put the test voice over -1 dBTP, 6.1 did not, so it is left out here.
+    expect(warnings.map((w) => w.code).filter((c) => c !== "true_peak")).toEqual(["no_lut"]);
+    expect(existsSync(join(workDir, "export", ".tmp"))).toBe(false);
+    expect(files.slice(0, 2).map((f) => readFileSync(f, "utf8"))).toEqual([toFcpxml(t), toOtio(t)]);
+    // The VFR clip is used through its constant-frame-rate proxy.
+    expect(t.pieces.find((p) => p.media.clipId === "clip4_vfr")!.media.path).toBe(join(workDir, "proxies", "clip4_vfr_cfr.mp4"));
+
+    const info = JSON.parse(probe(files.at(-1)!, "stream=codec_type,width,height,nb_read_frames,r_frame_rate:format=duration")) as {
+      streams: Array<{ codec_type: string; width: number; height: number; nb_read_frames: string; r_frame_rate: string }>;
+      format: { duration: string };
+    };
+    const video = info.streams.find((s) => s.codec_type === "video")!;
+    expect(BigInt(video.nb_read_frames)).toBe(t.duration);
+    expect(cmp(parseRational(video.r_frame_rate)!, t.fps)).toBe(0);
+    expect(Math.max(video.width, video.height)).toBeLessThanOrEqual(1280);
+    expect(Math.abs(Number(info.format.duration) - toNumber(framesToSeconds(t.duration, t.fps)))).toBeLessThan(0.05);
+  }, 180_000);
+
+  it("puts everything dropped on its own timeline, in shooting order, and nothing kept", async () => {
+    const { rejects, timeline } = await exportCutPlan(manifestPath, { preview: false });
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    expect(rejects).not.toBeNull();
+    const notes = rejects!.pieces.flatMap((p) => p.markers.map((m) => ({ clipId: p.media.clipId, title: m.title, note: m.note })));
+    expect(notes.every((n) => /^DROP · (Retake|Filler|No speech|Bad footage|Editor's choice): /.test(n.title))).toBe(true);
+    // Scan's misfire is bad footage; a take that lost is a retake.
+    const colors = new Map(rejects!.pieces.flatMap((p) => p.markers.map((m) => [`${p.media.clipId} ${m.note}`, m.color])));
+    expect([...colors.values()].every((c) => c !== undefined)).toBe(true);
+    const misfire = manifest.clips.find((c) => c.flags.misfire && c.video);
+    if (misfire) expect(rejects!.pieces.find((p) => p.media.clipId === misfire.id)!.markers[0]!.title).toMatch(/^DROP · Bad footage: /);
+    const loser = takeLosers().find((id) => notes.some((n) => n.note === id));
+    if (loser) expect(notes.find((n) => n.note === loser)!.title).toMatch(/^DROP · Retake: /);
+    expect(readFileSync(join(workDir, "export", "rejects.otio"), "utf8")).toMatch(/"color": "(RED|PINK|YELLOW|PURPLE|BLUE)"/);
+    const kept = new Set(plan.segments.flatMap((seg) => seg.sentenceIds.map((id) => `${seg.clipId} ${id}`)));
+    const withVideo = new Set(manifest.clips.filter((c) => c.video).map((c) => c.id));
+    for (const d of plan.dropped.filter((x) => withVideo.has(x.clipId))) {
+      if (!d.sentenceIds.length) {
+        if (!plan.segments.some((seg) => seg.clipId === d.clipId)) expect(notes.some((n) => n.clipId === d.clipId && n.note.endsWith("(whole clip)")), d.clipId).toBe(true);
+        continue;
+      }
+      for (const id of d.sentenceIds) if (!kept.has(`${d.clipId} ${id}`)) expect(notes.some((n) => n.note === `${d.clipId} ${id}`), `${d.clipId} ${id}`).toBe(true);
+    }
+    for (const n of notes) expect(kept.has(n.note)).toBe(false);
+    // Shooting order: manifest order of clips, then time.
+    const order = manifest.clips.map((c) => c.id);
+    const firstPieceOf = rejects!.pieces.map((p) => order.indexOf(p.media.clipId));
+    expect([...firstPieceOf].sort((a, b) => a - b)).toEqual(firstPieceOf);
+    expect(cmp(rejects!.fps, timeline.fps)).toBe(0);
+    expect(readFileSync(join(workDir, "export", "rejects.fcpxml"), "utf8")).toContain('value="DROP · ');
+  }, 180_000);
+
+  it("writes decisions.md with every clip, every dropped reason and where kept lines land", async () => {
+    const { timeline } = await exportCutPlan(manifestPath, { formats: [], preview: false });
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    const md = readFileSync(join(workDir, "export", "decisions.md"), "utf8");
+    expect(md).toContain(`# Decisions: ${timeline.name}`);
+    // Without a timeline format there is no rejects file to point to, but the drops are still listed.
+    expect(md).toContain("export a timeline format to also get it");
+    for (const c of manifest.clips) expect(md).toContain(`## ${c.relPath}`);
+    for (const d of plan.dropped) expect(md).toContain(d.reason.replace(/\s+/g, " ").slice(0, 40));
+    const withSpeech = plan.segments.filter((seg) => seg.sentenceIds.length);
+    expect(md.match(/\| (KEEP|REVIEW) \d\.\d\d \|/g)?.length ?? 0).toBeGreaterThanOrEqual(new Set(withSpeech.flatMap((seg) => seg.sentenceIds.map((id) => seg.clipId + id))).size);
+    expect(md).not.toContain("| ? |");
+    expect(md).toContain("## Dropped, by kind");
+    // Every cut of the speech is measured against the audio.
+    expect(md).toContain("## Cut check");
+    expect(md).toMatch(/Every cut was measured against the clip's audio, after rounding to frames\. \d+ cuts; silence before speech: smallest \d+ ms, median \d+ ms\./);
+    // Every drop is labelled with its kind, in a sentence row or on a whole clip.
+    expect(md).toMatch(/(\| DROP · |Whole clip dropped \([^)]*\), )(Retake|Filler|No speech|Bad footage|Editor's choice)/);
+    expect(md).not.toMatch(/\| DROP \|/);
+    await exportCutPlan(manifestPath, { formats: ["fcpxml"], preview: false });
+    expect(readFileSync(join(workDir, "export", "decisions.md"), "utf8")).toContain("**Nothing was deleted.**");
+  }, 180_000);
+
+  it("does not judge cuts on clips whose background is too loud to tell speech from it, and says so", async () => {
+    const speech = manifest.clips.find((c) => c.relPath === "clip17_takes_best.mp4")!;
+    expect(speech.quality.audio).toBeGreaterThanOrEqual(NOISY_AUDIO_BELOW); // a clean recording is checked
+    const noisy = { ...manifest, clips: manifest.clips.map((c) => (c === speech ? { ...c, quality: { ...c.quality, audio: 0.2 } } : c)) };
+    try {
+      await writeFile(manifestPath, JSON.stringify(noisy));
+      const { timeline } = await exportCutPlan(manifestPath, { formats: [], preview: false });
+      const cuts = await checkCuts(timeline, noisy, workDir);
+      const own = cuts.filter((c) => c.clipId === speech.id);
+      expect(own.length).toBeGreaterThan(0);
+      expect(own.every((c) => c.unchecked && c.problem === null)).toBe(true);
+      const md = readFileSync(join(workDir, "export", "decisions.md"), "utf8");
+      expect(md).toContain(`${own.length} more cuts are not checked: the background in clip17_takes_best.mp4 (music, a crowd) is too loud to tell speech from it.`);
+    } finally {
+      await writeFile(manifestPath, JSON.stringify(manifest));
+    }
+  }, 180_000);
+
+  it("fades the preview's sound at every cut, and plays each line where the timeline says", async () => {
+    const { timeline: t, files } = await exportCutPlan(manifestPath, { formats: [] });
+    const samples = sound(files.find((f) => f.endsWith("preview.mp4"))!);
+    const loud = (from: number, to: number) => samples.slice(Math.max(0, Math.round(from)), Math.round(to)).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+    for (const p of t.pieces) {
+      const [start, end] = [Number(samplesAt(p.offset, t.fps, 48000)), Number(samplesAt(p.offset + p.duration, t.fps, 48000))];
+      // AAC smears a little around the cut; a hard cut in these full-level tones would be near 2000.
+      expect(loud(start, start + 24), `${p.media.clipId} starts at ${start}`).toBeLessThan(400);
+      expect(loud(end - 24, end), `${p.media.clipId} ends at ${end}`).toBeLessThan(400);
+    }
+    const tone = t.pieces.find((p) => p.media.clipId === "clip1_2398")!;
+    const middle = Number(samplesAt(tone.offset + tone.duration / 2n, t.fps, 48000));
+    expect(loud(middle, middle + 480)).toBeGreaterThan(1500);
+
+    // The first line of clip 17 starts 0.8 s into the clip: silence before it, speech after.
+    const talk = t.pieces.find((p) => p.media.clipId === "clip17_takes_best")!;
+    const at = Number(samplesAt(talk.offset, t.fps, 48000)) + (0.8 - toNumber(framesToSeconds(talk.sourceFrame, talk.media.fps))) * 48000;
+    expect(loud(at - 0.06 * 48000, at - 0.03 * 48000)).toBeLessThan(150);
+    expect(loud(at, at + 0.15 * 48000)).toBeGreaterThan(600);
+  }, 180_000);
+
+  it("converts HLG in the preview without a look, whatever look is saved", async () => {
+    const hlg = expected.find((e) => e.hdr === "hlg")!;
+    const { timeline: t, files } = await exportCutPlan(manifestPath, { formats: [] });
+    const colorPath = join(workDir, "color.json");
+    const color = JSON.parse(readFileSync(colorPath, "utf8")) as { look: string };
+    await writeFile(colorPath, JSON.stringify({ ...color, look: "bleach-bypass" }));
+    const second = await exportCutPlan(manifestPath, { formats: [] });
+    const piece = t.pieces.find((p) => manifest.clips.find((c) => c.id === p.media.clipId)!.relPath === hlg.file)!;
+    const middle = toNumber(framesToSeconds(piece.offset + piece.duration / 2n, t.fps));
+    for (const file of [files, second.files].map((fs) => fs.find((f) => f.endsWith("preview.mp4"))!)) {
+      const log = execFileSync("sh", ["-c", 'ffmpeg -hide_banner -ss "$1" -i "$0" -frames:v 1 -vf signalstats,metadata=mode=print -f null - 2>&1', file, String(middle)]).toString();
+      expect(Math.abs(Number(/YAVG=([\d.]+)/.exec(log)![1]) - hlg.sdrLuma!)).toBeLessThan(6);
+    }
+  }, 180_000);
+
+  it("exports another plan to its own folder, after checking that plan", async () => {
+    const main = readFileSync(join(workDir, "cut_plan.json"), "utf8");
+    const plan = JSON.parse(main) as CutPlan;
+    const [first, ...rest] = plan.segments;
+    const planPath = join(workDir, "cut_plan.other.json");
+    await writeFile(planPath, JSON.stringify({ ...plan, segments: rest, dropped: [...plan.dropped, { clipId: first!.clipId, sentenceIds: first!.sentenceIds, reason: "Not needed." }], totalDurationSec: plan.totalDurationSec - (first!.end - first!.start) }));
+    expect((await checkCutPlan(manifestPath, planPath)).plan.segments).toHaveLength(rest.length);
+    const { timeline: t, files } = await exportCutPlan(manifestPath, { planPath, preview: false });
+    expect(files).toEqual(["timeline.fcpxml", "timeline.otio", "timeline.xml", "timeline-markers.edl", "subtitles.srt", "rejects.fcpxml", "rejects.otio", "rejects.xml", "rejects-markers.edl", "decisions.md"].map((f) => join(workDir, "export", "cut_plan.other", f)));
+    // The dropped first segment is on this plan's rejects timeline, with its reason.
+    expect(readFileSync(join(workDir, "export", "cut_plan.other", "rejects.otio"), "utf8")).toMatch(/DROP · [^:]+: Not needed\./);
+    expect(t.pieces.length).toBeLessThan((await exportCutPlan(manifestPath, { formats: [], preview: false })).timeline.pieces.length);
+    await writeFile(planPath, JSON.stringify({ ...plan, segments: [{ ...first, clipId: "nope" }] }));
+    await expect(exportCutPlan(manifestPath, { planPath, preview: false })).rejects.toThrow(/cut_plan\.other\.json cannot be exported/);
+    expect(readFileSync(join(workDir, "cut_plan.json"), "utf8")).toBe(main);
+  });
+
+  it("takes a frame rate, one format and no preview", async () => {
+    const r = await exportCutPlan(manifestPath, { fps: "25", formats: ["otio"], preview: false });
+    expect(r.files.map((f) => f.slice(workDir.length + 1))).toEqual(["export/timeline.otio", "export/subtitles.srt", "export/rejects.otio", "export/decisions.md"]);
+    expect(toString(r.timeline.fps)).toBe("25");
+    await expect(exportCutPlan(manifestPath, { fps: "27.5" })).rejects.toThrow(/frame rate/);
+  });
+
+  it("refuses plans that would cut wrong, but only warns about bookkeeping", async () => {
+    const path = join(workDir, "cut_plan.json");
+    const good = readFileSync(path, "utf8");
+    const plan = await readCutPlan(path);
+    plan.totalDurationSec += 1;
+    await writeFile(path, JSON.stringify(plan));
+    expect((await exportCutPlan(manifestPath, { preview: false })).warnings.map((w) => w.code)).toEqual(["wrong_total"]);
+    const spoken = plan.segments.find((s) => s.sentenceIds.length)!;
+    spoken.end -= 1;
+    await writeFile(path, JSON.stringify(plan));
+    await expect(exportCutPlan(manifestPath, { preview: false })).rejects.toThrow(/cuts into/);
+    await writeFile(path, good);
+  });
+});
+
+describe("dropClassifier", () => {
+  const clip = (over: Partial<Manifest["clips"][number]["flags"]> = {}, status: "candidate" | "rejected" = "candidate") =>
+    ({
+      id: "c",
+      status,
+      flags: { misfire: false, black: false, longSilence: false, mostlySilent: false, noAudio: false, vfr: false, blurry: false, overexposed: false, underexposed: false, ...over },
+    }) as unknown as Manifest["clips"][number];
+  const sentence = (id: string, text: string, ng = false) => ({ id, text, ng }) as unknown as Sentence;
+  const ctx = (sentences: Sentence[], losers: string[] = []) => ({
+    manifest: { clips: [] } as unknown as Manifest,
+    transcripts: new Map([["c", { sentences } as unknown as Transcript]]),
+    takes: losers.length ? [{ alternatives: losers.map((id) => ({ clipId: "c", sentenceId: id })) }] as unknown as TakeGroup[] : [],
+  });
+
+  it("calls lost takes, NG and restarts retakes, filler-only lines filler, the rest the editor's choice", () => {
+    const ss = [sentence("s1", "Today I want to show you", false), sentence("s2", "Sorry, let me start again."), sentence("s3", "Um, uh."), sentence("s4", "This part is off topic."), sentence("s5", "A take that lost."), sentence("s6", "Flagged NG.", true)];
+    const kind = dropClassifier(ctx(ss, ["s5"]));
+    expect(ss.map((s) => kind(clip(), s))).toEqual(["retake", "retake", "filler", "editorial", "retake", "retake"]);
+  });
+
+  it("judges whole clips by scan's verdicts", () => {
+    const kind = dropClassifier(ctx([sentence("s1", "Hello there.")]));
+    expect(kind(clip({ misfire: true }, "rejected"), null)).toBe("bad_footage");
+    expect(kind(clip({ blurry: true }), null)).toBe("bad_footage");
+    expect(kind(clip({ mostlySilent: true }), null)).toBe("silent");
+    expect(kind(clip(), null)).toBe("editorial");
+    expect(dropClassifier(ctx([]))(clip(), null)).toBe("silent");
+  });
+
+  it("colours every kind with a colour OTIO and Resolve share", () => {
+    expect(new Set(Object.values(DROP_KINDS).map((k) => k.color)).size).toBe(Object.keys(DROP_KINDS).length);
+  });
+});
+
+describe("cutMargin", () => {
+  // Speech from 0.50 s to 1.00 s (frames 50–99 of 10 ms).
+  const voiced = new Uint8Array(200);
+  voiced.fill(1, 50, 100);
+  const env = { frameSec: 0.01, db: new Float32Array(200), voiced, thresholdDb: -40 };
+
+  it("measures the silence on the kept side of a cut", () => {
+    expect(cutMargin(env, 0.4, "in")).toBeCloseTo(0.1, 6);
+    expect(cutMargin(env, 1.12, "out")).toBeCloseTo(0.12, 6);
+  });
+  it("is 0 when the cut is in speech", () => {
+    expect(cutMargin(env, 0.55, "in")).toBe(0);
+    expect(cutMargin(env, 0.995, "out")).toBe(0);
+  });
+  it("is unbounded when there is no speech on the kept side", () => {
+    expect(cutMargin(env, 1.5, "in")).toBe(Infinity);
+    expect(cutMargin({ ...env, voiced: new Uint8Array(0) }, 0.2, "out")).toBe(Infinity);
+  });
+});

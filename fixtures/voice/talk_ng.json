@@ -1,0 +1,61 @@
+{
+  "engine": "espeak-ng",
+  "sampleRate": 16000,
+  "durationSec": 19.299,
+  "lines": [
+    {
+      "id": "l1",
+      "text": "Hi everyone, welcome back to the channel.",
+      "pauseAfterSec": 0.8,
+      "expect": "keep",
+      "reason": "intro",
+      "startSec": 0.5,
+      "endSec": 3.097
+    },
+    {
+      "id": "l2",
+      "text": "Today I will show you how to set up the",
+      "pauseAfterSec": 0.6,
+      "expect": "drop",
+      "reason": "incomplete take, retaken in l3",
+      "startSec": 3.897,
+      "endSec": 6.059
+    },
+    {
+      "id": "l3",
+      "text": "Today I will show you how to set up the camera.",
+      "pauseAfterSec": 1.6,
+      "expect": "keep",
+      "reason": "complete retake of l2; long pause after should be trimmed",
+      "startSec": 6.659,
+      "endSec": 9.171
+    },
+    {
+      "id": "l4",
+      "text": "First, mount the camera on the tripod.",
+      "pauseAfterSec": 0.7,
+      "expect": "drop",
+      "reason": "repeated in l5; keep the last take",
+      "startSec": 10.771,
+      "endSec": 13.174
+    },
+    {
+      "id": "l5",
+      "text": "First, mount the camera on the tripod.",
+      "pauseAfterSec": 0.5,
+      "expect": "keep",
+      "reason": "last take of a repeated line",
+      "startSec": 13.874,
+      "endSec": 16.276
+    },
+    {
+      "id": "l6",
+      "text": "Then check that the lens is clean.",
+      "pauseAfterSec": 0,
+      "expect": "keep",
+      "reason": "content",
+      "startSec": 16.776,
+      "endSec": 18.799
+    }
+  ]
+}

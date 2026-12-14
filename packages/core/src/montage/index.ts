@@ -1,0 +1,521 @@
+import { copyFile, writeFile } from "node:fs/promises";
+import { localRecordingTime } from "../media/creation-time.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { CONTENT_FILE, MAX_FRAMES, decodeEmbedding, loadReframer, readContent, windowWidth, type Content, type Reframer } from "../content/index.ts";
+import type { Clip } from "../manifest/schema.ts";
+import { SHAKY, shakeOf } from "../media/shake.ts";
+import { basename } from "node:path";
+import { MUSIC_FILE, readPlaylist, type Music } from "../music/index.ts";
+import { CUT_PLAN_BACKUP_FILE, CUT_PLAN_FILE, loadContext, sortClips } from "../plan/index.ts";
+import { CutPlanSchema, type CutPlan, type Song } from "../plan/schema.ts";
+import { validateCutPlan } from "../plan/validate.ts";
+import { EDIT_BRIEF_FILE, PACING_TABLE, readEditBrief } from "../presets/index.ts";
+import type { EditParams } from "../presets/schema.ts";
+import { manifestDir, readManifest } from "../scan.ts";
+
+/**
+ * `siftcut montage` (M5, first version): shots cut to a song, by rules. The AI director can do better; this is what the
+ * footage numbers alone give, and the fallback without an AI client.
+ *
+ * - Shots: each scene of each clip, without clips scan flagged as bad. Stretches scan measured nearly black become
+ *   shots of their own, `flagged`, used only when no other shot fits. A shot whose middle lies in a stretch
+ *   `siftcut tag` found unusable is `doubtful`: it loses DOUBT points against the others of its part of the shoot, so a
+ *   comparable shot wins, but it is never held back. Held back (REPORT-JAPAN), they cost about a hundred good shots:
+ *   only 12 of 114 stretches were right. Not used at all (REPORT-JAPAN-2), they put 5 of the 9 bad shots into the two
+ *   cuts: 12 % of the shots picked from them were bad, 4 % of the others.
+ * - Slots: cut points on the song's beats; a shot lasts 2 beats where the song is loud, 4 in between, 8 where it is
+ *   quiet, loud and quiet relative to the song itself (its loudest and quietest quarter of beats), kept between
+ *   MIN_SLOT_SEC and MAX_SHOT_SEC. An evenly loud song (lofi) would otherwise be cut every 2 beats from start to end.
+ *   A short cut (SHORT_CUT_SEC or less) goes one step faster. Never under 2 s: the first Japan cut, with 1.2 s shots,
+ *   read as random flashes; a last slot that short joins the one before.
+ * - Picks, in the order of the trip: the shoot falls into moments (recording gaps of NEW_PLACE_MIN or more: another
+ *   place or time of day). A cut shows a few moments properly, about PER_MOMENT shots each, rather than a glimpse of
+ *   every one: the first version spread single shots over the whole shoot and nothing followed from anything. The
+ *   moments are spread over the trip (split into runs of about equal weight, each moment counting by the square root
+ *   of its usable shots, so a busy hour counts more but not ten times more) and the strongest of each run is taken.
+ *   Within a moment: its best shots, one per clip and no look-alikes (CLIP similarity above LOOKS_ALIKE) while there
+ *   are others, the widest first (it shows where we are), the rest in recording order. Look-alikes are only avoided,
+ *   never dropped: on real frames, different clips of one event reached 0.89 and neighbouring frames of one shot
+ *   0.71–0.90, so similarity cannot say "duplicate" (a real-footage test).
+ * - Within a shot, the middle (camera moves settle after the start), unless another stretch of it is clearly steadier.
+ * - Shake (scan's `measures.video.shake`) lowers a shot's score: from 0.1 (steady) to half at SHAKY, a third beyond.
+ *   The finished Concat cut of the Chiang Mai footage was steadier mainly by leaving shaky clips out
+ *   (REPORT-CONCAT-COMPARE: 5 shots over 0.2 against 11).
+ */
+export const MIN_SHOT_SEC = 0.8;
+export const MIN_SLOT_SEC = 2;
+/** Shots a moment of the shoot gives the cut. */
+export const PER_MOMENT = 4;
+const FRAMING_RANK: Record<string, number> = { wide: 0, medium: 1, close: 2 };
+export const MAX_SHOT_SEC = 5;
+const LOOKS_ALIKE = 0.85;
+const DOUBT = 0.5;
+const LOUD = 0.66;
+const QUIET = 0.33;
+
+export interface Shot {
+  clipId: string;
+  start: number;
+  end: number;
+  /** 0–1: picture quality from scan. */
+  score: number;
+  framing: string | null;
+  tag: string | null;
+  /** Mean CLIP vector of its frames, unit length; null without frames. */
+  look: Float32Array | null;
+  /** Camera shake of the shot (`media/shake.ts`); absent when not measured. */
+  shake?: number;
+  /** Recording order. */
+  order: [number, number];
+  /** Inside a stretch scan measured nearly black (why): used only when no other shot fits. */
+  flagged?: string;
+  /** Its middle lies in a stretch `tag` found unusable (why): picked only over clearly weaker shots. */
+  doubtful?: string;
+  /** Which moment of the shoot it belongs to (recording gaps of NEW_PLACE_MIN); absent: all one moment. */
+  moment?: number;
+}
+
+const unit = (v: Float32Array) => {
+  const n = Math.sqrt(v.reduce((s, x) => s + x * x, 0)) || 1;
+  return v.map((x) => x / n);
+};
+const cosine = (a: Float32Array | null, b: Float32Array | null) => (a && b ? a.reduce((s, x, k) => s + x * b[k]!, 0) : 0);
+const most = (xs: string[]) => [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+const r3 = (x: number) => Math.round(x * 1000) / 1000;
+
+/** Why a whole clip cannot be used in a montage, or null. */
+export function unusableClip(c: Clip): string | null {
+  if (c.status === "rejected") return `Rejected by scan: ${c.rejectReasons.join(", ")}.`;
+  if (!c.video) return "No picture.";
+  const bad = (["blurry", "overexposed", "underexposed", "black"] as const).filter((f) => c.flags[f]);
+  return bad.length ? `Scan flagged it ${bad.join(", ")}.` : null;
+}
+
+/** How much of a shot's score its shake leaves: all up to 0.1, half at SHAKY, at least 0.3. */
+export const steadiness = (shake: number | null) => (shake === null ? 1 : Math.max(0.3, Math.min(1, 1 - ((shake - 0.1) * 0.5) / (SHAKY - 0.1))));
+
+/** Where a stretch of `d` seconds starts in a shot: its middle, unless a stretch of it is steadier by 0.05 or more. */
+export function steadiest(perSecond: readonly number[], shot: { start: number; end: number }, d: number): number {
+  const middle = Math.min(Math.max(shot.start, (shot.start + shot.end) / 2 - d / 2), shot.end - d);
+  if (!perSecond.length || shot.end - shot.start - d < 1) return middle;
+  const there = shakeOf(perSecond, middle, middle + d) ?? 0;
+  let best = { at: middle, shake: there };
+  for (let at = shot.start; at <= shot.end - d + 0.0005; at += 0.5) {
+    const shake = shakeOf(perSecond, at, at + d) ?? 0;
+    if (shake <= there - 0.05 && shake < best.shake) best = { at, shake };
+  }
+  return best.at;
+}
+
+/** Usable shots of every clip, in recording order. */
+export function montageShots(content: Content | null, clips: Clip[]): Shot[] {
+  const shots: Shot[] = [];
+  clips.forEach((clip, order) => {
+    if (unusableClip(clip)) return;
+    const tagged = content?.clips.find((c) => c.clipId === clip.id);
+    // Nearly black stretches scan measured (a black room between two thumbnails).
+    const bad = (clip.measures.video?.dark ?? []).map((d) => ({ ...d, why: "dark" }));
+    const quality = (clip.quality.sharpness ?? 1) * (clip.quality.exposure ?? 1);
+    const scenes = clip.scenes.length ? clip.scenes : [{ start: 0, end: clip.durationSec, frames: [] }];
+    for (const scene of scenes) {
+      // The scene split at the dark stretches; those parts are flagged.
+      let parts: { start: number; end: number; flagged?: string }[] = [{ start: scene.start, end: scene.end }];
+      for (const u of bad)
+        parts = parts.flatMap((p) =>
+          p.flagged || u.end <= p.start || u.start >= p.end
+            ? [p]
+            : [{ start: p.start, end: u.start }, { start: Math.max(p.start, u.start), end: Math.min(p.end, u.end), flagged: u.why }, { start: u.end, end: p.end }],
+        ).filter((x) => x.end - x.start >= MIN_SHOT_SEC);
+      for (const p of parts) {
+        const frames = (tagged?.frames ?? []).filter((f) => f.time >= p.start && f.time <= p.end);
+        const look = frames.length ? unit(frames.map((f) => decodeEmbedding(f.embedding)).reduce((a, v) => a.map((x, k) => x + v[k]!))) : null;
+        const mid = (p.start + p.end) / 2;
+        const doubt = tagged?.unusable.find((u) => u.start <= mid && mid < u.end);
+        const shake = shakeOf(clip.measures.video?.shake ?? [], p.start, p.end);
+        shots.push({
+          clipId: clip.id, start: r3(p.start), end: r3(p.end), score: r3(quality * steadiness(shake)), ...(shake !== null && { shake }),
+          framing: most(frames.map((f) => f.framing.id)), tag: most(frames.map((f) => f.tags[0]?.id ?? "")),
+          look, order: [order, p.start], ...(p.flagged && { flagged: p.flagged }),
+          ...(!p.flagged && doubt && { doubtful: doubt.why }),
+        });
+      }
+    }
+  });
+  return shots;
+}
+
+/**
+ * Where in the song a cut of `length` seconds should start: on the beat that begins its loudest stretch (the mean
+ * energy of the beats inside), so a short version plays the chorus or the drop, not the intro. 0 when the song is not
+ * longer than the cut.
+ */
+export function songSection(music: Pick<Music, "beats" | "durationSec">, length: number): number {
+  if (music.durationSec <= length + 0.001) return 0;
+  let best = { start: 0, energy: -1 };
+  for (const [i, b] of [{ time: 0, energy: 0 }, ...music.beats].entries()) {
+    if (b.time + length > music.durationSec + 0.001) break;
+    const inside = music.beats.filter((x) => x.time >= b.time && x.time < b.time + length);
+    const energy = inside.reduce((s, x) => s + x.energy, 0) / Math.max(1, inside.length);
+    // Strictly louder: on a tie the earlier start wins, which keeps more of the build-up.
+    if (energy > best.energy + 1e-9) best = { start: i === 0 ? 0 : b.time, energy };
+  }
+  return best.start;
+}
+
+/** A cut this short (a reel, a short) is cut one step faster: 2 beats unless the song is quiet, then 4. */
+export const SHORT_CUT_SEC = 90;
+
+/** Slot lengths in seconds of the cut, each from one beat to a later one, for `length` seconds of the song from `from`. */
+export function beatSlots(music: Pick<Music, "beats" | "durationSec">, length: number, from = 0, o: { fast?: boolean } = {}): (Slot & { energy: number; inner: number[] })[] {
+  const beats = music.beats.filter((b) => b.time > from && b.time <= from + length).map((b) => ({ ...b, time: r3(b.time - from) }));
+  const slots: (Slot & { energy: number; inner: number[] })[] = [];
+  // Loud and quiet for this song: its loudest and quietest quarter of beats.
+  const sorted = music.beats.map((b) => b.energy).sort((a, b) => a - b);
+  const [quiet, loud] = [sorted[Math.floor(sorted.length / 4)] ?? 0, sorted[Math.floor((sorted.length * 3) / 4)] ?? 1];
+  let at = 0;
+  let i = 0;
+  while (i < beats.length) {
+    const ahead = beats.slice(i, i + 4);
+    const energy = ahead.reduce((s, b) => s + b.energy, 0) / ahead.length;
+    let n = loud <= quiet ? 4 : energy >= loud ? 2 : energy > quiet ? 4 : 8;
+    if (o.fast) n = n === 8 ? 4 : 2;
+    // At least MIN_SHOT_SEC, at most MAX_SHOT_SEC (one beat may already be longer at very slow tempos).
+    while (i + n < beats.length && beats[i + n - 1]!.time - at < MIN_SLOT_SEC) n++;
+    while (n > 1 && beats[Math.min(i + n, beats.length) - 1]!.time - at > MAX_SHOT_SEC) n--;
+    const j = Math.min(i + n, beats.length) - 1;
+    slots.push({ start: r3(at), end: r3(beats[j]!.time), energy: r3(energy), inner: beats.slice(i, j).map((b) => b.time) });
+    at = beats[j]!.time;
+    i = j + 1;
+  }
+  const out = slots.filter((s) => s.end - s.start > 0);
+  const [before, last] = [out.at(-2), out.at(-1)];
+  if (before && last && last.end - last.start < MIN_SLOT_SEC && last.end - before.start <= MAX_SHOT_SEC + 0.001) {
+    before.inner.push(last.start, ...last.inner);
+    before.end = last.end;
+    out.pop();
+  }
+  return out;
+}
+
+export interface Slot {
+  start: number;
+  end: number;
+  energy?: number;
+  /** Which song of the playlist it is cut to. */
+  song?: number;
+  /** Beat times strictly inside, where the slot can be split when no shot is long enough. */
+  inner?: number[];
+}
+
+/**
+ * Fills every slot with a shot, so the picture never drifts from the song: the slots go in runs to moments of the shoot
+ * in recording order (see the top of this file). A slot its moment cannot fill takes the nearest unused shot in the
+ * shoot that fits; else it is split at a beat; as a last resort a shot is used again (and says so).
+ */
+export function pickShots(shots: Shot[], slots: Slot[]): { shot: Shot; slot: Slot; why: string }[] {
+  const picks: { shot: Shot; slot: Slot; why: string }[] = [];
+  if (!shots.length || !slots.length) return picks;
+  const len = (s: { start: number; end: number }) => s.end - s.start;
+  const fits = (shot: Shot, slot: Slot) => len(shot) >= len(slot) - 0.001;
+  const shortest = Math.min(...slots.map(len));
+  const value = (s: Shot) => s.score - (s.doubtful ? DOUBT : 0);
+  const index = new Map(shots.map((s, i) => [s, i]));
+  const byTime = (a: Shot, b: Shot) => index.get(a)! - index.get(b)!;
+  const moments: Shot[][] = [];
+  shots.forEach((s, i) => (i === 0 || s.moment !== shots[i - 1]!.moment ? moments.push([s]) : moments.at(-1)!.push(s)));
+  const usable = (m: Shot[]) => m.filter((s) => !s.flagged && len(s) >= shortest - 0.001);
+  const candidates = moments.filter((m) => usable(m).length);
+  // Spread over the trip: runs of about equal weight, the strongest moment of each (a moment with fewer than
+  // PER_MOMENT shots is weaker: it cannot fill its share).
+  const count = Math.max(1, Math.min(candidates.length, Math.round(slots.length / PER_MOMENT)));
+  const strength = (m: Shot[]) => usable(m).map(value).sort((a, b) => b - a).slice(0, PER_MOMENT).reduce((a, x) => a + x, 0) / PER_MOMENT;
+  const weights = candidates.map((m) => Math.sqrt(usable(m).length));
+  const sum = weights.reduce((a, w) => a + w, 0) || 1;
+  const runs: Shot[][][] = Array.from({ length: count }, () => []);
+  candidates.reduce((at, m, i) => (runs[Math.min(count - 1, Math.floor(((at + weights[i]! / 2) / sum) * count))]!.push(m), at + weights[i]!), 0);
+  const chosen = runs.flatMap((r) => r.sort((a, b) => strength(b) - strength(a)).slice(0, 1));
+  // As many slots each, no more than a moment has shots (the rest go to the others).
+  const sizes = chosen.map(() => 0);
+  for (let k = 0; k < slots.length; k++) {
+    const open = sizes.map((n, j) => j).filter((j) => sizes[j]! < usable(chosen[j]!).length);
+    const j = (open.length ? open : sizes.map((n, j) => j)).sort((a, b) => sizes[a]! - sizes[b]! || a - b)[0];
+    if (j !== undefined) sizes[j]!++;
+  }
+  const describe = (s: Shot, first = false) =>
+    `${first ? "Opens a moment of the shoot: " : ""}${s.tag ? `${s.tag}, ` : ""}${s.framing ?? "shot"}; quality ${s.score.toFixed(2)}.${s.flagged ? " Scan measured this stretch nearly black; no other shot fitted: check it." : s.doubtful ? ` The local model thought it may be unusable (${s.doubtful}): check it.` : ""}`;
+  const used = new Set<Shot>();
+  const queue: { slot: Slot; near: number; shot?: Shot; why?: string }[] = [];
+  let k = 0;
+  chosen.forEach((m, j) => {
+    const block = slots.slice(k, (k += sizes[j]!));
+    // Its best shots: a clip each and no look-alikes first.
+    const pool = usable(m).sort((a, b) => value(b) - value(a));
+    const taken: Shot[] = [];
+    for (const pass of [0, 1, 2])
+      for (const s of pool) {
+        if (taken.length >= block.length || taken.includes(s)) continue;
+        const sameClip = taken.some((t) => t.clipId === s.clipId);
+        if (pass < 2 && sameClip) continue;
+        if (pass < 1 && taken.some((t) => cosine(t.look, s.look) > LOOKS_ALIKE)) continue;
+        taken.push(s);
+      }
+    // The widest first, then in recording order.
+    const rank = (s: Shot) => FRAMING_RANK[s.framing ?? ""] ?? 1;
+    const opener = taken.filter((s) => !s.doubtful).sort((a, b) => rank(a) - rank(b) || byTime(a, b))[0];
+    const left = [...(opener ? [opener] : []), ...taken.filter((s) => s !== opener).sort(byTime)];
+    block.forEach((slot, b) => {
+      const i = left.findIndex((s) => fits(s, slot));
+      const shot = i >= 0 ? left.splice(i, 1)[0] : undefined;
+      if (shot) used.add(shot);
+      queue.push({ slot, near: index.get(m[0]!)!, ...(shot && { shot, why: describe(shot, b === 0) }) });
+    });
+  });
+  for (const slot of slots.slice(k)) queue.push({ slot, near: index.get(chosen.at(-1)?.[0] ?? shots[0]!)! });
+  while (queue.length) {
+    const q = queue.shift()!;
+    if (q.shot) {
+      picks.push({ shot: q.shot, slot: q.slot, why: q.why! });
+      continue;
+    }
+    const prev = picks.at(-1)?.shot;
+    const near = (a: Shot, b: Shot) => Math.abs(index.get(a)! - q.near) - Math.abs(index.get(b)! - q.near);
+    const free = shots.filter((s) => fits(s, q.slot) && !used.has(s) && (picks.length || !s.doubtful));
+    // The nearest in the shoot, not the clip just shown; nearly black shots only after all others.
+    const best = (xs: Shot[]) => xs.filter((s) => !prev || s.clipId !== prev.clipId).sort(near)[0] ?? xs.sort(near)[0];
+    const pick = best(free.filter((s) => !s.flagged)) ?? (picks.length ? best(free.filter((s) => s.flagged)) : undefined);
+    if (pick) {
+      used.add(pick);
+      picks.push({ shot: pick, slot: q.slot, why: describe(pick) });
+      continue;
+    }
+    if (q.slot.inner?.length) {
+      const at = q.slot.inner[Math.floor(q.slot.inner.length / 2)]!;
+      queue.unshift({ slot: { ...q.slot, end: at, inner: q.slot.inner.filter((t) => t < at) }, near: q.near }, { slot: { ...q.slot, start: at, inner: q.slot.inner.filter((t) => t > at) }, near: q.near });
+      continue;
+    }
+    const again = shots.filter((s) => fits(s, q.slot) && !s.flagged).sort(near)[0] ?? shots.filter((s) => fits(s, q.slot))[0];
+    if (again) picks.push({ shot: again, slot: q.slot, why: `${again.tag ? `${again.tag}, ` : ""}${again.framing ?? "shot"}; used again: no other shot is long enough.` });
+  }
+  return picks;
+}
+
+/**
+ * The songs a cut plays and its slots. A cut no longer than the first song plays that song's loudest stretch. A longer
+ * one (a long video) plays the songs back to back, each cut on its own beats; a song's last slot runs to the end of
+ * what it plays, so the next song starts exactly where its picture does. The last song may be cut short.
+ */
+export function playlistSlots(songs: Music[], length?: number): { songs: Song[]; slots: (Slot & { energy: number; inner: number[]; song: number })[] } {
+  const total = songs.reduce((s, m) => s + m.durationSec, 0);
+  const want = Math.min(length ?? total, total);
+  const first = songs[0]!;
+  if (want <= first.durationSec + 0.001) {
+    const from = songSection(first, want);
+    return { songs: [{ file: first.file, durationSec: first.durationSec, bpm: first.bpm, start: from, at: 0 }], slots: beatSlots(first, want, from, { fast: want <= SHORT_CUT_SEC }).map((s) => ({ ...s, song: 0 })) };
+  }
+  const out: { songs: Song[]; slots: (Slot & { energy: number; inner: number[]; song: number })[] } = { songs: [], slots: [] };
+  let at = 0;
+  for (const [k, song] of songs.entries()) {
+    const use = Math.min(song.durationSec, want - at);
+    if (use < MIN_SHOT_SEC * 2) break;
+    const slots = beatSlots(song, use, 0);
+    if (!slots.length) break;
+    const last = slots.at(-1)!;
+    if (use - last.end <= MAX_SHOT_SEC) last.end = r3(use);
+    const played = last.end;
+    out.slots.push(...slots.map((s) => ({ ...s, start: r3(s.start + at), end: r3(s.end + at), inner: s.inner.map((t) => r3(t + at)), song: k })));
+    out.songs.push({ file: song.file, durationSec: song.durationSec, bpm: song.bpm, start: 0, at: r3(at), length: played });
+    at += played;
+  }
+  return out;
+}
+
+/** A cut that moves 20 minutes or more in recording time is a change of place or time of day. */
+const NEW_PLACE_MIN = 20;
+const DISSOLVE_MAX_SEC = 0.5;
+
+/**
+ * Hard cuts on the beat, except where a dissolve means something: a change of place or time (recording times
+ * NEW_PLACE_MIN apart, when they are reliable) or the song's quiet passages (both slots below QUIET). A dissolve is
+ * centred on the cut, as long as one beat, at most DISSOLVE_MAX_SEC and a third of either shot, and only where both
+ * shots have the footage for it (half on each side); otherwise the cut stays hard.
+ */
+export function planTransitions(
+  picks: { shot: Shot; slot: { start: number; end: number; energy?: number; song?: number } }[],
+  segments: { start: number; end: number }[],
+  /** `bpm`: the tempo at each cut (the song playing there). `chapters`: where chapters start; a change of place
+   * dissolves only there (with many places in a short cut, a dissolve every few shots is too many). */
+  o: { bpm: number | ((i: number) => number); recorded?: (clipId: string) => number | null; chapters?: Set<number> },
+): ({ type: "dissolve"; sec: number; why: string } | null)[] {
+  return picks.map((p, i) => {
+    if (i === 0) return null;
+    const prev = picks[i - 1]!;
+    const [a, b] = [segments[i - 1]!, segments[i]!];
+    const [ta, tb] = [o.recorded?.(prev.shot.clipId) ?? null, o.recorded?.(p.shot.clipId) ?? null];
+    const gap = ta !== null && tb !== null ? Math.abs(tb - ta) / 60_000 : 0;
+    const why =
+      (p.slot.song ?? 0) !== (prev.slot.song ?? 0) ? "the next song begins"
+      : gap >= NEW_PLACE_MIN && (!o.chapters || o.chapters.has(i)) ? `new place or time (${gap >= 90 ? `${(gap / 60).toFixed(1)} h` : `${Math.round(gap)} min`} later)`
+      : (prev.slot.energy ?? 1) < QUIET && (p.slot.energy ?? 1) < QUIET ? "quiet passage of the song"
+      : null;
+    if (!why) return null;
+    const bpm = typeof o.bpm === "number" ? o.bpm : o.bpm(i);
+    const sec = r3(Math.min(DISSOLVE_MAX_SEC, 60 / bpm, (a.end - a.start) / 3, (b.end - b.start) / 3));
+    const fits = prev.shot.end - a.end >= sec / 2 - 0.0005 && b.start - p.shot.start >= sec / 2 - 0.0005;
+    return fits && sec > 0.05 ? { type: "dissolve", sec, why } : null;
+  });
+}
+
+export const MIN_CHAPTER_SEC = 30;
+
+/**
+ * Chapters of a montage: where the shoot moves on by NEW_PLACE_MIN or more (another day, place or time of day), the
+ * longest gaps first, each chapter at least MIN_CHAPTER_SEC of the cut (`lengths`: each segment's seconds), so a
+ * 3-minute cut of a 9-day trip gets a few chapters, not 37. Titled `title(clipId)` (the local recording time), else
+ * the recording time in UTC. Empty without reliable recording times.
+ */
+export function chapterStarts(
+  clipIds: string[],
+  recorded: (clipId: string) => number | null,
+  lengths: number[] = clipIds.map(() => MIN_CHAPTER_SEC),
+  title: (clipId: string) => string | null = () => null,
+): NonNullable<CutPlan["chapters"]> {
+  const t = clipIds.map((id) => recorded(id));
+  if (t[0] === null || t[0] === undefined) return [];
+  const at = lengths.reduce<number[]>((a, l) => [...a, a.at(-1)! + l], [0]);
+  const gaps = t
+    .map((x, i) => ({ i, gap: i > 0 && x !== null && t[i - 1] !== null ? Math.abs(x - t[i - 1]!) : 0 }))
+    .filter((g) => g.gap >= NEW_PLACE_MIN * 60_000)
+    .sort((a, b) => b.gap - a.gap);
+  const starts = [0];
+  for (const { i } of gaps) {
+    const before = Math.max(...starts.filter((s) => s < i));
+    const after = Math.min(clipIds.length, ...starts.filter((s) => s > i));
+    if (at[i]! - at[before]! >= MIN_CHAPTER_SEC && at[after]! - at[i]! >= MIN_CHAPTER_SEC) starts.push(i);
+  }
+  return starts.sort((a, b) => a - b).map((i) => ({ segment: i, title: title(clipIds[i]!) ?? new Date(t[i]!).toISOString().slice(0, 16).replace("T", " ") }));
+}
+
+export interface MontageOptions {
+  /** Seconds; default: the whole song. */
+  length?: number;
+  /** Default: the brief's, else 16:9. */
+  aspect?: EditParams["aspect"];
+  /** Replace an existing cut_plan.json (backed up). */
+  force?: boolean;
+  /** Where the narrower frame goes on each shot (vertical from landscape); default: the local models. */
+  reframer?: Reframer;
+  modelsDir?: string;
+  createdAt?: string;
+}
+
+/** Plans a montage from manifest.json, content.json and music.json, and writes it as cut_plan.json. */
+export async function createMontage(manifestPath: string, o: MontageOptions = {}) {
+  const workDir = manifestDir(manifestPath);
+  const planPath = join(workDir, CUT_PLAN_FILE);
+  if (!existsSync(join(workDir, MUSIC_FILE))) throw new Error("No music.json: run `siftcut music <folder> <song>` first.");
+  if (existsSync(planPath) && !o.force) throw new Error(`${planPath} already exists and may have been edited. Use --force to replace it (the old one is saved as ${CUT_PLAN_BACKUP_FILE}).`);
+  const manifest = await readManifest(manifestPath);
+  const playlist = await readPlaylist(join(workDir, MUSIC_FILE));
+  const content = existsSync(join(workDir, CONTENT_FILE)) ? await readContent(join(workDir, CONTENT_FILE)) : null;
+  const brief = existsSync(join(workDir, EDIT_BRIEF_FILE)) ? await readEditBrief(join(workDir, EDIT_BRIEF_FILE)) : null;
+  const params: EditParams = {
+    ...(brief?.params ?? { pacing: "standard", ...PACING_TABLE.standard, dropRetakes: false, keepFillers: true, order: "time", targetDurationSec: null, aspect: "16:9" }),
+    ...(o.aspect && { aspect: o.aspect }),
+  };
+  const warnings: string[] = [];
+  if (!content) warnings.push("No content.json: run `siftcut tag` first, or shots are picked without knowing what they show.");
+  for (const m of playlist) if (m.beats.length < 4) warnings.push(`No steady beat was found in ${basename(m.file)}: cuts will not follow the music.`);
+  const { clips, fellBack } = sortClips(manifest.clips, "time");
+  if (fellBack) warnings.push("Some clips have no reliable recording time, so the shoot is ordered by file name.");
+
+  const shots = montageShots(content, clips);
+  const recorded = (clipId: string) => {
+    const t = manifest.clips.find((c) => c.id === clipId)?.creationTime;
+    return !fellBack && t?.valid && t.value ? Date.parse(t.value) : null;
+  };
+  // Moments: recording gaps of NEW_PLACE_MIN; without recording times, every PER_MOMENT clips in file-name order.
+  let [moment, clipsIn] = [0, 1];
+  shots.forEach((s, i) => {
+    const prev = shots[i - 1];
+    if (prev && prev.clipId !== s.clipId) {
+      const [a, b] = [recorded(prev.clipId), recorded(s.clipId)];
+      if (a !== null && b !== null ? b - a >= NEW_PLACE_MIN * 60_000 : clipsIn >= PER_MOMENT) [moment, clipsIn] = [moment + 1, 0];
+      clipsIn++;
+    }
+    s.moment = moment;
+  });
+  const { songs, slots } = playlistSlots(playlist, o.length);
+  const picks = pickShots(shots, slots);
+  const shakes = new Map(clips.map((c) => [c.id, c.measures.video?.shake ?? []]));
+  const segments: CutPlan["segments"] = picks.map(({ shot, slot, why }) => {
+    const d = slot.end - slot.start;
+    const start = steadiest(shakes.get(shot.clipId) ?? [], shot, d);
+    return { clipId: shot.clipId, sentenceIds: [], start: r3(start), end: r3(start + d), reason: why, confidence: 0.7, takeRank: null, alternatives: [], review: false };
+  });
+  const local = (clipId: string) => {
+    const c = manifest.clips.find((x) => x.id === clipId);
+    return c ? localRecordingTime(c.file, c.creationTime) : null;
+  };
+  const chapters = chapterStarts(picks.map((p) => p.shot.clipId), recorded, segments.map((s) => s.end - s.start), local);
+  const bpm = (i: number) => playlist[(picks[i]?.slot as Slot | undefined)?.song ?? 0]?.bpm ?? playlist[0]!.bpm;
+  planTransitions(picks, segments, { bpm, recorded, chapters: new Set(chapters.map((c) => c.segment)) }).forEach((t, i) => {
+    if (!t) return;
+    segments[i]!.transition = { type: t.type, sec: t.sec };
+    segments[i]!.reason += ` Dissolves in: ${t.why}.`;
+  });
+  // A frame narrower than the footage follows each shot's subject, judged on the thumbnails of the part used (else the
+  // nearest one); where a crop would cut the subject or someone in two, the whole frame over a blurred copy.
+  const target = { 16: { width: 16, height: 9 }, 9: { width: 9, height: 16 }, 1: { width: 1, height: 1 } }[Number(params.aspect.split(":")[0]) as 16 | 9 | 1];
+  let reframer = o.reframer;
+  for (const s of segments) {
+    const clip = manifest.clips.find((c) => c.id === s.clipId)!;
+    const turned = Math.abs(clip.video!.rotation) % 180 === 90;
+    const shown = turned ? { width: clip.video!.height, height: clip.video!.width } : { width: clip.video!.width, height: clip.video!.height };
+    const width = windowWidth(shown, target);
+    if (width >= 0.999 || shown.width <= shown.height) continue;
+    const frames = content?.clips.find((c) => c.clipId === s.clipId)?.frames ?? [];
+    const middle = (s.start + s.end) / 2;
+    const inside = frames.filter((f) => f.time >= s.start && f.time <= s.end);
+    const nearest = frames.reduce<(typeof frames)[number] | undefined>((a, f) => (!a || Math.abs(f.time - middle) < Math.abs(a.time - middle) ? f : a), undefined);
+    const use = inside.length ? inside.filter((_, i) => inside.length <= MAX_FRAMES || [0, Math.floor(inside.length / 2), inside.length - 1].includes(i)) : nearest ? [nearest] : [];
+    if (!use.length) continue;
+    reframer ??= await loadReframer({ modelsDir: o.modelsDir });
+    const placed = await reframer.place(use.map((f) => join(workDir, f.file)), width);
+    if ("fit" in placed) {
+      s.fit = placed.fit;
+      s.reason += ` ${params.aspect}: ${placed.why}.`;
+    } else {
+      s.frameX = Math.round(placed.x * 1000) / 1000;
+      s.reason += ` ${params.aspect} frame ${placed.why} (${Math.round(placed.x * 100)}% across).`;
+    }
+  }
+  if (songs.length < playlist.length) warnings.push(`${playlist.length - songs.length} of the ${playlist.length} songs did not fit the length asked for.`);
+  const repeats = picks.filter((p) => p.why.includes("used again")).length;
+  if (repeats) warnings.push(`${repeats} shot${repeats === 1 ? " is" : "s are"} used more than once: the usable footage is short for this length. Use --length, or a shorter song.`);
+  const total = segments.reduce((s, x) => s + x.end - x.start, 0);
+  if (o.length && total < o.length - 1) warnings.push(`Only ${total.toFixed(1)} s of usable shots fit the beats, short of the ${o.length} s asked for.`);
+  const used = new Set(segments.map((s) => s.clipId));
+  const dropped: CutPlan["dropped"] = manifest.clips
+    .filter((c) => !used.has(c.id))
+    .map((c) => {
+      const why = unusableClip(c);
+      const allBad = !why && !!c.measures.video?.dark.length && !shots.some((s) => s.clipId === c.id && !s.flagged);
+      return {
+        clipId: c.id, sentenceIds: [],
+        reason: why ?? (allBad ? "Nearly black throughout." : "Not picked: other shots fit the song better."),
+        ...((why || allBad) && { badFootage: true }),
+      };
+    });
+  const plan = CutPlanSchema.parse({
+    schema: "siftcut.cut_plan", version: 1, createdAt: o.createdAt ?? new Date().toISOString(), briefPresetId: brief?.presetId ?? "montage",
+    params, targetDurationSec: o.length ?? null, segments, dropped, keepPauses: [], pauses: [], totalDurationSec: r3(total),
+    kind: "montage", music: songs, ...(chapters.length > 1 && { chapters }),
+  } satisfies CutPlan);
+  const problems = validateCutPlan(plan, await loadContext(manifestPath));
+  if (problems.length) throw new Error(`The montage is not valid, so nothing was written (this is a bug):\n${problems.map((p) => `  ${p.at}: ${p.message}`).join("\n")}`);
+  const backupPath = existsSync(planPath) ? join(workDir, CUT_PLAN_BACKUP_FILE) : null;
+  if (backupPath) await copyFile(planPath, backupPath);
+  await writeFile(planPath, `${JSON.stringify(plan, null, 2)}\n`);
+  return { plan, planPath, backupPath, warnings, shots: shots.length };
+}

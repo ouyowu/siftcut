@@ -1,0 +1,14 @@
+name: Editor import report
+description: How a SiftCut timeline looked in your editor
+body:
+  - type: dropdown
+    attributes: { label: Editor, options: [DaVinci Resolve, Premiere Pro, Final Cut Pro, Other] }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Editor version and file imported, description: "e.g. Resolve 21, timeline.fcpxml" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What came through and what did not, description: "Clips, length, music, fades, dissolves, B-roll, titles, markers" }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Footage, description: "Camera or phone, resolution, frame rate, number of clips" }

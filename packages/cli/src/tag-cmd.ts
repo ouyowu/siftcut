@@ -1,0 +1,34 @@
+import { findShots, labelName, tagContent, type ProgressEvent } from "@siftcut/core";
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+
+export async function tagCommand(manifest: string, opts: { lang?: string }) {
+  const lang = opts.lang === "zh" ? "zh" : "en";
+  const onProgress = (e: ProgressEvent) => {
+    if (e.type === "progress") process.stderr.write(`\r  ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
+  };
+  process.stderr.write(lang === "zh" ? "本地识别画面内容（第一次会下载约 150 MB 的模型）…\n" : "Tagging what each shot shows, on this computer (the first run downloads a ~150 MB model)…\n");
+  const { content, path } = await tagContent(manifest, { onProgress });
+  process.stderr.write("\n");
+  let stretches = 0;
+  for (const c of content.clips) {
+    const tags = new Map<string, number>();
+    for (const f of c.frames) for (const t of f.tags.slice(0, 1)) tags.set(t.id, (tags.get(t.id) ?? 0) + 1);
+    const sizes = new Map<string, number>();
+    for (const f of c.frames) sizes.set(f.framing.id, (sizes.get(f.framing.id) ?? 0) + 1);
+    const main = [...tags, ...sizes].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id]) => labelName(id, lang)).join(", ");
+    const bad = c.unusable.map((u) => `${clock(u.start)}–${clock(u.end)} ${labelName(u.why, lang)}`).join("; ");
+    stretches += c.unusable.length;
+    console.log(`${c.clipId.padEnd(34)} ${main}${bad ? `   ⚠ ${bad}` : ""}`);
+  }
+  console.log(
+    lang === "zh"
+      ? `\n${content.clips.length} 个片段，${stretches} 段可能不能用（误拍、失焦、太暗……）只做了标记，没有删除。${path}`
+      : `\n${content.clips.length} clips; ${stretches} stretches look unusable (misfire, out of focus, too dark…): marked only, nothing removed. ${path}`,
+  );
+}
+
+export async function findCommand(manifest: string, query: string, opts: { limit?: string }) {
+  const found = await findShots(manifest, query, { limit: Number(opts.limit ?? 10) });
+  for (const f of found) console.log(`${f.score.toFixed(3)}  ${f.clipId.padEnd(34)} ${clock(f.time)}`);
+}

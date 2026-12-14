@@ -1,0 +1,88 @@
+# 用 AI 当导演（MCP）
+
+AI 导演是默认的剪辑方式；不想用 AI 时，用规则版 `siftcut plan`。
+SiftCut 自己不调用任何大模型：你在用的 AI 客户端（例如 Claude Code）决定留什么、怎么排、为什么；切点、停顿、时长由 SiftCut 计算和校验。
+
+## 安装（Claude Code）
+
+```sh
+claude mcp add --scope user siftcut -- siftcut --mcp
+```
+
+这要先装好 SiftCut（`npm install -g siftcut`）；用源码时，把 `--` 后面换成 `<仓库>/node_modules/.bin/tsx <仓库>/packages/cli/src/index.ts --mcp`，`<仓库>` 换成完整路径。`--scope user` 让它在所有文件夹里都能用。装好后重开 Claude Code，输入 `/mcp` 查看是否连上。更新 SiftCut 后要用 `/mcp` 重连（或重开）：正在运行的服务还是旧的工具。其他支持 MCP 的客户端，用同一条启动命令（stdio）。
+
+## 安装（Gemini CLI、Antigravity）
+
+两者读同样的 JSON 配置。命令要写 `which siftcut` 打印出的完整路径，因为从程序坞打开的应用看不到终端里的 `PATH`：
+
+```json
+{
+  "mcpServers": {
+    "siftcut": { "command": "/opt/homebrew/bin/siftcut", "args": ["--mcp"] }
+  }
+}
+```
+
+- **Gemini CLI：** 加进 `~/.gemini/settings.json`（所有文件夹）或 `.gemini/settings.json`（单个项目），重开后输入 `/mcp` 查看。
+- **Antigravity：** 智能体面板菜单 → MCP Servers → Manage MCP Servers → View raw config，加在里面。
+- 如果启动不了，可能是应用找不到 Node：在这一项里加上 `"env": { "PATH": "/opt/homebrew/bin:/usr/bin:/bin" }`。
+
+依据是两个产品 2026 年 12 月的官方文档，还没有实际接 SiftCut 试过。
+
+## 使用
+
+1. 先运行 `siftcut scan`、`transcribe`、`brief`。
+2. 对 AI 说：“用 siftcut 把 `/完整路径/素材文件夹` 剪成粗剪。”
+3. AI 逐条看素材（文字和联系表），存成 `summaries/<素材>.json`，同时更新可读的素材报告 `report.md`。每个镜头（场景）都打上标签：景别、主体、动作，写进报告和导出的 `decisions.md`，找空镜（B-roll）时用。
+4. AI 根据小结排出整片，通过校验后写入 `cut_plan.json`。
+5. 运行 `siftcut export <素材文件夹>`，看预览，或导入达芬奇。
+
+想对比规则版：先把 AI 的 `cut_plan.json` 复制一份，再运行 `siftcut plan <素材文件夹> --force`。`export --plan <文件>` 可以导出任意一份，结果放在单独的文件夹里。
+
+## 工具
+
+| 工具 | 作用 |
+|---|---|
+| `get_project` | 剪辑配方和素材清单 |
+| `get_clip` | 一条素材的句子、停顿、画质和联系表图片；运行过 `siftcut review` 后，还有 `video`：这条素材的小审片副本的路径；运行过 `siftcut tag` 后，还有 `localTags`（本地模型在每一帧里看到什么）和 `unusableStretches`（误拍、失焦），供参考 |
+| `save_clip_summary` | 保存一条素材的小结；每句话都要归为可用或不用，每个场景都要打一次镜头标签。因为画面不能用（误拍、失焦）而不用的部分标 `badFootage`，`decisions.md` 里就归为"素材有问题"，不会算成重录 |
+| `get_plan_material` | 排整片用的材料：全部小结、重录排名、长停顿、你标记的停顿（会更新 `takes.json`） |
+| `save_cut_plan` | 校验并写入 `cut_plan.json`；`checkOnly` 只校验不写入。保留的一段可以是几句话，也可以是一个起止时间：按原样播放这段画面，里面的句子和停顿都保留（vlog 用：保住一句话前后的画面，或者剪掉两句话之间失焦的那段） |
+| （`save_cut_plan` 里的）`cutaways` | 空镜：从某句保留的话开口的地方，在第二条视频轨（V2）上放一个镜头（2–4 秒），只有画面，这句话的声音照常播放。同时在这里放一个蓝色标记，并列在 `decisions.md` 的"Suggested cutaways"里；可以在剪辑软件里挪动或删掉 |
+| （`save_cut_plan` 里的）`titles`、`subtitles` | 压在保留句子上的字：地名卡（`place`）或这句话里说到的重点词（`emphasis`）。导出时列进 `titles.json`，由你渲染（见[字幕和花字](export.md#字幕和花字)）。`subtitles` 只放 whisper 听错的句子的改正文字；每句保留的话都会出字幕 |
+| （`save_cut_plan` 的 keep 里的）`teaser` | 开头的片花镜头（用 start–end 区间）：去掉它自己的声音，片花下面放 `music.json`（`siftcut music`）里的歌，每个切点挪到最近的拍子上，镜头轮流缓推、缓拉，镜头之间和接第一句话时都用叠化 |
+| （`save_cut_plan` 的 keep 里的）`muted` | 不带原声的镜头，可以放在成片任何位置（用 start–end 区间）：讲解之间的空镜、店的门头和商品。有 `music.json` 时，片花之后整片按顺序轮流垫着里面的歌，音量低 15 dB；有两首以上时，最后一首对齐片子结尾（片尾曲放在最后）。只有标了 `teaser` 的镜头才算片花，片花后面的 muted 镜头不算 |
+| （`save_cut_plan` 里的）`clips` | 一个素材文件夹剪成系列时，这一集用的片段。只有这些片段需要摘要、会列进“没用上”；保留的镜头和空镜都只能从里面选。单独一部片子不用填 |
+| `get_cut` | 现在的剪辑表，和 `siftcut review` 里看到的一样：每句话的 key、状态、理由、在粗剪里的位置、几遍 take、缩短过的停顿 |
+| `edit_cut` | 只改一部分：删掉或拿回一句、换一遍 take、挪一句话的位置、某个停顿留多长、标记已检查、在一句话上盖空镜或拿掉空镜。按顺序全部生效或全部不生效，不重剪整片，你在审片页的改动都保留 |
+
+对 AI 说"把第三句挪到开头""那个停顿留长一点""开场换成第二遍"就行，它会先 `get_cut` 再 `edit_cut`。
+
+### 混剪
+
+配乐混剪（先跑 `siftcut tag` 和 `siftcut music`）：AI 检查规则剪出来的版本，替换不好的镜头。
+
+| 工具 | 作用 |
+|---|---|
+| `make_montage` | 规则版混剪（同 `siftcut montage`）：最好的可用镜头卡在拍子上。只有明确要求时才覆盖已有的 cut_plan.json（会先备份） |
+| `get_montage` | 按剪辑顺序列出每个镜头和本地模型看到的内容、没用上的可用镜头（候选），以及整条混剪的联系表：一个镜头一格，每张 40 格 |
+| `get_seams` | `siftcut export` 之后：预览片每个切点的图（一个切点一行），以及剪辑表标出的切点（跳切、同一段用了两次）。导演看完用 `edit_cut` / `replace_shots` 修，再请你导出一次，最多三轮。导出之后 `cut_plan.json` 又改过时会提醒 |
+| `replace_shots` | 把某个位置换成别的镜头。长度和原位置一样，所以切点仍然卡拍。新镜头前后素材不够做叠化时改成硬切；竖屏版的画框放在新镜头正中。所有替换要么全部生效，要么全部不生效 |
+
+对 AI 说"检查一下混剪，把不好的镜头换掉"就行。一张联系表的开销和口播流程里一条素材的差不多，10 分钟混剪（约 200 个镜头，5 张）花不了多少。
+
+- 工具只读取分析结果，只写小结、报告、`takes.json` 和剪辑表。**不碰原片，不删除文件，也不运行导出。**
+- **已有 `cut_plan.json` 时默认不替换。** AI 要先征得你同意，才能用 `replace` 替换。这一条靠 AI 遵守，程序没法确认你是否同意，所以请留意客户端的工具确认提示。旧的会存成 `cut_plan.backup.json`，只留上一份。
+- **你标记的停顿优先**：同一处停顿以你的标记为准，AI 重写剪辑表时也会保留。AI 的标记带 `by: "director"`，每次保存都会换成新的。
+- 素材重新转录后，句子或时间有变化的小结会失效，要重新看那条素材。
+- 有任何问题时什么都不写，AI 会收到要改的地方。漏掉的句子、切进字里、播放半句都会被拦下。唯一的例外：start–end 区间可以在一句话中间的停顿处开始或结束，停顿之后的话就不要了（句尾的闲聊、在货架上翻找很久）。
+
+## 隐私
+
+原片不会发出去。转录文字、联系表缩略图、文件名、拍摄时间和配方会发给你用的 AI 客户端，由它的服务商处理。SiftCut 只把每条素材小审片副本（540p）的*路径*给客户端；能看视频的客户端（例如 Gemini CLI）可能会打开它、发给它的服务商，用来检查对焦、模糊和误拍。Claude Code 不会打开视频。
+
+## 已知限制
+
+- 只能判断转录出来的文字，转录错了可能会选错，拿不准的会标记复核。
+- 没有说话的素材可以按联系表挑选，但还没有在真实的 vlog 或活动素材上验证。
+- 还没有用 50–150 条素材测过速度和用量。

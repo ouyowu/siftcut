@@ -1,0 +1,86 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { createEditBrief, readManifest, scanFolder, writeEditBrief } from "@siftcut/core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { FOOTAGE_DIR } from "../../../scripts/gen-fixtures.ts";
+
+// The real server process, over stdio, as an AI client starts it.
+
+type Content = Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+const ROOT = join(import.meta.dirname, "../../..");
+
+describe("siftcut --mcp", () => {
+  const client = new Client({ name: "test", version: "1" });
+  let workDir: string;
+
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const r = await client.callTool({ name, arguments: { footage: workDir, ...args } });
+    return { isError: !!r.isError, content: r.content as Content, text: (r.content as Content)[0]!.text! };
+  };
+
+  beforeAll(async () => {
+    workDir = await mkdtemp(join(tmpdir(), "siftcut-mcp-"));
+    const { manifestPath } = await scanFolder(FOOTAGE_DIR, { workDir });
+    const manifest = await readManifest(manifestPath);
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, clips: manifest.clips.filter((c) => ["clip1_2398", "clip6_black"].includes(c.id)) }));
+    await writeEditBrief(manifestPath, createEditBrief("explainer", { topic: "t", audience: "beginner" }));
+    await client.connect(new StdioClientTransport({ command: join(ROOT, "node_modules/.bin/tsx"), args: [join(ROOT, "packages/cli/src/index.ts"), "--mcp"] }));
+  });
+  afterAll(async () => {
+    await client.close();
+    await rm(workDir, { recursive: true, force: true });
+  });
+
+  it("explains the workflow and offers only tools that read or save choices", async () => {
+    expect(client.getInstructions()).toContain("You are the director");
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name)).toEqual(["get_project", "get_clip", "save_clip_summary", "get_plan_material", "save_cut_plan", "get_cut", "edit_cut", "make_montage", "get_montage", "get_seams", "replace_shots"]);
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name)).toEqual(["get_project", "get_clip", "get_cut", "get_seams"]);
+  });
+
+  it("takes a director from the clips to a saved plan", async () => {
+    expect(JSON.parse((await call("get_project")).text)).toMatchObject({ cutPlanExists: false, brief: { presetId: "explainer" } });
+
+    const clip = await call("get_clip", { clipId: "clip1_2398" });
+    expect(JSON.parse(clip.text)).toMatchObject({ id: "clip1_2398", contactSheet: { times: expect.any(Array) } });
+    expect(clip.text).not.toContain(workDir);
+    expect(clip.content[1]).toMatchObject({ type: "image", mimeType: "image/jpeg" });
+    expect(Buffer.from(clip.content[1]!.data!, "base64").subarray(0, 2).toString("hex")).toBe("ffd8");
+
+    const cut = { keep: [{ clipId: "clip1_2398", start: 0, end: 2, reason: "Opening.", confidence: 0.5 }] };
+    const early = await call("save_cut_plan", cut);
+    expect([early.isError, early.text]).toEqual([true, expect.stringContaining("no up-to-date summary")]);
+
+    // Every scene tagged, as the tool asks.
+    const shots = (JSON.parse(clip.text) as { scenes: Array<{ scene: number }> }).scenes.map(({ scene }) => ({ scene, framing: "long", subject: "colour bars", action: "" }));
+    expect(await call("save_clip_summary", { clipId: "clip1_2398", summary: "x", usable: [{ start: 0, end: 4, score: 0.5, reason: "x" }], dropped: [] })).toMatchObject({ isError: true, text: expect.stringContaining("tag every scene") });
+    const summary = { clipId: "clip1_2398", summary: "A test pattern.", usable: [{ start: 0, end: 4, score: 0.5, reason: "Colourful." }], dropped: [], shots };
+    expect((await call("save_clip_summary", summary)).isError).toBe(false);
+    expect(JSON.parse((await call("get_plan_material")).text)).toMatchObject({ missingSummaries: [], clips: [{ id: "clip1_2398" }] });
+
+    expect((await call("save_cut_plan", { ...cut, checkOnly: true })).isError).toBe(false);
+    const saved = await call("save_cut_plan", cut);
+    expect(JSON.parse(saved.text)).toMatchObject({ problems: [], totalDurationSec: 2, toReview: 1 });
+    expect(JSON.parse(await readFile(join(workDir, "cut_plan.json"), "utf8")).segments[0].reason).toBe("Opening.");
+    expect(await call("save_cut_plan", cut)).toMatchObject({ isError: true, text: expect.stringContaining("Ask the user") });
+
+    // A small change on the user's request, without planning the cut again.
+    const lines = JSON.parse((await call("get_cut")).text).lines as Array<{ key: string; state: string }>;
+    const marked = lines.find((l) => l.state === "review")!;
+    const bad = await call("edit_cut", { edits: [{ op: "ok", key: marked.key }, { op: "move", key: marked.key, after: "nope" }] });
+    expect(bad).toMatchObject({ isError: true, text: expect.stringContaining("edits[1]") });
+    expect(JSON.parse((await call("edit_cut", { edits: [{ op: "ok", key: marked.key }], checkOnly: true })).text)).toMatchObject({ saved: false, toReview: 0 });
+    expect(JSON.parse(await readFile(join(workDir, "cut_plan.json"), "utf8")).segments[0].review).toBe(true);
+    expect(JSON.parse((await call("edit_cut", { edits: [{ op: "ok", key: marked.key }] })).text)).toMatchObject({ saved: true, toReview: 0 });
+    expect(JSON.parse(await readFile(join(workDir, "cut_plan.json"), "utf8")).segments[0].review).toBe(false);
+  });
+
+  it("reports wrong input as a tool error and keeps running", async () => {
+    expect(await call("get_clip", { clipId: "nope" })).toMatchObject({ isError: true, text: expect.stringContaining('No clip "nope"') });
+    expect((await call("save_cut_plan", { keep: [] })).isError).toBe(true);
+    expect((await call("get_project")).isError).toBe(false);
+  });
+});

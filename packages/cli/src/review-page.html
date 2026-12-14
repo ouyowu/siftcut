@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SiftCut review</title>
+<!-- Served by `siftcut review` (review-cmd.ts). Layout from docs/assets/review-mockup.html. No outside resources: it works offline. -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e2e2e2,#2a2a2a);--soft:light-dark(#f5f5f5,#181818);--red:light-dark(#e4002b,#ff4d63);--keep:light-dark(#111,#e8e8e8)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.band{padding:16px max(4vw,16px) 40px;max-width:1320px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 28px;border-top:6px solid var(--ink);padding-top:14px;margin-bottom:18px}
+h1{font-size:clamp(26px,3.6vw,38px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800;flex:1 1 320px}
+.figs{display:flex;gap:22px;flex-wrap:wrap}
+.fig1 b{display:block;font-size:28px;font-weight:800;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fig1 span{font-size:13px;color:var(--mute)}
+.fig1.red b{color:var(--red)}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-size:15px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);padding:8px 14px;min-height:40px;border-radius:6px;cursor:pointer}
+button:hover{background:var(--soft)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.35;cursor:default}
+.problems{border:2px solid var(--red);border-radius:6px;padding:10px 14px;margin-bottom:16px;font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}.left{position:sticky;top:12px;align-self:start}}
+.player{background:#000;aspect-ratio:16/9;border-radius:8px;overflow:hidden;position:relative}
+video{width:100%;height:100%;display:block;background:#000}
+.nomedia{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font-size:15px;padding:16px;text-align:center}
+.cap{margin-top:8px;font-size:15px}
+.cap small{display:block;color:var(--mute);font-size:13px}
+.ctrl{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.note{font-size:13px;color:var(--mute)}
+.strip{display:flex;height:34px;margin-top:12px;gap:2px;cursor:pointer}
+.strip i{display:block;height:100%;background:var(--keep);border-radius:2px}
+.strip i.review{background:var(--red)}
+.strip i.on{outline:3px solid var(--red);outline-offset:2px}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-top:8px;flex-wrap:wrap}
+.legend em{display:inline-block;width:12px;height:12px;border-radius:2px;background:var(--keep);margin-right:6px;vertical-align:-1px}
+.legend em.r{background:var(--red)}
+.keys{font-size:13px;color:var(--mute);margin-top:14px;line-height:1.9}
+kbd{font:inherit;font-size:12px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 6px;color:var(--ink)}
+.toast{min-height:24px;font-size:14px;margin-top:10px;overflow-wrap:anywhere}
+.toast.err{color:var(--red)}
+.filters{display:flex;gap:16px;align-items:center;margin-bottom:8px;font-size:15px;flex-wrap:wrap}
+.filters label{display:flex;gap:6px;align-items:center;cursor:pointer}
+ol{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;padding:12px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+li:hover{background:var(--soft)}
+li.sel{background:var(--soft);box-shadow:inset 4px 0 0 var(--red)}
+.at{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:2px;width:3.4em}
+.txt{font-size:17px}
+li.drop .txt{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--mute)}
+li.review .txt{text-decoration:underline wavy var(--red) 1.5px;text-underline-offset:4px}
+.why{grid-column:2/4;font-size:14px;color:var(--mute)}
+.why b{color:var(--ink);font-weight:600}
+li.review .why b{color:var(--red)}
+.act{display:flex;gap:6px;align-items:flex-start}
+.act button{padding:4px 10px;min-height:34px;font-size:14px}
+.takes{grid-column:2/4;display:grid;gap:6px;margin-top:6px}
+.take{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:14px}
+.take.cur{border-color:var(--ink);border-width:2px}
+.take .sc{font-weight:800;font-variant-numeric:tabular-nums}
+.take .r{color:var(--mute);font-size:13px}
+.take button{padding:4px 10px;min-height:34px;font-size:14px}
+.sheet{grid-column:2/4;margin-top:6px;position:relative;line-height:0}
+.sheet img{width:100%;border-radius:4px;cursor:pointer;display:block}
+.sheet figcaption{line-height:1.4;font-size:13px;color:var(--mute);margin-top:4px}
+.pause{grid-column:2/4;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:14px;color:var(--mute);border-left:3px dotted var(--line);padding:2px 0 2px 10px;margin-top:4px}
+.pause b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.pause button{padding:2px 10px;min-height:32px;font-size:14px}
+.empty{padding:24px 6px;color:var(--mute)}
+@media(max-width:600px){li{grid-template-columns:minmax(0,1fr) auto}.at{grid-column:1/3;width:auto}.why,.takes,.pause,.sheet{grid-column:1/3}.take{grid-template-columns:auto minmax(0,1fr)}.take button{grid-column:span 1}}
+</style>
+</head>
+<body>
+<div class="band">
+<header>
+  <h1 id="title">Rough cut</h1>
+  <div class="figs">
+    <div class="fig1"><b id="len">0:00</b><span id="target">long</span></div>
+    <div class="fig1 red"><b id="rev">0</b><span>to check</span></div>
+    <div class="fig1"><b id="dropn">0</b><span>left out, all kept here</span></div>
+  </div>
+  <div class="tools">
+    <button id="undo" disabled>Undo</button>
+    <button id="next">Next to check</button>
+    <button class="primary" id="exp">Export timelines</button>
+  </div>
+</header>
+<div class="problems" id="problems" hidden></div>
+
+<div class="grid">
+  <div class="left">
+    <div class="player"><video id="video" playsinline preload="auto"></video><div class="nomedia" id="nomedia" hidden>No review copy of this clip.</div></div>
+    <div class="cap"><span id="capt"></span><small id="caps"></small></div>
+    <div class="ctrl">
+      <button id="play">▶ Play cut</button>
+      <button id="line">Play line</button>
+      <span class="note" id="playing">Plays only what is kept, from the selected line.</span>
+    </div>
+    <div class="strip" id="strip" aria-label="The cut, line by line"></div>
+    <div class="legend"><span><em></em>Kept</span><span><em class="r"></em>Check this</span><span>Left-out lines are not on the strip</span></div>
+    <div class="keys"><kbd>Space</kbd> play cut · <kbd>P</kbd> play line · <kbd>↑</kbd><kbd>↓</kbd> line · <kbd>D</kbd> keep or leave out · <kbd>T</kbd> next take · <kbd>⇧↑</kbd><kbd>⇧↓</kbd> move line · <kbd>N</kbd> next to check · <kbd>⌘Z</kbd> undo</div>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+  <div>
+    <div class="filters">
+      <label><input type="checkbox" id="showDrop" checked> Show left-out lines</label>
+      <label><input type="checkbox" id="onlyRev"> Only what to check</label>
+    </div>
+    <ol id="list"></ol>
+  </div>
+</div>
+</div>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const video = $("video");
+let data = null, sel = null, busy = false;
+const items = () => data?.model.items ?? [];
+const index = () => Math.max(0, items().findIndex((i) => i.key === sel));
+const say = (msg, err = false) => { $("toast").textContent = msg || ""; $("toast").className = err ? "toast err" : "toast"; };
+
+async function call(path, body) {
+  if (busy) return null;
+  busy = true;
+  try {
+    const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const out = await r.json();
+    if (!r.ok) throw new Error(out.error || r.statusText);
+    return out;
+  } catch (e) { say(e.message, true); return null; } finally { busy = false; }
+}
+async function load(path = "/api/review", body) {
+  const was = data ? index() : 0;
+  const out = await call(path, body);
+  if (!out) return false;
+  data = out;
+  // Another take has another key: stay at the same place in the list.
+  if (!items().some((i) => i.key === sel)) sel = items()[Math.min(was, items().length - 1)]?.key ?? null;
+  render();
+  return true;
+}
+const edit = async (body, msg) => { if (await load("/api/edit", body)) say(msg); };
+
+function render() {
+  const m = data.model;
+  $("title").textContent = `${data.name}: rough cut`;
+  $("len").textContent = fmt(m.totalSec);
+  $("target").textContent = m.targetSec ? `of a ${fmt(m.targetSec)} target` : "long";
+  $("rev").textContent = m.items.filter((i) => i.state === "review").length;
+  $("dropn").textContent = m.items.filter((i) => i.state === "drop").length;
+  $("undo").disabled = !data.canUndo;
+  $("problems").hidden = !data.problems.length;
+  $("problems").innerHTML = data.problems.length ? `<b>The plan has problems:</b> ${data.problems.map(esc).join("; ")}` : "";
+  const showDrop = $("showDrop").checked, onlyRev = $("onlyRev").checked;
+  const rows = m.items.map((l) => {
+    if ((!showDrop && l.state === "drop") || (onlyRev && l.state !== "review")) return "";
+    const label = l.state === "drop" ? `Left out${l.dropKind ? ` · ${esc(l.dropKind)}` : ""}` : l.state === "review" ? "Check" : "Keep";
+    const takes = l.takes.length && l.key === sel ? `<div class="takes">${l.takes.map((k, j) =>
+      `<div class="take${j === 0 ? " cur" : ""}"><span class="sc">${k.score === null ? "–" : k.score.toFixed(2)}</span><span>${esc(k.clipId)} at ${fmt(k.start)}<br><span class="r">${esc(k.why || k.text)}</span></span><button data-play="${j}">Play</button>${j === 0 ? "<span class=\"r\">In the cut</span>" : `<button data-take="${j}">Use</button>`}</div>`).join("")}</div>` : "";
+    return `<li data-key="${esc(l.key)}" class="${l.state}${l.key === sel ? " sel" : ""}">
+      <span class="at" title="Place in the cut">${l.cutAt === null ? "—" : fmt(l.cutAt)}</span>
+      <span class="txt">${esc(l.text)}</span>
+      <span class="act">${l.state !== "drop" ? `<button data-move="-1" title="Move up (Shift+↑)" aria-label="Move up">↑</button><button data-move="1" title="Move down (Shift+↓)" aria-label="Move down">↓</button>` : ""}<button data-toggle>${l.state === "drop" ? "Keep" : "Leave out"}</button>${l.state === "review" ? "<button data-ok>OK</button>" : ""}</span>
+      <span class="why"><b>${label}.</b> ${l.takes.length ? `${l.takes.length} takes. ` : ""}${esc(l.reason)} · ${esc(l.file)} at ${fmt(l.start)}${l.shots.length ? `<br>Shots: ${l.shots.map(esc).join("; ")}` : ""}</span>
+      ${takes}${l.sheet && l.key === sel ? `<figure class="sheet"><img src="/sheet/${encodeURIComponent(l.clipId)}" alt="Contact sheet of ${esc(l.file)}" data-sheet><figcaption>Click a frame to play from there.</figcaption></figure>` : ""}${l.pauses.map((p, j) => `<div class="pause">Pause ${(p.end - p.start).toFixed(2)} s, keeping <b>${p.keptSec.toFixed(2)} s</b><button data-pause="${j}" data-keep="${Math.max(0.1, p.keptSec - 0.25).toFixed(2)}"${p.keptSec <= 0.105 ? " disabled" : ""}>Shorter</button><button data-pause="${j}" data-keep="${Math.min(p.end - p.start, p.keptSec + 0.25).toFixed(2)}"${p.keptSec >= p.end - p.start - 0.005 ? " disabled" : ""}>Longer</button><button data-pause="${j}" data-keep="${(p.end - p.start).toFixed(3)}"${p.keptSec >= p.end - p.start - 0.005 ? " disabled" : ""}>Keep all</button></div>`).join("")}</li>`;
+  }).join("");
+  $("list").innerHTML = rows || `<li class="empty">Nothing to show with these filters.</li>`;
+  const kept = m.items.filter((i) => i.state !== "drop");
+  const total = kept.reduce((a, l) => a + l.parts.reduce((x, p) => x + p.end - p.start, 0), 0) || 1;
+  $("strip").innerHTML = kept.map((l) => `<i data-key="${esc(l.key)}" class="${l.state}${l.key === sel ? " on" : ""}" style="flex:${(l.parts.reduce((x, p) => x + p.end - p.start, 0) / total).toFixed(4)}" title="${esc(l.text)}"></i>`).join("");
+  const s = items()[index()];
+  if (!s) return;
+  $("capt").textContent = s.text;
+  $("caps").textContent = `${s.file} at ${fmt(s.start)} · ${s.state === "drop" ? "left out" : s.state === "review" ? "check this" : "kept"}`;
+}
+
+// Playback: a queue of ranges, each [clipId, start, end, key]; the video jumps between review copies.
+let queue = [], playingCut = false, current = null;
+function cue(clipId, start, end, key) { queue.push([clipId, start, end, key]); }
+function next() {
+  const r = queue.shift();
+  if (!r) { stop(playingCut ? "End of the cut." : ""); return; }
+  const [clipId, start, , key] = r;
+  if (key && key !== sel) { sel = key; render(); document.querySelector("li.sel")?.scrollIntoView({ block: "nearest" }); }
+  const src = data.media[clipId];
+  $("nomedia").hidden = !!src;
+  if (!src) return next();
+  const go = () => { video.currentTime = start; video.play().catch(() => {}); };
+  current = r;
+  if (video.getAttribute("src") !== src) { video.setAttribute("src", src); video.addEventListener("loadedmetadata", go, { once: true }); } else go();
+}
+// Checked every frame, not on timeupdate (4 times a second), so a line stops where the cut does.
+const tick = () => { if (current && !video.paused && video.currentTime >= current[2]) next(); requestAnimationFrame(tick); };
+requestAnimationFrame(tick);
+function stop(msg) { queue = []; current = null; playingCut = false; video.pause(); $("play").textContent = "▶ Play cut"; $("playing").textContent = msg || "Paused."; }
+function playLine(l) { stop(""); for (const p of l.parts) cue(l.clipId, p.start, p.end, l.key); next(); }
+function playCut() {
+  if (playingCut) return stop();
+  stop("");
+  const all = items(), from = index();
+  for (const l of all.slice(from).filter((i) => i.state !== "drop")) for (const p of l.parts) cue(l.clipId, p.start, p.end, l.key);
+  playingCut = true;
+  $("play").textContent = "❚❚ Pause";
+  $("playing").textContent = "Playing the cut, skipping what is left out.";
+  next();
+}
+
+function select(i) {
+  const all = items();
+  if (!all.length) return;
+  sel = all[Math.max(0, Math.min(all.length - 1, i))].key;
+  render();
+  document.querySelector("li.sel")?.scrollIntoView({ block: "nearest" });
+}
+const selected = () => items()[index()];
+function toggle() { const l = selected(); if (l) edit({ op: l.state === "drop" ? "keep" : "drop", key: l.key }, l.state === "drop" ? "Back in the cut." : "Left out. It stays in this list, and on the rejects timeline."); }
+/** Moves the selected kept line one kept line up (-1) or down (1): it plays after the kept line before its new place. */
+function move(dir) {
+  const l = selected();
+  if (!l || l.state === "drop") return say("Only a line in the cut can be moved.");
+  const kept = items().filter((i) => i.state !== "drop");
+  const at = kept.indexOf(l);
+  const to = at + dir;
+  if (to < 0 || to >= kept.length) return say(dir < 0 ? "It is already first." : "It is already last.");
+  // Up: after the line two above (or first); down: after the line below.
+  const after = dir < 0 ? (to === 0 ? null : kept[to - 1].key) : kept[to].key;
+  edit({ op: "move", key: l.key, after }, dir < 0 ? "Moved up." : "Moved down.");
+}
+function nextReview() { const all = items(), n = all.length; for (let k = 1; k <= n; k++) { const i = (index() + k) % n; if (all[i].state === "review") return select(i); } say("Nothing left to check."); }
+function nextTake() { const l = selected(); if (!l?.takes.length) return say("This line was recorded once."); edit({ op: "take", key: l.key, take: 1 }, "Another take is in the cut now; the one before is listed to swap back."); }
+
+$("list").addEventListener("click", (e) => {
+  const li = e.target.closest("li[data-key]");
+  if (!li) return;
+  const key = li.dataset.key, b = e.target.closest("button"), l = items().find((i) => i.key === key);
+  const img = e.target.closest("img[data-sheet]");
+  if (img && l.sheet) {
+    // Tiles run left to right, top to bottom, at sheet.times.
+    const { columns, times } = l.sheet;
+    const rows = Math.ceil(times.length / columns);
+    const box = img.getBoundingClientRect();
+    const col = Math.min(columns - 1, Math.floor(((e.clientX - box.left) / box.width) * columns));
+    const row = Math.min(rows - 1, Math.floor(((e.clientY - box.top) / box.height) * rows));
+    const t = times[Math.min(times.length - 1, row * columns + col)];
+    stop(""); cue(l.clipId, t, l.end, key); next();
+    return say(`Playing ${l.file} from ${fmt(t)}.`);
+  }
+  if (!b) { sel = key; render(); return; }
+  if ("toggle" in b.dataset) { sel = key; return toggle(); }
+  if ("ok" in b.dataset) return edit({ op: "ok", key }, "Checked.");
+  if (b.dataset.move) { sel = key; return move(Number(b.dataset.move)); }
+  if (b.dataset.pause) { const p = l.pauses[Number(b.dataset.pause)]; return edit({ op: "pause", clipId: l.clipId, time: (p.start + p.end) / 2, keepSec: Number(b.dataset.keep) }, `That pause now keeps ${Number(b.dataset.keep).toFixed(2)} s.`); }
+  if (b.dataset.take) return edit({ op: "take", key, take: Number(b.dataset.take) }, "That take is in the cut now.");
+  if (b.dataset.play) { const t = l.takes[Number(b.dataset.play)]; stop(""); cue(t.clipId, t.start, t.end, key); next(); }
+});
+$("strip").addEventListener("click", (e) => { const k = e.target.dataset?.key; if (k) { sel = k; render(); } });
+$("undo").onclick = async () => { if (await load("/api/undo", {})) say("Undone."); };
+$("next").onclick = nextReview;
+$("play").onclick = playCut;
+$("line").onclick = () => selected() && playLine(selected());
+$("exp").onclick = async () => {
+  say("Exporting…");
+  const out = await call("/api/export", {});
+  if (out) say(`Wrote ${out.files.length} files next to the manifest, in export/.${out.warnings.length ? ` ${out.warnings.length} warnings, see decisions.md.` : ""}`);
+};
+$("showDrop").onchange = render;
+$("onlyRev").onchange = render;
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input") || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); return $("undo").click(); }
+  if (e.metaKey || e.ctrlKey) return;
+  if (k === " ") { e.preventDefault(); return playCut(); }
+  if (k === "arrowdown" && e.shiftKey) { e.preventDefault(); return move(1); }
+  if (k === "arrowup" && e.shiftKey) { e.preventDefault(); return move(-1); }
+  if (k === "arrowdown") { e.preventDefault(); return select(index() + 1); }
+  if (k === "arrowup") { e.preventDefault(); return select(index() - 1); }
+  if (k === "p") return selected() && playLine(selected());
+  if (k === "d") return toggle();
+  if (k === "t") return nextTake();
+  if (k === "n") return nextReview();
+});
+// Changes made elsewhere (the AI director, plan --force) show up when you come back to the page.
+window.addEventListener("focus", () => load());
+load();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+# Review: go through the rough cut line by line in your browser
+
+```bash
+siftcut review <footage folder>
+```
+
+This opens a web page on your own computer (`http://127.0.0.1:4600/`; only your machine can reach it, and it does not go online). Before it opens for the first time, it makes a small H.264 review copy (540p) of each clip, because browsers cannot play most camera originals (HLG, ProRes, a lot of HEVC). The copies go in `review/` in the analysis folder and are reused next time. Nothing is written to the footage folder. HDR and Log footage gets the same colour conversion as the preview when the copy is made, so it looks normal.
+
+## What you can do
+
+- **Every sentence is in the list**, in rough-cut order. Sentences that were left out are shown struck through, with their reason and category, after the line recorded before them. Click **Keep** to bring one back.
+- **Sentences to check** have a red wavy underline. **Next to check** (N) jumps to them one by one. When one is fine, click **OK**.
+- **A line recorded several times**: select it, and every take is listed below with its score and the reason for its ranking. **Play** to listen, **Use** to switch to that take. The take you replaced stays in the list, so you can switch back at any time.
+- **Play cut** (Space) plays from the selected sentence, only the kept parts, just like the exported timeline (pauses already shortened). **Play line** (P) plays only that sentence.
+- Clips with no speech (B-roll) list the shot tags the AI director gave them, for example "0:04–0:09 long · harbour · boats come in". Use them when picking B-roll.
+- Select a clip with no speech to see its **contact sheet**; click a frame to play from that moment.
+- The black and red bar under the video is the whole rough cut (black = kept, red = to check). Click it to jump to that sentence.
+- **Move a line** with its ↑ / ↓ buttons (or Shift+↑ / Shift+↓).
+- **Long pauses** show under the line they follow, as recorded and as kept: **Shorter**, **Longer** or **Keep all**. Your choice is saved as a marked pause, so planning again keeps it.
+- **Undo** (⌘Z) undoes one step at a time. **Export timelines** writes the DaVinci Resolve, Final Cut and Premiere timelines, the rejects and `decisions.md` straight away (it does not re-render `preview.mp4`; the review page is the preview).
+
+## Where changes are saved
+
+Every change first goes through the same checks as `plan --check`, then is written to `cut_plan.json` at once. There is no need to save, and closing the page loses nothing. Running `plan` again later will not overwrite it (unless you add `--force`, which makes a backup first). If the cut plan is changed somewhere else (for example the AI director makes a new version), the page refreshes when you come back to it.
+
+## Not there yet
+
+- Dragging cuts: cuts are already placed on pauses automatically, so the first version has no manual fine-tuning.
+- The page has only been tested on this machine with the generated test footage. **It has not been used on a real project yet.** On a long project, making the review copies the first time takes a few minutes.

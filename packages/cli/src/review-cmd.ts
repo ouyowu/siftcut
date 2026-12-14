@@ -1,0 +1,123 @@
+import { createReadStream } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { basename, join } from "node:path";
+import { applyEdit, clipShots, exportCutPlan, loadReview, makeReviewCopies, readManifest, reviewModel, run, saveReviewedPlan, type CutPlan, type ProgressEvent, type ReviewEdit } from "@siftcut/core";
+
+/**
+ * `siftcut review`: a page in the browser to go through the cut line by line. Serves only this computer
+ * (127.0.0.1). Every change is checked and written to cut_plan.json at once; undo goes back one change at a time.
+ */
+export async function reviewCommand(manifestPath: string, opts: { port: string; open: boolean }) {
+  const onProgress = (e: ProgressEvent) => {
+    if (e.type === "progress" && e.stage === "review") process.stderr.write(`\r  review copies ${e.done}/${e.total}`.padEnd(40));
+  };
+  console.log("Making small copies of the clips for the browser (only the first time; kept in the work folder)...");
+  const { files, warnings } = await makeReviewCopies(manifestPath, { onProgress });
+  process.stderr.write("\n");
+  for (const w of warnings) console.log(`warning ${w}`);
+
+  const name = basename((await readManifest(manifestPath)).footageDir);
+  const page = await readFile(new URL("./review-page.html", import.meta.url), "utf8");
+  let state = await loadReview(manifestPath);
+  const undo: CutPlan[] = [];
+  const payload = async () => ({
+    name,
+    model: reviewModel(state.plan, state.context, await clipShots(state.context, state.workDir)),
+    problems: state.problems.map((p) => `${p.at}: ${p.message}`),
+    media: Object.fromEntries([...files.keys()].map((id) => [id, `/media/${encodeURIComponent(id)}`])),
+    canUndo: undo.length > 0,
+  });
+  const change = async (next: CutPlan) => {
+    state = { ...state, plan: next };
+    await saveReviewedPlan(manifestPath, next);
+  };
+
+  const port = Number(opts.port);
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      if (req.method === "GET" && url.pathname === "/") return send(res, 200, "text/html; charset=utf-8", page);
+      if (req.method === "GET" && url.pathname === "/api/review") {
+        // Pick up changes made outside the page (plan --force, the AI director, a text editor).
+        const fresh = await loadReview(manifestPath);
+        if (JSON.stringify(fresh.plan) !== JSON.stringify(state.plan)) undo.length = 0;
+        state = fresh;
+        return json(res, 200, await payload());
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/sheet/")) {
+        const clip = state.context.manifest.clips.find((c) => c.id === decodeURIComponent(url.pathname.slice("/sheet/".length)));
+        if (!clip?.contactSheet) return json(res, 404, { error: "No contact sheet for that clip." });
+        res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store" });
+        return void createReadStream(join(state.workDir, clip.contactSheet.file)).pipe(res);
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/media/")) {
+        const file = files.get(decodeURIComponent(url.pathname.slice("/media/".length)));
+        return file ? media(req, res, file) : json(res, 404, { error: "No review copy of that clip." });
+      }
+      if (req.method === "POST") {
+        // Only this page may change the plan: other sites cannot send JSON here without a preflight we never answer.
+        if (!req.headers["content-type"]?.startsWith("application/json") || !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host ?? "")) return json(res, 403, { error: "Not allowed." });
+        const body = JSON.parse((await readBody(req)) || "{}");
+        if (url.pathname === "/api/edit") {
+          const next = applyEdit(state.plan, state.context, body as ReviewEdit);
+          undo.push(state.plan);
+          await change(next);
+          return json(res, 200, await payload());
+        }
+        if (url.pathname === "/api/undo") {
+          const previous = undo.pop();
+          if (previous) await change(previous);
+          return json(res, 200, await payload());
+        }
+        if (url.pathname === "/api/export") {
+          const r = await exportCutPlan(manifestPath, { preview: false });
+          return json(res, 200, { files: r.files, warnings: r.warnings.map((w) => w.message) });
+        }
+      }
+      json(res, 404, { error: "Not found." });
+    } catch (e) {
+      json(res, 400, { error: (e as Error).message });
+    }
+  });
+  await new Promise<void>((resolve, reject) =>
+    server
+      .once("error", (e: NodeJS.ErrnoException) => reject(e.code === "EADDRINUSE" ? new Error(`Port ${port} is in use (another review page?). Stop it, or pass --port ${port + 1}.`) : e))
+      .listen(port, "127.0.0.1", resolve),
+  );
+  const address = `http://127.0.0.1:${port}/`;
+  console.log(`Review page: ${address}  (Ctrl+C to stop; every change is already saved to cut_plan.json)`);
+  if (opts.open && (process.platform === "darwin" || process.platform === "linux")) {
+    await run(process.platform === "darwin" ? "open" : "xdg-open", [address]).catch(() => console.log("Open the address above in your browser."));
+  }
+}
+
+function send(res: ServerResponse, code: number, type: string, body: string) {
+  res.writeHead(code, { "content-type": type, "cache-control": "no-store" });
+  res.end(body);
+}
+const json = (res: ServerResponse, code: number, value: unknown) => send(res, code, "application/json", JSON.stringify(value));
+
+async function readBody(req: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/** Serves a file with byte ranges, which the video element needs to seek. */
+async function media(req: IncomingMessage, res: ServerResponse, file: string) {
+  const { size } = await stat(file);
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+  if (!m || (!m[1] && !m[2])) {
+    res.writeHead(200, { "content-type": "video/mp4", "content-length": size, "accept-ranges": "bytes" });
+    return void createReadStream(file).pipe(res);
+  }
+  const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+  const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (start > end || start >= size) {
+    res.writeHead(416, { "content-range": `bytes */${size}` });
+    return void res.end();
+  }
+  res.writeHead(206, { "content-type": "video/mp4", "content-length": end - start + 1, "content-range": `bytes ${start}-${end}/${size}`, "accept-ranges": "bytes" });
+  createReadStream(file, { start, end }).pipe(res);
+}

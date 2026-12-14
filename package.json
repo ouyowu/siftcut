@@ -1,0 +1,25 @@
+{
+  "name": "siftcut-monorepo",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "siftcut": "tsx packages/cli/src/index.ts",
+    "fixtures": "tsx scripts/gen-fixtures.ts",
+    "fixtures:voice": "tsx scripts/gen-fixtures.ts --voice",
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/core && tsc -p packages/cli && tsc -p scripts",
+    "build:npm": "tsx scripts/build-npm.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "esbuild": "0.25.12",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

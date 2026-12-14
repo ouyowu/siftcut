@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+
+<fcpxml version="1.10">
+  <resources>
+    <format id="r1" frameDuration="1001/24000s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)"/>
+    <asset id="r2" name="clip #1 100%" start="0s" duration="479479/24000s" hasVideo="1" format="r1" videoSources="1" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///footage/%E6%B3%95%E4%BC%9A%20&amp;%20%22day%201%22/clip%20%231%20100%25.mp4"/>
+    </asset>
+    <format id="r3" frameDuration="1001/30000s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)"/>
+    <asset id="r4" name="place-大阪" start="0s" duration="89089/30000s" hasVideo="1" format="r3" videoSources="1">
+      <media-rep kind="original-media" src="file:///work/titles/place-%E5%A4%A7%E9%98%AA.mov"/>
+    </asset>
+    <asset id="r5" name="drop" start="8999991/2500s" duration="599599/30000s" hasVideo="1" format="r3" videoSources="1" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///footage/drop.mov"/>
+    </asset>
+    <asset id="r6" name="emphasis-好吃" start="0s" duration="59059/30000s" hasVideo="1" format="r3" videoSources="1">
+      <media-rep kind="original-media" src="file:///work/titles/emphasis-%E5%A5%BD%E5%90%83.mov"/>
+    </asset>
+    <format id="r7" frameDuration="1/30s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)"/>
+    <asset id="r8" name="ndf" start="36000s" duration="20s" hasVideo="1" format="r7" videoSources="1" hasAudio="1" audioSources="1" audioChannels="1" audioRate="48000">
+      <media-rep kind="original-media" src="file:///footage/ndf.mp4"/>
+    </asset>
+    <format id="r9" frameDuration="1/60s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)"/>
+    <asset id="r10" name="IMG_1403" start="0s" duration="20s" hasVideo="1" format="r9" videoSources="1" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///footage/IMG_1403.MOV"/>
+    </asset>
+    <format id="r11" frameDuration="1/25s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)"/>
+    <asset id="r12" name="silent" start="0s" duration="10s" hasVideo="1" format="r11" videoSources="1">
+      <media-rep kind="original-media" src="file:///footage/silent.mp4"/>
+    </asset>
+    <format id="r13" frameDuration="1001/30000s" width="3840" height="2160" colorSpace="9-18-9 (Rec. 2020 HLG)"/>
+    <asset id="r14" name="DJI_0001" start="108106999/30000s" duration="599599/30000s" hasVideo="1" format="r13" videoSources="1" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///footage/DJI_0001.MP4"/>
+    </asset>
+    <format id="r15" frameDuration="1001/60000s" width="1080" height="1920" colorSpace="1-1-1 (Rec. 709)"/>
+    <asset id="r16" name="vertical" start="0s" duration="599599/60000s" hasVideo="1" format="r15" videoSources="1" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///footage/vertical.mp4"/>
+    </asset>
+    <asset id="r17" name="vfr_cfr" start="0s" duration="6s" hasVideo="1" format="r7" videoSources="1" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+      <media-rep kind="original-media" src="file:///work/proxies/vfr_cfr.mp4"/>
+    </asset>
+  </resources>
+  <library>
+    <event name="法会 &amp; tests">
+      <project name="法会 &amp; tests">
+        <sequence format="r1" duration="59059/1500s" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+          <spine>
+            <asset-clip ref="r2" name="clip #1 100%" offset="0s" start="1001/800s" duration="37037/12000s" format="r1" tcFormat="NDF" audioRole="dialogue">
+              <adjust-volume amount="0dB">
+                <param name="amount" value="0dB">
+                  <fadeIn type="linear" duration="1001/24000s"/>
+                  <fadeOut type="linear" duration="1001/24000s"/>
+                </param>
+              </adjust-volume>
+              <asset-clip ref="r4" name="place-大阪" lane="2" offset="13013/4000s" start="0s" duration="1001/400s" format="r3" tcFormat="NDF">
+                <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
+              </asset-clip>
+              <marker start="1001/800s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="film s1"/>
+            </asset-clip>
+            <asset-clip ref="r5" name="drop" offset="37037/12000s" start="2251249/625s" duration="73073/12000s" format="r3" tcFormat="DF" audioRole="dialogue">
+              <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
+              <adjust-volume amount="0dB">
+                <param name="amount" value="0dB">
+                  <fadeIn type="linear" duration="1001/24000s"/>
+                  <fadeOut type="linear" duration="1001/24000s"/>
+                </param>
+              </adjust-volume>
+              <asset-clip ref="r6" name="emphasis-好吃" lane="2" offset="216204989/60000s" start="0s" duration="47047/24000s" format="r3" tcFormat="NDF">
+                <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
+              </asset-clip>
+              <marker start="2251249/625s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="drop s1"/>
+              <marker start="18025007/5000s" duration="1001/24000s" value="REVIEW (0.40): Best of 2: complete &amp; fluent. &quot;Too close&quot; &lt;to call&gt; second line" completed="0" note="drop s2. Other takes: ndf s4 at 3.10–5.25s (score 0.87)"/>
+            </asset-clip>
+            <asset-clip ref="r5" name="drop" offset="11011/1200s" start="18045027/5000s" duration="3003/2000s" format="r3" tcFormat="DF" audioRole="dialogue">
+              <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
+              <adjust-transform scale="1.12 1.12"/>
+              <adjust-volume amount="0dB">
+                <param name="amount" value="0dB">
+                  <fadeIn type="linear" duration="1001/24000s"/>
+                  <fadeOut type="linear" duration="1001/24000s"/>
+                </param>
+              </adjust-volume>
+              <marker start="18045027/5000s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="drop s3"/>
+            </asset-clip>
+            <asset-clip ref="r8" name="ndf" offset="4004/375s" start="36000s" duration="1001/400s" format="r7" tcFormat="NDF" audioRole="dialogue">
+              <conform-rate scaleEnabled="0" srcFrameRate="30"/>
+              <adjust-volume amount="0dB">
+                <param name="amount" value="0dB">
+                  <fadeIn type="linear" duration="1001/24000s"/>
+                  <fadeOut type="linear" duration="1001/24000s"/>
+                </param>
+              </adjust-volume>
+              <marker start="36000s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="ndf s1"/>
+            </asset-clip>
+            <asset-clip ref="r10" name="IMG_1403" offset="79079/6000s" start="67/15s" duration="89089/24000s" format="r9" tcFormat="NDF" audioRole="dialogue">
+              <conform-rate scaleEnabled="0" srcFrameRate="60"/>
+              <adjust-volume amount="6.5dB">
+                <param name="amount" value="6.5dB">
+                  <fadeIn type="linear" duration="1001/24000s"/>
+                  <fadeOut type="linear" duration="1001/24000s"/>
+                </param>
+              </adjust-volume>
+              <marker start="67/15s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="phone s1"/>
+            </asset-clip>
+            <asset-clip ref="r12" name="silent" offset="27027/1600s" start="0s" duration="239239/24000s" format="r11" tcFormat="NDF">
+              <conform-rate scaleEnabled="0" srcFrameRate="25"/>
+              <marker start="0s" duration="1001/24000s" value="REVIEW (0.30): No speech: the whole clip is kept to choose from." completed="0" note="pal"/>
+            </asset-clip>
+            <asset-clip ref="r14" name="DJI_0001" offset="161161/6000s" start="108467359/30000s" duration="191191/24000s" format="r13" tcFormat="NDF" audioRole="dialogue">
+              <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
+              <adjust-volume amount="0dB">
+                <param name="amount" value="0dB">
+                  <fadeIn type="linear" duration="1001/24000s"/>
+                  <fadeOut type="linear" duration="1001/24000s"/>
+                </param>
+              </adjust-volume>
+              <marker start="108467359/30000s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="hlg s1"/>
+            </asset-clip>
+            <asset-clip ref="r16" name="vertical" offset="167167/4800s" start="1001/1000s" duration="1001/500s" format="r15" tcFormat="NDF" audioRole="dialogue">
+              <conform-rate scaleEnabled="0" srcFrameRate="59.94"/>
+              <adjust-volume amount="0dB">
+                <param name="amount" value="0dB">
+                  <fadeIn type="linear" duration="1001/24000s"/>
+                  <fadeOut type="linear" duration="1001/24000s"/>
+                </param>
+              </adjust-volume>
+              <marker start="1001/1000s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="vertical s1"/>
+            </asset-clip>
+            <asset-clip ref="r17" name="vfr_cfr" offset="883883/24000s" start="2s" duration="1001/400s" format="r7" tcFormat="NDF" audioRole="dialogue">
+              <conform-rate scaleEnabled="0" srcFrameRate="30"/>
+              <adjust-volume amount="0dB">
+                <param name="amount" value="0dB">
+                  <fadeIn type="linear" duration="1001/24000s"/>
+                  <fadeOut type="linear" duration="1001/24000s"/>
+                </param>
+              </adjust-volume>
+              <marker start="2s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="proxy s1"/>
+            </asset-clip>
+            <asset-clip ref="r10" name="IMG_1403" offset="943943/24000s" start="399/20s" duration="1001/24000s" format="r9" tcFormat="NDF" audioRole="dialogue">
+              <conform-rate scaleEnabled="0" srcFrameRate="60"/>
+              <adjust-volume amount="6.5dB"/>
+              <marker start="399/20s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="phone s1"/>
+            </asset-clip>
+          </spine>
+        </sequence>
+      </project>
+    </event>
+  </library>
+</fcpxml>

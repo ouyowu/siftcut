@@ -1,0 +1,50 @@
+import { createHash } from "node:crypto";
+import { existsSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
+
+/**
+ * Where SiftCut keeps what it generates. Set SIFTCUT_HOME (e.g. a folder on an external drive) to keep
+ * whisper models and every footage folder's analysis off the system disk:
+ *   $SIFTCUT_HOME/models/                      whisper models
+ *   $SIFTCUT_HOME/projects/<folder>-<hash>/    manifest, audio, thumbnails, transcripts, LUTs, previews
+ * Unset, models go to ~/.cache/siftcut/models and analysis next to the footage in <folder>/.siftcut.
+ */
+export const siftcutHome = (env: NodeJS.ProcessEnv = process.env): string | null => env.SIFTCUT_HOME?.trim() || null;
+
+/**
+ * Throws when SIFTCUT_HOME is set but missing — usually an external drive that is not plugged in.
+ * Without this, mkdir would quietly recreate the path on the system disk.
+ */
+export function checkSiftcutHome(env: NodeJS.ProcessEnv = process.env): void {
+  const home = siftcutHome(env);
+  if (home && !existsSync(home))
+    throw new Error(`SIFTCUT_HOME is ${home}, but that folder does not exist. If it is on an external drive, connect the drive; otherwise create the folder first.`);
+}
+
+/** Work folder for a footage folder. The hash keeps two folders with the same name apart. */
+export function defaultWorkDir(footageDir: string, env: NodeJS.ProcessEnv = process.env): string {
+  const abs = resolve(footageDir);
+  const home = siftcutHome(env);
+  if (!home) return join(abs, ".siftcut");
+  const hash = createHash("sha256").update(abs).digest("hex").slice(0, 8);
+  return join(resolve(home), "projects", `${basename(abs) || "footage"}-${hash}`);
+}
+
+export function defaultModelsDir(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.SIFTCUT_MODELS_DIR) return env.SIFTCUT_MODELS_DIR;
+  const home = siftcutHome(env);
+  return home ? join(resolve(home), "models") : join(homedir(), ".cache", "siftcut", "models");
+}
+
+/** Accepts a manifest.json, a work folder, or the footage folder itself, and returns the manifest path. */
+export function resolveManifestPath(arg: string, env: NodeJS.ProcessEnv = process.env): string {
+  const p = resolve(arg);
+  if (!existsSync(p) || !statSync(p).isDirectory()) return p;
+  if (existsSync(join(p, "manifest.json"))) return join(p, "manifest.json");
+  return join(defaultWorkDir(p, env), "manifest.json");
+}
+
+/** The review page's small H.264 copy of a clip (`siftcut review` makes it), in the work folder. */
+export const REVIEW_DIR = "review";
+export const reviewCopyPath = (workDir: string, clipId: string): string => join(workDir, REVIEW_DIR, `${clipId.replace(/[^\w.-]/g, "_")}.mp4`);

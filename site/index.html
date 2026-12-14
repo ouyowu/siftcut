@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SiftCut — hundreds of clips to an editable rough cut</title>
+<meta name="description" content="SiftCut is a free, open-source, local-first rough-cut assistant for travel vlogs and talking-head videos. Footage folder in, DaVinci Resolve / Premiere / Final Cut timeline out. Your footage never leaves your computer.">
+<link rel="canonical" href="https://siftcut.app/">
+<meta property="og:title" content="SiftCut — hundreds of clips to an editable rough cut">
+<meta property="og:description" content="Free and open source. Footage folder in, editable timeline out. Runs on your computer.">
+<meta property="og:url" content="https://siftcut.app/">
+<meta name="color-scheme" content="light dark">
+<style>
+:root {
+  --bg: #fbfaf7; --fg: #1b1a17; --muted: #6a665e; --line: #e4e0d7; --card: #ffffff;
+  --accent: #c2410c; --accent-fg: #ffffff; --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121110; --fg: #ece9e2; --muted: #9b968c; --line: #2b2925; --card: #1a1917;
+    --accent: #fb923c; --accent-fg: #1b1a17; --code: #1f1e1b; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: inherit; }
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.86em; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+header.top { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+.logo { font-weight: 700; letter-spacing: -0.02em; font-size: 19px; text-decoration: none; }
+.logo span { color: var(--accent); }
+nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
+nav a:hover { color: var(--fg); }
+.hero { padding: 56px 0 36px; }
+h1 { font-size: clamp(34px, 6vw, 58px); line-height: 1.05; letter-spacing: -0.035em; margin: 0 0 20px; max-width: 16ch; }
+.lede { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 46ch; margin: 0 0 30px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.btn { display: inline-block; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 16px; }
+.btn.primary { background: var(--accent); color: var(--accent-fg); }
+.btn.ghost { border: 1px solid var(--line); }
+.note { color: var(--muted); font-size: 14px; }
+.demo { margin: 44px 0 8px; aspect-ratio: 16 / 9; border: 1px dashed var(--line); border-radius: 12px; background: var(--card);
+  display: grid; place-items: center; color: var(--muted); text-align: center; padding: 20px; }
+section { padding: 56px 0; border-top: 1px solid var(--line); }
+h2 { font-size: 28px; letter-spacing: -0.02em; margin: 0 0 24px; }
+.flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; counter-reset: step; }
+.flow div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.flow div::before { counter-increment: step; content: counter(step); display: block; color: var(--accent); font-weight: 700; margin-bottom: 6px; }
+.flow b { display: block; margin-bottom: 4px; }
+.flow p, .grid p { margin: 0; color: var(--muted); font-size: 15px; }
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px 40px; }
+.grid h3 { margin: 0 0 6px; font-size: 18px; }
+pre { background: var(--code); border-radius: 10px; padding: 16px 18px; overflow-x: auto; margin: 0 0 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+.tbl { overflow-x: auto; }
+.free { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+footer { padding: 36px 0 56px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+@media (max-width: 760px) {
+  .flow { grid-template-columns: 1fr 1fr; }
+  .grid, .free { grid-template-columns: 1fr; }
+  nav a:not(.gh) { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="logo" href="/">Sift<span>Cut</span></a>
+    <nav><a href="#how">How it works</a><a href="#install">Install</a><a href="#status">Status</a><a class="gh" href="https://github.com/ouyowu/siftcut">GitHub</a></nav>
+  </header>
+
+  <div class="hero">
+    <h1>Hundreds of clips in. An editable rough cut out.</h1>
+    <p class="lede">SiftCut picks the usable shots of your trip, cuts them on the beat of your song in the order you shot them,
+      and hands you a timeline for DaVinci Resolve, Premiere or Final Cut. Free, open source, and your footage never leaves your computer.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a>
+      <a class="btn ghost" href="#install">Install</a>
+      <span class="note">Command line · macOS (Linux works) · English and Mandarin speech</span>
+    </div>
+    <div class="demo">Demo video: 200 clips of a Japan trip → a timeline in DaVinci Resolve</div>
+  </div>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <div class="flow">
+      <div><b>Scan</b><p>Blur, exposure, shake, scenes and silence, measured for every clip. Bad shots are marked, never deleted.</p></div>
+      <div><b>Understand</b><p>A local image model tags what each shot shows; whisper transcribes speech; a beat model reads your song.</p></div>
+      <div><b>Cut</b><p>Shots cut on the beats in trip order, or the best take of every line. Rules by default; your own AI client can direct.</p></div>
+      <div><b>Export</b><p>An editable timeline plus a preview video. Everything left out goes on its own timeline, with the reason.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What you get</h2>
+    <div class="grid">
+      <div><h3>A montage of the whole trip</h3><p>Usable shots from every part of the shoot, cut on the beats of one song or a playlist for a long video. Landscape, or vertical with the frame following the subject.</p></div>
+      <div><h3>A talking video</h3><p>The best take of every line, cuts on measured pauses (never inside a word), B-roll over the lines, a teaser, a music bed and subtitles.</p></div>
+      <div><h3>A timeline, not a rendered file</h3><p><code>timeline.fcpxml</code>, <code>timeline.xml</code> and <code>timeline.otio</code>: keep editing in the tool you already use. Original files are never re-encoded.</p></div>
+      <div><h3>Every decision explained</h3><p><code>decisions.md</code> lists why each piece is in or out, and a separate rejects timeline keeps everything that was left out.</p></div>
+      <div><h3>Local first</h3><p>Analysis, transcription, tagging and beat finding run on your machine. The only downloads are the models, once.</p></div>
+      <div><h3>Colour, optional</h3><p>Log and HLG footage to normal colour from published formulas, and shots matched to each other.</p></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p class="note" style="margin-top:-12px">Needs Node.js 20+, pnpm, ffmpeg, and whisper.cpp for speech. Not on npm yet: run it from source.</p>
+<pre>brew install node ffmpeg whisper-cpp
+git clone https://github.com/ouyowu/siftcut && cd siftcut
+pnpm install
+pnpm siftcut doctor</pre>
+    <p class="note">A montage of a trip, cut to a song:</p>
+<pre>pnpm siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60 --aspect 9:16</pre>
+    <p class="note">Full walkthrough, the AI director (MCP) and every option: <a href="https://github.com/ouyowu/siftcut#readme">the README</a>.</p>
+  </section>
+
+  <section id="status">
+    <h2>Status: early</h2>
+    <p class="note" style="margin-top:-12px">Every step runs and is covered by tests. How far each has been tried on real footage:</p>
+    <div class="tbl"><table>
+      <tr><th>Feature</th><th>Tried on</th><th>Result</th></tr>
+      <tr><td>Montage cut to music</td><td>A Japan trip: 200 clips, 84 min, 45 GB</td><td>Imported into DaVinci Resolve 21: cuts on the beat, dissolves and song in place</td></tr>
+      <tr><td>Talking vlog with B-roll, teaser, music bed</td><td>Two 10-minute episodes</td><td>Imported into Resolve: clips, B-roll, titles, fades</td></tr>
+      <tr><td>Talking-head takes and retakes</td><td>Generated footage only</td><td>Untested on real footage</td></tr>
+      <tr><td>Premiere, Final Cut, OTIO, CDL</td><td>—</td><td>Not yet imported</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Free and open source</h2>
+    <div class="free">
+      <p>The command line tool, the engine and the MCP server are free and open source under AGPL-3.0, for good. There is no account and no subscription.</p>
+      <p>A one-click Mac app for people who don't use the terminal may come later, as a one-time purchase. If it does, nothing here stops being free.</p>
+    </div>
+  </section>
+
+  <footer>
+    <span>SiftCut · AGPL-3.0-or-later</span>
+    <span><a href="https://github.com/ouyowu/siftcut">GitHub</a> · <a href="https://github.com/ouyowu/siftcut/issues">Report a problem</a></span>
+  </footer>
+</div>
+</body>
+</html>

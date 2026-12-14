@@ -1,0 +1,345 @@
+import { existsSync } from "node:fs";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { basename, extname, join } from "node:path";
+import { clipShots } from "../director/index.ts";
+import { musicRepeats } from "../director/compile.ts";
+import { BALANCE_FILE, COLOR_PLAN_FILE, detectColor, readBalance, readColorPlan, type ColorPlan } from "../color/index.ts";
+import { noopProgress, type ProgressHandler } from "../events.ts";
+import type { Clip } from "../manifest/schema.ts";
+import { probeMedia } from "../media/probe.ts";
+import { CUT_PLAN_FILE, checkCutPlan, type PlanProblem, type Song } from "../plan/index.ts";
+import { manifestDir, readManifest } from "../scan.ts";
+import { framesToSeconds, fromSecondsFloat, mul, parseRational, secondsToFrames, toNumber } from "../time/rational.ts";
+import { resolveToolPaths, type ToolPaths } from "../tools.ts";
+import { balanceCdl } from "./cdl.ts";
+import { toFcpxml } from "./fcpxml.ts";
+import { toOtio } from "./otio.ts";
+import { toMarkersEdl } from "./markers-edl.ts";
+import { toXmeml } from "./xmeml.ts";
+import { renderPreview, type PreviewWarning } from "./preview.ts";
+import { checkCuts, type CutCheck } from "./qc.ts";
+import { TITLES_DIR, taiwanese, placeTitles, subtitleCues, titlePieces, titlesJson, toSrt } from "./titles.ts";
+
+/** Audio fade at a cut that falls in sound (QC's cuts_sound), instead of the frame or two of every cut. */
+export const SOFT_FADE_SEC = 0.12;
+
+/** A cut in sound (a word or breath) gets a longer fade, at most a quarter of its piece, so it does not stop dead (EP1-V2's sushi stretch). */
+export function softenCutsInSound(timeline: Timeline, cuts: CutCheck[]): void {
+  for (const c of cuts.filter((c) => c.problem === "cuts_sound")) {
+    const at = secondsToFrames(fromSecondsFloat(c.at), timeline.fps);
+    const p = timeline.pieces.find((p) => p.media.clipId === c.clipId && (c.side === "in" ? p.offset === at : p.offset + p.duration === at));
+    const soft = p ? [secondsToFrames(fromSecondsFloat(SOFT_FADE_SEC), timeline.fps), p.duration / 4n].reduce((a, b) => (b < a ? b : a)) : 0n;
+    if (p && soft > p.fade) {
+      p.fade = soft;
+      c.fadeSec = toNumber(framesToSeconds(soft, timeline.fps));
+    }
+  }
+}
+import { writeSeams, seamSection, SEAM_DIR } from "./seams.ts";
+import { chapterMarkers, clock, cutawayLead, cutawayMarkers, decisionLedger, rejectMarkers, rejectedSegments, type RejectedSegment } from "./review.ts";
+import { END_FADE_SEC, buildTimeline, parseFps, parseTimecode, type ExportMedia, type Timeline, type TimelineMusic } from "./timeline.ts";
+import { MUSIC_LUFS, PEAK_DBTP, measureLoudness, speechGain } from "./loudness.ts";
+import { beatOffsets, deliverySection, offBeatMs } from "./delivery.ts";
+import { MUSIC_FILE, readPlaylist } from "../music/index.ts";
+
+export { buildTimeline, formatTimecode, parseFps, parseTimecode } from "./timeline.ts";
+export type { ExportMedia, Piece, Timeline, TimelineMarker } from "./timeline.ts";
+export { toFcpxml, toEventFcpxml } from "./fcpxml.ts";
+export { organizeFootage, recordingDay, ORGANIZE_FILE, type OrganizeOptions, type OrganizeResult } from "./organize.ts";
+export { toOtio } from "./otio.ts";
+export { toXmeml } from "./xmeml.ts";
+export { renderPreview } from "./preview.ts";
+export { readSeams, SEAM_DIR, SEAM_FRAMES, type Seam } from "./seams.ts";
+export { rejectedSegments, decisionLedger, dropClassifier, rejectMarkers, DROP_KINDS } from "./review.ts";
+export type { DropKind, RejectedSegment } from "./review.ts";
+export { NOISY_AUDIO_BELOW, checkCuts, cutMargin } from "./qc.ts";
+export { TITLES_DIR, TITLE_SEC, taiwanese, heardAt, placeTitles, subtitleCues, subtitleLines, titlePieces, toSrt } from "./titles.ts";
+export type { CutCheck } from "./qc.ts";
+export type { PreviewWarning, RenderPreviewOptions } from "./preview.ts";
+
+export const EXPORT_DIR = "export";
+/** xml: Final Cut Pro 7 XML, for Premiere Pro. */
+export type ExportFormat = "fcpxml" | "otio" | "xml";
+const WRITERS: Record<ExportFormat, (t: Timeline) => string> = { fcpxml: toFcpxml, otio: toOtio, xml: toXmeml };
+
+/** Worth a warning, but the timeline still plays what the plan says: bookkeeping, and half sentences (cut at a pause). */
+const WARN_ONLY: ReadonlySet<PlanProblem["code"]> = new Set(["partial_sentence", "wrong_total", "unaccounted", "kept_and_dropped", "missing_alternatives"]);
+
+export interface ExportOptions {
+  /** Another plan for the same footage, exported to its own folder (export/<file name>/). Default: cut_plan.json. */
+  planPath?: string;
+  /** Timeline frame rate, e.g. "29.97". Default: the rate of most of the cut. */
+  fps?: string;
+  /** Default: all of them. */
+  formats?: ExportFormat[];
+  /** Render preview.mp4. Default true. */
+  preview?: boolean;
+  /** Subtitles and titles in Traditional Chinese with Taiwan's words (converted from simplified by OpenCC). */
+  taiwan?: boolean;
+  tools?: Partial<ToolPaths>;
+  onProgress?: ProgressHandler;
+}
+
+export interface ExportWarning {
+  code: PlanProblem["code"] | PreviewWarning["code"] | "vfr" | "rejects" | "cut_check" | "off_beat" | "true_peak" | "titles" | "music_repeats";
+  message: string;
+}
+
+export interface ExportResult {
+  timeline: Timeline;
+  /** The dropped material, or null when nothing was dropped. */
+  rejects: Timeline | null;
+  /** Everything written, in order: timelines, rejects timelines, decisions.md, the colour balance as CDL (when balanced), then the preview. */
+  files: string[];
+  warnings: ExportWarning[];
+}
+
+/**
+ * Compiles a cut plan (default: the cut_plan.json next to the manifest) into export/: timeline.fcpxml/.otio, the
+ * dropped material as rejects.fcpxml/.otio, decisions.md, and preview.mp4.
+ */
+export async function exportCutPlan(manifestPath: string, o: ExportOptions = {}): Promise<ExportResult> {
+  const tools = resolveToolPaths(o.tools);
+  const workDir = manifestDir(manifestPath);
+  const emit = o.onProgress ?? noopProgress;
+  const warnings: ExportWarning[] = [];
+  const fps = o.fps === undefined ? undefined : parseFps(o.fps);
+
+  const { plan, problems, context } = await checkCutPlan(manifestPath, o.planPath);
+  const at = (p: PlanProblem) => `${p.at}: ${p.message}`;
+  const blocking = problems.filter((p) => !WARN_ONLY.has(p.code));
+  if (blocking.length) throw new Error(`${basename(o.planPath ?? CUT_PLAN_FILE)} cannot be exported (check it with \`siftcut plan --check\`):\n${blocking.map((p) => `  ${at(p)}`).join("\n")}`);
+  for (const p of problems) warnings.push({ code: p.code, message: at(p) });
+
+  const manifest = await readManifest(manifestPath);
+  const used = new Set([...plan.segments.map((s) => s.clipId), ...(plan.cutaways ?? []).map((c) => c.clipId)]);
+  const media = new Map<string, ExportMedia>();
+  for (const clip of manifest.clips.filter((c) => used.has(c.id))) {
+    media.set(clip.id, await exportMedia(clip, workDir, tools));
+    if (clip.flags.vfr && !clip.proxy)
+      warnings.push({ code: "vfr", message: `${clip.relPath} has a variable frame rate, so its cuts may be off. Run \`siftcut scan --fix-vfr\`, then \`transcribe\`, and export again.` });
+  }
+  // A montage plays the song, not the clips' own sound (wind, crowd, the camera operator).
+  const montage = plan.kind === "montage" && plan.music?.length ? plan.music : null;
+  // Speech at one level throughout: each clip's gain from the stretch of it the cut speaks from.
+  if (!montage)
+    for (const [id, m] of media) {
+      const spoken = plan.segments.filter((s) => s.clipId === id && s.sentenceIds.length && !s.muted);
+      if (!m.audioChannels || !spoken.length) continue;
+      const gainDb = await speechGain(m.path, Math.min(...spoken.map((s) => s.start)), Math.max(...spoken.map((s) => s.end)), tools);
+      if (gainDb) m.gainDb = gainDb;
+    }
+  const pictures = montage ? new Map([...media].map(([id, m]) => [id, { ...m, audioChannels: 0 }])) : media;
+  const timeline = buildTimeline(plan, pictures, { name: `${basename(manifest.footageDir)} ${montage ? "montage" : "rough cut"}`, fps, moreMarkers: bothMarkers(chapterMarkers(plan), cutawayMarkers(plan, { manifest })), onTotal: !!montage, cutawayLead: (c, line) => cutawayLead(c, line, context) });
+  // A montage's songs, or the song under a talking cut's teaser.
+  if (plan.music?.length) timeline.music = await musicTracks(plan.music, timeline, tools, !montage);
+  const repeats = musicRepeats(plan.music ?? []);
+  if (repeats) warnings.push(repeats);
+  // Titles: where each goes, and those already rendered (titles/ in the work folder) on a third video track.
+  const convert = o.taiwan ? await taiwanese() : undefined;
+  const titles = placeTitles(plan, context.transcripts, timeline, convert);
+  const rendered: Parameters<typeof titlePieces>[0] = [];
+  for (const title of titles.filter((x) => existsSync(join(workDir, x.file))))
+    try {
+      rendered.push({ title, media: { ...(await mediaOf(join(workDir, title.file), title.file, tools)), audioChannels: 0 } });
+    } catch (e) {
+      warnings.push({ code: "titles", message: `${title.file} is left off: ${(e as Error).message}` });
+    }
+  if (rendered.length) timeline.titles = titlePieces(rendered, timeline);
+  if (titles.length > rendered.length) warnings.push({ code: "titles", message: `${titles.length - rendered.length} of ${titles.length} titles are not rendered yet: titles.json lists what to render into ${TITLES_DIR}/; export again once they are there.` });
+  const cuts = await checkCuts(timeline, manifest, workDir);
+  softenCutsInSound(timeline, cuts);
+  const flagged = cuts.filter((c) => c.problem);
+  if (flagged.length)
+    warnings.push({ code: "cut_check", message: `${flagged.length} of ${cuts.length} cuts may clip speech (${flagged.filter((c) => c.problem === "cuts_sound").length} in sound, ${flagged.filter((c) => c.problem === "tight").length} closer than the fade). They are listed in decisions.md under "Cut check".` });
+
+  // Dropped material: a missing or unreadable file must not stop the export of the cut itself.
+  const rejectSegs: RejectedSegment[] = [];
+  for (const r of rejectedSegments(plan, context)) {
+    const seg = r.segment;
+    if (!media.has(seg.clipId)) {
+      const clip = manifest.clips.find((c) => c.id === seg.clipId)!;
+      try {
+        media.set(clip.id, await exportMedia(clip, workDir, tools));
+      } catch (e) {
+        warnings.push({ code: "rejects", message: `${clip.relPath} is left off the rejects timeline: ${(e as Error).message}` });
+        continue;
+      }
+    }
+    rejectSegs.push(r);
+  }
+  const rejects = rejectSegs.length
+    ? buildTimeline({ segments: rejectSegs.map((r) => r.segment), params: plan.params }, media, { name: `${basename(manifest.footageDir)} rejects`, fps: timeline.fps, markerFor: rejectMarkers(rejectSegs) })
+    : null;
+
+  const outDir = o.planPath ? join(workDir, EXPORT_DIR, basename(o.planPath, extname(o.planPath))) : join(workDir, EXPORT_DIR);
+  await mkdir(outDir, { recursive: true });
+  const files: string[] = [];
+  const formats = o.formats ?? (Object.keys(WRITERS) as ExportFormat[]);
+  const write = async (name: string, t: Timeline) => {
+    for (const format of formats) {
+      const file = join(outDir, `${name}.${format}`);
+      await writeFile(file, WRITERS[format](t));
+      files.push(file);
+    }
+    // Resolve reads no FCPXML markers: they go beside it as an EDL it can add onto the imported timeline.
+    const markers = formats.includes("fcpxml") && toMarkersEdl(t);
+    if (markers) {
+      const file = join(outDir, `${name}-markers.edl`);
+      await writeFile(file, markers);
+      files.push(file);
+    }
+  };
+  await write("timeline", timeline);
+  const cues = montage ? [] : subtitleCues(plan, context.transcripts, timeline, convert);
+  for (const [file, text] of [
+    ["subtitles.srt", cues.length ? toSrt(cues) : null],
+    ["titles.json", titles.length ? titlesJson(titles, timeline) : null],
+  ] as const)
+    if (text) {
+      await writeFile(join(outDir, file), text);
+      files.push(join(outDir, file));
+    }
+  if (rejects) await write("rejects", rejects);
+  const ledger = join(outDir, "decisions.md");
+  const rejectsFiles = rejects ? formats.map((f) => `rejects.${f}`) : null;
+  const shots = await clipShots(context, workDir);
+  await writeFile(ledger, decisionLedger({ plan, ctx: context, timeline, planName: basename(o.planPath ?? CUT_PLAN_FILE), rejectsFiles, cuts, shots }));
+  files.push(ledger);
+  const balance = existsSync(join(workDir, BALANCE_FILE)) ? await readBalance(join(workDir, BALANCE_FILE)) : null;
+  const cdl = balance && balanceCdl(timeline, balance);
+  if (cdl)
+    for (const [ext, text] of [["ccc", cdl.ccc], ["edl", cdl.edl]] as const) {
+      const file = join(outDir, `color-balance.${ext}`);
+      await writeFile(file, text);
+      files.push(file);
+    }
+  if (o.preview ?? true) {
+    const file = join(outDir, "preview.mp4");
+    const color = await colorPlanFor(manifestPath, workDir, used, o);
+    const r = await renderPreview(timeline, { out: file, tmpDir: join(outDir, ".tmp"), tools, color, workDir, balance, onProgress: emit });
+    warnings.push(...r.warnings);
+    files.push(file);
+  }
+  // Pictures of every cut, as rendered, and the cuts the plan marks: for a look before handing over (get_seams).
+  const seams = await writeSeams(o.preview ?? true ? join(outDir, "preview.mp4") : null, timeline, join(outDir, SEAM_DIR), tools);
+  const name = (id: string) => manifest.clips.find((c) => c.id === id)?.relPath ?? id;
+  await appendFile(ledger, seamSection(seams, name, clock).join("\n"));
+  // Measured, not planned: cuts against the beats, and the preview's loudness.
+  const musicPath = join(workDir, MUSIC_FILE);
+  const playlist = plan.music?.length && existsSync(musicPath) ? await readPlaylist(musicPath) : [];
+  const beats = beatOffsets(timeline, plan, (file) => playlist.find((m) => m.file === file)?.beats.map((b) => b.time));
+  const loudness = o.preview ?? true ? await measureLoudness(join(outDir, "preview.mp4"), tools) : null;
+  const off = beats.filter((b) => Math.abs(b.offsetMs) > offBeatMs(timeline));
+  if (off.length) warnings.push({ code: "off_beat", message: `${off.length} of ${beats.length} cuts meant for the beat are off it; see "Delivery check" in decisions.md.` });
+  if (loudness && loudness.truePeak > PEAK_DBTP) warnings.push({ code: "true_peak", message: `The preview peaks at ${loudness.truePeak.toFixed(1)} dBTP, over ${PEAK_DBTP}: it may clip.` });
+  await appendFile(ledger, ["", ...deliverySection(timeline, beats, loudness, clock)].join("\n"));
+  emit({ type: "stage", stage: "done", message: outDir });
+  return { timeline, rejects, files, warnings };
+}
+
+/** Chapter markers first, then the B-roll suggestions, after a segment's own marker. */
+const bothMarkers =
+  <S, M>(a: (s: S) => M[], b: (s: S) => M[]) =>
+  (s: S) => [...a(s), ...b(s)];
+
+/**
+ * The montage's songs as the timeline plays them: each from its `start`, at its `at`, for its `length` (or to the end
+ * of the cut), never past its own end or the cut's. Song positions are rounded to frames from the plan's seconds, like
+ * the pieces, so a song change stays on the cut it was planned on.
+ */
+/** `level`: bring each stretch of song to MUSIC_LUFS first (a talking cut), then its own `gainDb` (the bed). */
+async function musicTracks(songs: Song[], t: Timeline, tools: ToolPaths, level: boolean): Promise<NonNullable<Timeline["music"]>> {
+  const out: NonNullable<Timeline["music"]> = [];
+  const of: Song[] = [];
+  for (const s of songs) {
+    if (!existsSync(s.file)) throw new Error(`The montage's song ${s.file} is missing. If it moved, run \`siftcut music\` again.`);
+    const info = await probeMedia(s.file, tools);
+    if (!info.audio) throw new Error(`${s.file} has no sound.`);
+    const frames = (sec: number) => secondsToFrames(fromSecondsFloat(sec), t.fps);
+    const [available, start, at] = [frames(info.durationSec), frames(s.start), frames(s.at)];
+    const wanted = s.length === undefined ? t.duration - at : frames(s.length);
+    const duration = [available - start, wanted, t.duration - at].reduce((a, b) => (b < a ? b : a));
+    if (duration <= 0n) continue;
+    // Every song at MUSIC_LUFS over the stretch played (a montage's too: REPORT-RESOLVE's was −10.3 LUFS, +0.6 dBTP as mastered).
+    const norm = await speechGain(s.file, s.start, s.start + toNumber(framesToSeconds(duration, t.fps)), tools, MUSIC_LUFS);
+    out.push({ path: s.file, at, available, start, duration, channels: Math.min(2, info.audio.channels), sampleRate: info.audio.sampleRate, gainDb: norm + (s.gainDb ?? 0) });
+    of.push(s);
+  }
+  if (level) bedFades(songs, of, out, t);
+  else montageFades(out, t);
+  // The cut ends on a fade, picture and sound, as the preview does; the song playing at the end fades with it.
+  const sec = (x: number) => secondsToFrames(fromSecondsFloat(x), t.fps);
+  for (const m of out) if (t.duration - (m.at + m.duration) <= 1n) m.fadeOut ??= [sec(END_FADE_SEC), m.duration / 2n].reduce((a, b) => (b < a ? b : a));
+  return out;
+}
+
+/** A montage's songs: a moment's fade where one starts inside the song or after another, and where one ends early. */
+function montageFades(out: TimelineMusic[], t: Timeline): void {
+  const moment = secondsToFrames(fromSecondsFloat(0.3), t.fps);
+  out.forEach((m, k) => {
+    if (k > 0 || m.start > 0n) m.fadeIn = [moment, m.duration / 4n].reduce((a, b) => (b < a ? b : a));
+    if (t.duration - (m.at + m.duration) > 1n) m.fadeOut = [moment, m.duration / 4n].reduce((a, b) => (b < a ? b : a));
+  });
+}
+
+/** Fades of a talking cut's bed songs, in seconds. */
+export const BED_FADE_SEC = 1;
+
+/**
+ * At each change of song the bed fades in (EP2 v4: a song from its top, loud from the first beat, right after the one
+ * before faded out) and out, over BED_FADE_SEC (≤ half of it); also where it starts inside a song or stops before the
+ * cut ends. Not where the next piece carries on in the same file (the teaser's song going on under the talk).
+ */
+function bedFades(songs: readonly Song[], of: readonly Song[], out: TimelineMusic[], t: Timeline): void {
+  const goesOn = (a: Song | undefined, b: Song | undefined) => !!a && !!b && a.file === b.file && Math.abs(a.start + (a.length ?? 0) - b.start) < 0.01;
+  out.forEach((m, k) => {
+    const s = of[k]!;
+    const i = songs.indexOf(s);
+    if (s.gainDb === undefined) return;
+    const fade = [secondsToFrames(fromSecondsFloat(BED_FADE_SEC), t.fps), m.duration / 2n].reduce((a, b) => (b < a ? b : a));
+    if ((m.start > 0n || i > 0) && !goesOn(songs[i - 1], s)) m.fadeIn = fade;
+    // The last one ends with the cut (a frame either way from rounding), under the cut's own fade.
+    if (t.duration - (m.at + m.duration) > 1n && !goesOn(s, songs[i + 1])) m.fadeOut = fade;
+  });
+}
+
+/** The saved colour plan, or a new one when it is missing or does not know all the clips (saved rules are kept). */
+export async function colorPlanFor(manifestPath: string, workDir: string, used: ReadonlySet<string>, o: ExportOptions): Promise<ColorPlan> {
+  const path = join(workDir, COLOR_PLAN_FILE);
+  if (existsSync(path)) {
+    const saved = await readColorPlan(path);
+    if ([...used].every((id) => saved.clips.some((c) => c.clipId === id))) return saved;
+  }
+  return (await detectColor(manifestPath, { tools: o.tools, onProgress: o.onProgress })).plan;
+}
+
+export async function exportMedia(clip: Clip, workDir: string, tools: ToolPaths): Promise<ExportMedia> {
+  const path = clip.proxy ? join(workDir, clip.proxy.file) : clip.file;
+  if (!existsSync(path)) throw new Error(`${path} is missing. If the footage moved, run \`siftcut scan\` again.`);
+  return mediaOf(path, clip.id, tools);
+}
+
+export async function mediaOf(path: string, clipId: string, tools: ToolPaths): Promise<ExportMedia> {
+  // Read again rather than from the manifest: a proxy has its own length, timecode and audio.
+  const info = await probeMedia(path, tools);
+  if (!info.video) throw new Error(`${path} has no video.`);
+  const fps = parseRational(info.video.nominalFps)!;
+  const turned = Math.abs(info.video.rotation) % 180 === 90;
+  const total = mul(fromSecondsFloat(info.durationSec), fps);
+  const timecode = parseTimecode(info.video.timecode, fps);
+  const frames = (2n * total.num + total.den) / (2n * total.den);
+  return {
+    clipId,
+    path,
+    fps,
+    frames: frames > 0n ? frames : 1n,
+    startFrame: timecode.frame,
+    dropFrame: timecode.dropFrame,
+    width: turned ? info.video.height : info.video.width,
+    height: turned ? info.video.width : info.video.height,
+    audioChannels: info.audio?.channels ?? 0,
+    audioRate: info.audio?.sampleRate ?? 0,
+    color: info.video.colorTransfer === "arib-std-b67" ? "hlg" : info.video.colorTransfer === "smpte2084" ? "pq" : "rec709",
+  };
+}

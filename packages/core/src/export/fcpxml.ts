@@ -1,0 +1,269 @@
+import { basename, extname } from "node:path";
+import { pathToFileURL } from "node:url";
+import { add, frameDuration, framesToSeconds, fromSecondsFloat, secondsToFrames, toFcpxmlTime, toNumber, type Rational } from "../time/rational.ts";
+import { END_FADE_SEC, sameRate, sourceStart, type ExportMedia, type Piece, type Timeline, type TimelineMusic } from "./timeline.ts";
+import { MOTION_SCALE, PUNCH_SCALE } from "../plan/schema.ts";
+
+/**
+ * FCPXML 1.10 (for DaVinci Resolve 18+ and Final Cut Pro). The DTD fixes the order of child elements; check
+ * changes with scripts/reference/check_exports.py, because Final Cut Pro refuses a file that breaks it.
+ */
+
+const COLOR_SPACES: Record<ExportMedia["color"], string> = {
+  rec709: "1-1-1 (Rec. 709)",
+  hlg: "9-18-9 (Rec. 2020 HLG)",
+  pq: "9-16-9 (Rec. 2020 PQ)",
+};
+
+/** The only values the DTD allows for conform-rate/srcFrameRate. */
+const SOURCE_RATES = ["23.98", "24", "25", "29.97", "30", "47.95", "48", "50", "59.94", "60"];
+
+type Attributes = Record<string, string | number | null>;
+
+export const escape = (s: string) =>
+  s
+    // Control characters are not allowed in XML; line breaks in attributes would be read as spaces anyway.
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+function element(name: string, attributes: Attributes, children: string[] = []): string {
+  const attrs = Object.entries(attributes)
+    .filter(([, v]) => v !== null)
+    .map(([k, v]) => ` ${k}="${escape(String(v))}"`)
+    .join("");
+  if (!children.length) return `<${name}${attrs}/>`;
+  return `<${name}${attrs}>\n${children.map((c) => c.replace(/^/gm, "  ")).join("\n")}\n</${name}>`;
+}
+
+export function toFcpxml(t: Timeline): string {
+  const time = (frames: bigint, fps: Rational) => toFcpxmlTime(framesToSeconds(frames, fps));
+  const resources: string[] = [];
+  const formats = new Map<string, string>();
+  const formatId = (fps: Rational, width: number, height: number, color: ExportMedia["color"]) => {
+    const attributes = { frameDuration: toFcpxmlTime(frameDuration(fps)), width, height, colorSpace: COLOR_SPACES[color] };
+    const key = JSON.stringify(attributes);
+    if (!formats.has(key)) {
+      formats.set(key, `r${resources.length + 1}`);
+      resources.push(element("format", { id: formats.get(key)!, ...attributes }));
+    }
+    return formats.get(key)!;
+  };
+  const sequenceFormat = formatId(t.fps, t.width, t.height, "rec709");
+
+  const assets = new Map<ExportMedia, { id: string; format: string }>();
+  const assetOf = (m: ExportMedia) => {
+    const known = assets.get(m);
+    if (known) return known;
+    const format = formatId(m.fps, m.width, m.height, m.color);
+    const asset = { id: `r${resources.length + 1}`, format };
+    assets.set(m, asset);
+    resources.push(
+      element(
+        "asset",
+        {
+          id: asset.id,
+          name: basename(m.path, extname(m.path)),
+          start: time(m.startFrame, m.fps),
+          duration: time(m.frames, m.fps),
+          hasVideo: 1,
+          format,
+          videoSources: 1,
+          hasAudio: m.audioChannels ? 1 : null,
+          audioSources: m.audioChannels ? 1 : null,
+          audioChannels: m.audioChannels || null,
+          audioRate: m.audioChannels ? m.audioRate : null,
+        },
+        [element("media-rep", { kind: "original-media", src: pathToFileURL(m.path).href })],
+      ),
+    );
+    return asset;
+  };
+
+  // A montage's songs: audio-only assets, each connected (lane -1) below the shot playing when it starts, as Final Cut
+  // Pro stores music under a storyline. Import into Resolve and Final Cut is not tested yet.
+  const songAssets = new Map<string, string>();
+  const songs = (t.music ?? []).map((m) => {
+    if (!songAssets.has(m.path)) {
+      songAssets.set(m.path, `r${resources.length + 1}`);
+      resources.push(
+        element(
+          "asset",
+          { id: songAssets.get(m.path)!, name: basename(m.path, extname(m.path)), start: "0s", duration: time(m.available, t.fps), hasAudio: 1, audioSources: 1, audioChannels: m.channels, audioRate: m.sampleRate },
+          [element("media-rep", { kind: "original-media", src: pathToFileURL(m.path).href })],
+        ),
+      );
+    }
+    const host = t.pieces.find((p) => p.offset <= m.at && m.at < p.offset + p.duration) ?? t.pieces[0]!;
+    return { id: songAssets.get(m.path)!, m, host };
+  });
+
+  const clip = (p: Piece, lane?: number, host?: Piece): string => {
+    const { media: m } = p;
+    const asset = assetOf(m);
+    const start = sourceStart(p);
+    const fade = { duration: time(p.fade, t.fps) };
+    const children: string[] = [];
+    if (!sameRate(m.fps, t.fps)) {
+      // Without this, 23.98 in 24 (for example) would be sped up to fit.
+      const rate = SOURCE_RATES.find((r) => Math.abs(Number(r) - toNumber(m.fps)) < 0.006);
+      children.push(element("conform-rate", { scaleEnabled: 0, srcFrameRate: rate ?? null }));
+    }
+    if (p.fill) children.push(element("adjust-conform", { type: "fill" }));
+    // Filled to the frame's height, the file is wider than the frame: moving it by (0.5 - frameX) of its width puts the
+    // kept part in the middle. FCPXML positions are a percentage of the frame's height (Apple's FCPXML reference).
+    const moved = p.fill && Math.abs(p.frameX - 0.5) > 0.0005;
+    // A push in or pull out: the scale keyframed from the piece's first frame to its end, in the clip's own time.
+    const [from, to] = p.motion === "out" ? [MOTION_SCALE[1], MOTION_SCALE[0]] : MOTION_SCALE;
+    const scale = (v: number) => `${v} ${v}`;
+    if (moved || p.motion || p.punchIn)
+      children.push(
+        element(
+          "adjust-transform",
+          { ...(moved && { position: `${((0.5 - p.frameX) * (m.width / m.height) * 100).toFixed(3)} 0` }), ...(p.motion ? { scale: scale(from) } : p.punchIn && { scale: scale(PUNCH_SCALE) }) },
+          p.motion
+            ? [
+                element("param", { name: "scale", value: scale(from) }, [
+                  element("keyframeAnimation", {}, [
+                    element("keyframe", { time: toFcpxmlTime(start), value: scale(from), curve: "linear" }),
+                    element("keyframe", { time: toFcpxmlTime(add(start, framesToSeconds(p.duration, t.fps))), value: scale(to), curve: "linear" }),
+                  ]),
+                ]),
+              ]
+            : [],
+        ),
+      );
+    const level = m.audioChannels && m.gainDb ? `${m.gainDb}dB` : "0dB";
+    if (p.fade > 0n || level !== "0dB") {
+      children.push(
+        element(
+          "adjust-volume",
+          { amount: level },
+          p.fade > 0n ? [element("param", { name: "amount", value: level }, [element("fadeIn", { type: "linear", ...fade }), element("fadeOut", { type: "linear", ...fade })])] : [],
+        ),
+      );
+    }
+    for (const song of songs.filter((x) => x.host === p)) {
+      // Connected clips are placed in the parent's own time: its start in the file is where the piece begins.
+      const offset = toFcpxmlTime(add(start, framesToSeconds(song.m.at - p.offset, t.fps)));
+      children.push(element("asset-clip", { ref: song.id, lane: -1, offset, name: basename(song.m.path, extname(song.m.path)), start: time(song.m.start, t.fps), duration: time(song.m.duration, t.fps), audioRole: "music" }, songVolume(song.m, t)));
+    }
+    // B-roll, connected above (lane 1) the piece playing where it starts, in that piece's own time like the songs.
+    if (!lane) for (const v of (t.overlays ?? []).filter((v) => v.offset >= p.offset && v.offset < p.offset + p.duration)) children.push(clip(v, 1, p));
+    // Titles above the B-roll (lane 2), placed the same way.
+    if (!lane) for (const v of (t.titles ?? []).filter((v) => v.offset >= p.offset && v.offset < p.offset + p.duration)) children.push(clip(v, 2, p));
+    for (const mk of p.markers) {
+      children.push(
+        element("marker", {
+          start: toFcpxmlTime(add(start, framesToSeconds(mk.at, t.fps))),
+          duration: toFcpxmlTime(frameDuration(t.fps)),
+          value: mk.title,
+          // A to-do marker in Final Cut Pro.
+          completed: mk.review ? 0 : null,
+          note: mk.note,
+        }),
+      );
+    }
+    return element(
+      "asset-clip",
+      {
+        ref: asset.id,
+        name: basename(m.path, extname(m.path)),
+        ...(lane && host ? { lane, offset: toFcpxmlTime(add(sourceStart(host), framesToSeconds(p.offset - host.offset, t.fps))) } : { offset: time(p.offset, t.fps) }),
+        start: toFcpxmlTime(start),
+        duration: time(p.duration, t.fps),
+        format: asset.format,
+        tcFormat: m.dropFrame ? "DF" : "NDF",
+        audioRole: m.audioChannels ? "dialogue" : null,
+      },
+      children,
+    );
+  };
+
+  // Final Cut Pro's own Cross Dissolve, as its exported FCPXML refers to it.
+  let dissolveRef: string | null = null;
+  const crossDissolve = (offset: bigint, duration: bigint) => {
+    if (!dissolveRef) {
+      dissolveRef = `r${resources.length + 1}`;
+      resources.push(element("effect", { id: dissolveRef, name: "Cross Dissolve", uid: "FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265" }));
+    }
+    return element("transition", { name: "Cross Dissolve", offset: time(offset, t.fps), duration: time(duration, t.fps) }, [element("filter-video", { ref: dissolveRef, name: "Cross Dissolve" })]);
+  };
+  const dissolve = (p: Piece) => crossDissolve(p.offset - p.dissolveIn / 2n, p.dissolveIn);
+  // The cut's end fades to black (REPORT-RESOLVE: the preview did, the timeline stopped on a full frame): a dissolve
+  // with nothing after it, over the last second (at most half the last piece).
+  const last = t.pieces.at(-1);
+  const endFade = last ? [secondsToFrames(fromSecondsFloat(END_FADE_SEC), t.fps), last.duration / 2n].reduce((a, b) => (b < a ? b : a)) : 0n;
+  const pieces = t.pieces.flatMap((p) => (p.dissolveIn ? [dissolve(p), clip(p)] : [clip(p)]));
+  const spine = element("spine", {}, [...pieces, ...(endFade > 0n ? [crossDissolve(t.duration - endFade, endFade)] : [])]);
+  const sequence = element("sequence", { format: sequenceFormat, duration: time(t.duration, t.fps), tcStart: "0s", tcFormat: "NDF", audioLayout: "stereo", audioRate: "48k" }, [spine]);
+  const event = element("event", { name: t.name }, [element("project", { name: t.name }, [sequence])]);
+  const root = element("fcpxml", { version: "1.10" }, [element("resources", {}, resources), element("library", {}, [event])]);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n\n${root}\n`;
+}
+
+/**
+ * A song's level, and the bed's fades as volume keyframes in the song's own time (from its `start`), like the teaser's
+ * zoom: DaVinci Resolve 20 showed no fade from <fadeIn>/<fadeOut> on these clips (EP2 v3), and did import keyframes.
+ */
+function songVolume(m: TimelineMusic, t: Timeline): string[] {
+  if (!m.gainDb && !m.fadeIn && !m.fadeOut) return [];
+  const amount = `${m.gainDb}dB`;
+  const at = (frames: bigint) => toFcpxmlTime(framesToSeconds(m.start + frames, t.fps));
+  const key = (frames: bigint, value: string) => element("keyframe", { time: at(frames), value, curve: "linear" });
+  const keys = [
+    ...(m.fadeIn ? [key(0n, SILENT), key(m.fadeIn, amount)] : []),
+    ...(m.fadeOut ? [key(m.duration - m.fadeOut, amount), key(m.duration, SILENT)] : []),
+  ];
+  return [element("adjust-volume", { amount }, keys.length ? [element("param", { name: "amount", value: amount }, [element("keyframeAnimation", {}, keys)])] : [])];
+}
+
+/** The level a fade starts or ends at. */
+const SILENT = "-96dB";
+
+/** A keyword or rating over part of a clip, in the clip's own frames from its first. */
+export interface Mark {
+  value: string;
+  start: bigint;
+  duration: bigint;
+  note?: string;
+}
+export interface EventClip {
+  media: ExportMedia;
+  keywords: Mark[];
+  /** value "favorite" or "reject". */
+  ratings: Mark[];
+}
+
+/**
+ * Clips in a Final Cut Pro event (no project): each a whole asset-clip with keyword and rating ranges, which Final Cut
+ * shows as keyword collections and favourite / rejected ranges (`siftcut organize`).
+ */
+export function toEventFcpxml(name: string, clips: EventClip[]): string {
+  const time = (frames: bigint, fps: Rational) => toFcpxmlTime(framesToSeconds(frames, fps));
+  const resources: string[] = [];
+  const formats = new Map<string, string>();
+  const items = clips.map(({ media: m, keywords, ratings }) => {
+    const attributes = { frameDuration: toFcpxmlTime(frameDuration(m.fps)), width: m.width, height: m.height, colorSpace: COLOR_SPACES[m.color] };
+    const key = JSON.stringify(attributes);
+    if (!formats.has(key)) {
+      formats.set(key, `r${resources.length + 1}`);
+      resources.push(element("format", { id: formats.get(key)!, ...attributes }));
+    }
+    const format = formats.get(key)!;
+    const id = `r${resources.length + 1}`;
+    const start = time(m.startFrame, m.fps);
+    const duration = time(m.frames, m.fps);
+    const audio: Attributes = m.audioChannels ? { hasAudio: 1, audioSources: 1, audioChannels: m.audioChannels, audioRate: m.audioRate } : {};
+    resources.push(element("asset", { id, name: basename(m.path, extname(m.path)), start, duration, hasVideo: 1, format, videoSources: 1, ...audio }, [element("media-rep", { kind: "original-media", src: pathToFileURL(m.path).href })]));
+    const range = (k: Mark) => ({ start: time(m.startFrame + k.start, m.fps), duration: time(k.duration, m.fps) });
+    return element("asset-clip", { ref: id, name: basename(m.path, extname(m.path)), start, duration, format }, [
+      ...keywords.map((k) => element("keyword", { ...range(k), value: k.value.replace(/,/g, " "), note: k.note ?? null })),
+      ...ratings.map((k) => element("rating", { ...range(k), value: k.value, note: k.note ?? null })),
+    ]);
+  });
+  const root = element("fcpxml", { version: "1.10" }, [element("resources", {}, resources), element("event", { name }, items)]);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n\n${root}\n`;
+}

@@ -1,0 +1,130 @@
+import { spawn } from "node:child_process";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { ALL_LABELS, createEditBrief, readCutPlan, tagContent, writeEditBrief, type ClipModel } from "@siftcut/core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { FOOTAGE_DIR } from "../../../scripts/gen-fixtures.ts";
+
+// `siftcut go` as a user runs it: the real CLI, ffmpeg, and a stand-in for whisper.cpp that writes whisper's JSON.
+
+const ROOT = join(import.meta.dirname, "../../..");
+
+/** Writes `<base>.json` for every `-of <base>` (both ways SiftCut calls whisper), and logs its arguments. */
+const FAKE_WHISPER = `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_WHISPER_LOG, JSON.stringify(args) + "\\n");
+const words = ["First,", "mount", "the", "camera", "on", "the", "tripod."];
+const transcription = words.map((w, i) => ({ text: " " + w, offsets: { from: 500 + i * 300, to: 500 + i * 300 + 250 } }));
+args.forEach((a, i) => { if (a === "-of") fs.writeFileSync(args[i + 1] + ".json", JSON.stringify({ transcription })); });
+`;
+
+describe("siftcut go", () => {
+  let dir: string;
+  let env: NodeJS.ProcessEnv;
+  let model: string;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "siftcut-go-"));
+    await mkdir(join(dir, "footage"));
+    for (const f of ["clip17_takes_best.mp4", "clip1_2398.mp4"]) await copyFile(join(FOOTAGE_DIR, f), join(dir, "footage", f));
+    const whisper = join(dir, "whisper");
+    await writeFile(whisper, FAKE_WHISPER);
+    await chmod(whisper, 0o755);
+    model = join(dir, "model.bin");
+    await writeFile(model, "not a model");
+    // SIFTCUT_HOME keeps the footage folder clean, as users are told to.
+    await mkdir(join(dir, "home"));
+    env = { ...process.env, SIFTCUT_WHISPER: whisper, FAKE_WHISPER_LOG: join(dir, "whisper.log"), SIFTCUT_HOME: join(dir, "home") };
+  });
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  /** Runs go until the review page is up (then stops it) or the process ends; returns what it printed. */
+  const go = (footage: string, input = "", extra: string[] = []) =>
+    new Promise<{ out: string; code: number | null }>((resolve) => {
+      const child = spawn(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "packages/cli/src/index.ts"), "go", footage, "--no-open", "--port", "4617", "--model", model, ...extra], { env });
+      let out = "";
+      const read = (b: Buffer) => {
+        out += b.toString();
+        if (out.includes("Review page: http")) child.kill();
+      };
+      child.stdout.on("data", read);
+      child.stderr.on("data", read);
+      child.stdin.end(input);
+      child.on("close", (code) => resolve({ out, code }));
+    });
+
+  it("runs the whole first pass and ends on the review page", async () => {
+    const footage = join(dir, "footage");
+    const first = await go(footage);
+    // No brief yet, and nobody to answer: it stops at the brief, having saved nothing.
+    expect(first.out).toContain("[2/5] Edit brief");
+    expect(first.out).toContain("--preset is required when not running interactively");
+    expect(first.out).toContain(`Fill in the brief first: siftcut brief ${JSON.stringify(footage)} --preset <id>`);
+    expect(first.out).not.toContain("[3/5]");
+    expect(first.code).not.toBe(0);
+
+    const projects = await readdir(join(dir, "home", "projects"));
+    expect(projects).toHaveLength(1);
+    const workDir = join(dir, "home", "projects", projects[0]!);
+    // Fill in the brief, with a name in it, and run again.
+    await writeEditBrief(join(workDir, "manifest.json"), createEditBrief("explainer", { topic: "Manfrotto tripods", audience: "beginner" }));
+    const second = await go(footage);
+    expect(second.out).toContain("Using the brief you filled in before");
+    expect(second.out).toContain("[5/5] Review page");
+    expect(second.out).toContain("Review page: http://127.0.0.1:4617/");
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    expect(plan.segments.length).toBeGreaterThan(0);
+    const calls = (await readFile(join(dir, "whisper.log"), "utf8")).trim().split("\n").map((l) => JSON.parse(l) as string[]);
+    // The brief's answers are not whisper's prompt: a prompt made it drop "sorry" and restarts.
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.some((a) => a.includes("--prompt"))).toBe(false);
+    // Nothing was written into the footage folder.
+    expect(existsSync(join(footage, ".siftcut"))).toBe(false);
+
+    // Run again: everything is reused, and the plan (which may hold edits) is kept.
+    await writeFile(join(workDir, "cut_plan.json"), JSON.stringify({ ...plan, segments: plan.segments.map((s, i) => (i ? s : { ...s, reason: "Edited by hand." })) }));
+    const third = await go(footage);
+    expect(third.out).toMatch(/0 transcribed, \d+ reused/);
+    expect(third.out).toContain("Keeping your cut_plan.json");
+    expect((await readCutPlan(join(workDir, "cut_plan.json"))).segments[0]!.reason).toBe("Edited by hand.");
+  }, 180_000);
+
+  it("with --music, makes a montage and exports it", async () => {
+    const footage = join(dir, "trip");
+    await mkdir(footage);
+    for (const f of ["clip1_2398.mp4", "clip2_2997.mp4", "clip17_takes_best.mp4"]) await copyFile(join(FOOTAGE_DIR, f), join(footage, f));
+    // Tag with a stand-in for CLIP first; go then reuses the tags instead of downloading the model.
+    execFileSync(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "packages/cli/src/index.ts"), "scan", footage], { env, stdio: "ignore" });
+    const workDir = join(dir, "home", "projects", (await readdir(join(dir, "home", "projects"))).find((p) => p.startsWith("trip-"))!);
+    const stand: ClipModel = {
+      embedText: async (t) => t.map(() => new Float32Array(2)),
+      classify: async (paths) => paths.map(() => { const probs = new Float32Array(ALL_LABELS.length); probs[0] = 1; return { embedding: Float32Array.of(1, 0), probs: [probs, Float32Array.of(1, 0, 0)] }; }),
+    };
+    await tagContent(join(workDir, "manifest.json"), { model: stand });
+    const song = join(dir, "song.m4a");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.9*sin(2*PI*(50+120*exp(-25*mod(t,0.5)))*t)*exp(-12*mod(t,0.5))':s=44100:d=12", "-ac", "1", "-c:a", "aac", song]);
+
+    const run = await go(footage, "", ["--music", song, "--length", "8"]);
+    expect(run.code, run.out).toBe(0);
+    for (const n of [1, 2, 3, 4, 5, 6]) expect(run.out).toContain(`[${n}/6]`);
+    expect(run.out).not.toContain("Edit brief");
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    expect(plan.kind).toBe("montage");
+    expect(plan.totalDurationSec).toBeGreaterThan(7);
+    expect(plan.totalDurationSec).toBeLessThanOrEqual(8.001);
+    expect(existsSync(join(workDir, "color.json"))).toBe(true);
+    const exported = await readdir(join(workDir, "export"));
+    for (const f of ["timeline.fcpxml", "timeline.otio", "timeline.xml", "preview.mp4"]) expect(exported).toContain(f);
+    expect(existsSync(join(footage, ".siftcut"))).toBe(false);
+
+    // Again: the cut (which may hold edits) is kept.
+    const again = await go(footage, "", ["--music", song]);
+    expect(again.out).toContain("Keeping your cut_plan.json");
+  }, 240_000);
+});

@@ -1,0 +1,236 @@
+<title>SiftCut Review Mockup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a tool an editor uses for an hour
+   IDEA a paper edit: the printed transcript an editor marks up, struck lines kept in view
+   PICTURE the player and a strip of the cut (black = keep, red = check), live as lines change
+   COLOUR white, black ink, signal red for "check", grey for dropped; night #0e0e0e
+   TYPE Archivo wide 800 for figures + Archivo
+   LAYOUT laptop: player and strip left (sticky), the paper edit right; phone: player on top, list below */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e2e2e2,#2a2a2a);--soft:light-dark(#f5f5f5,#181818);--red:light-dark(#e4002b,#ff4d63);--keep:light-dark(#111,#e8e8e8);--screen:#0b0b0b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:20px 40px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1320px;margin:0 auto}
+.note{font-size:13px;color:var(--mute);margin:0 0 12px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 28px;border-top:6px solid var(--ink);padding-top:14px;margin-bottom:18px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0;font-stretch:112%;font-weight:800;flex:1 1 320px}
+.figs{display:flex;gap:22px;flex-wrap:wrap}
+.fig1 b{display:block;font-size:28px;font-weight:800;font-stretch:112%;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fig1 span{font-size:13px;color:var(--mute)}
+.fig1.red b{color:var(--red)}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-size:15px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);padding:8px 14px;min-height:40px;border-radius:6px;cursor:pointer}
+button:hover{background:var(--soft)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.35;cursor:default}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}.left{position:sticky;top:12px;align-self:start}}
+.player{background:var(--screen);aspect-ratio:16/9;border-radius:8px;position:relative;overflow:hidden;color:#fff}
+.player svg{position:absolute;inset:0;width:100%;height:100%}
+.cap{position:absolute;left:0;right:0;bottom:0;padding:12px 16px;background:linear-gradient(transparent,rgba(0,0,0,.75));font-size:15px}
+.cap small{display:block;color:#bbb;font-size:13px}
+.tc{position:absolute;top:10px;right:12px;font-size:13px;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:4px;font-variant-numeric:tabular-nums}
+.ctrl{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.strip{display:flex;height:34px;margin-top:12px;gap:2px;cursor:pointer}
+.strip i{display:block;height:100%;background:var(--keep);border-radius:2px}
+.strip i.review{background:var(--red)}
+.strip i.on{outline:3px solid var(--red);outline-offset:2px}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-top:8px;flex-wrap:wrap}
+.legend em{display:inline-block;width:12px;height:12px;border-radius:2px;background:var(--keep);margin-right:6px;vertical-align:-1px}
+.legend em.r{background:var(--red)}
+.keys{font-size:13px;color:var(--mute);margin-top:14px;line-height:1.9}
+kbd{font:inherit;font-size:12px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 6px;color:var(--ink)}
+.filters{display:flex;gap:16px;align-items:center;margin-bottom:8px;font-size:15px;flex-wrap:wrap}
+.filters label{display:flex;gap:6px;align-items:center;cursor:pointer}
+ol{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;padding:12px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+li:hover{background:var(--soft)}
+li.sel{background:var(--soft);box-shadow:inset 4px 0 0 var(--red)}
+.at{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:2px;width:3.2em}
+.txt{font-size:17px}
+li.drop .txt{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--mute)}
+li.review .txt{text-decoration:underline wavy var(--red) 1.5px;text-underline-offset:4px}
+.why{grid-column:2/4;font-size:14px;color:var(--mute)}
+.why b{color:var(--ink);font-weight:600}
+li.review .why b{color:var(--red)}
+.act{display:flex;gap:6px;align-items:flex-start}
+.act button{padding:4px 10px;min-height:34px;font-size:14px}
+.takes{grid-column:2/4;display:grid;gap:6px;margin-top:6px}
+.take{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:14px;background:var(--bg);text-align:left;color:var(--ink);min-height:44px}
+.take.cur{border-color:var(--ink);border-width:2px}
+.take .sc{font-weight:800;font-stretch:112%;font-variant-numeric:tabular-nums}
+.take .r{color:var(--mute);font-size:13px}
+.toast{min-height:24px;font-size:14px;margin-top:10px}
+.how{margin-top:36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:20px;border-top:2px solid var(--ink);padding-top:16px}
+.how h2{font-size:17px;margin:0 0 4px}
+.how p{margin:0;font-size:15px;color:var(--mute)}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){li{grid-template-columns:minmax(0,1fr) auto}.at{grid-column:1/3;width:auto}.why,.takes{grid-column:1/3}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="band">
+<p class="note">Mockup with sample data. In SiftCut it opens with <code>siftcut review &lt;footage folder&gt;</code> in your browser, on your own computer.</p>
+<header>
+  <h1>Tripod basics: rough cut</h1>
+  <div class="figs">
+    <div class="fig1"><b id="len">0:00</b><span>of a 1:30 target</span></div>
+    <div class="fig1 red"><b id="rev">0</b><span>to check</span></div>
+    <div class="fig1"><b id="dropn">0</b><span>left out, all kept here</span></div>
+  </div>
+  <div class="tools">
+    <button id="undo" disabled>Undo</button>
+    <button id="next">Next to check</button>
+    <button class="primary" id="exp">Save and export</button>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="left">
+    <div class="player" aria-label="Preview of the selected line">
+      <svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs><linearGradient id="wall" x1="0" x2="1"><stop offset="0" stop-color="#2b3440"/><stop offset="1" stop-color="#151a20"/></linearGradient></defs>
+        <rect width="160" height="90" fill="url(#wall)"/>
+        <rect x="104" y="14" width="34" height="50" rx="2" fill="#3a4654"/><rect x="108" y="18" width="26" height="42" fill="#c9a86a" opacity=".35"/>
+        <ellipse cx="70" cy="96" rx="34" ry="30" fill="#1d2a36"/>
+        <circle cx="70" cy="46" r="15" fill="#d9a77f"/><path d="M55 42 q15 -20 30 0 q-4 -9 -15 -10 q-11 1 -15 10z" fill="#3a2a20"/>
+      </svg>
+      <span class="tc" id="tc">00:00</span>
+      <div class="cap"><span id="capt"></span><small id="caps"></small></div>
+    </div>
+    <div class="ctrl">
+      <button id="play" aria-label="Play the cut">▶ Play cut</button>
+      <span class="note" style="margin:0" id="playing">Plays only what is kept, from the selected line.</span>
+    </div>
+    <div class="strip" id="strip" aria-label="The cut, line by line"></div>
+    <div class="legend"><span><em></em>Kept</span><span><em class="r"></em>Check this</span><span>Left out lines are not on the strip</span></div>
+    <div class="keys"><kbd>Space</kbd> play · <kbd>↑</kbd><kbd>↓</kbd> line · <kbd>D</kbd> keep or leave out · <kbd>T</kbd> next take · <kbd>N</kbd> next to check · <kbd>⌘Z</kbd> undo</div>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+
+  <div>
+    <div class="filters">
+      <label><input type="checkbox" id="showDrop" checked> Show left-out lines</label>
+      <label><input type="checkbox" id="onlyRev"> Only what to check</label>
+    </div>
+    <ol id="list"></ol>
+  </div>
+</div>
+
+<div class="how">
+  <div><h2>Nothing is lost</h2><p>Left-out lines stay in the list, struck through, with the reason. Click Keep to bring one back.</p></div>
+  <div><h2>Takes side by side</h2><p>A line said several times shows every take with its score and why it ranked there. Pick another, the cut updates.</p></div>
+  <div><h2>Your edits win</h2><p>Changes save to cut_plan.json. Planning again never overwrites them, and export writes the Resolve, Final Cut and Premiere timelines.</p></div>
+</div>
+</div>
+
+<script>
+{
+const lines = [
+  { clip: "C0012", at: 4.2, text: "Hey, welcome back. Today: how to set up a tripod in under a minute.", reason: "The only take of this line.", state: "keep", len: 4.1 },
+  { clip: "C0012", at: 9.8, text: "First, spread the legs all the way", reason: "Unfinished line right before a restart phrase (\"sorry\").", state: "drop", kind: "Retake", len: 2.3 },
+  { clip: "C0012", at: 12.4, text: "Sorry.", reason: "Restart phrase: \"Sorry.\"", state: "drop", kind: "Retake", len: 0.6 },
+  { clip: "C0013", at: 2.1, text: "First, spread the legs all the way out before you raise them.", reason: "Best of 3: complete and fluent.", state: "keep", len: 4.4,
+    takes: [
+      { clip: "C0013", at: 2.1, score: 0.91, why: "Complete and fluent.", text: "First, spread the legs all the way out before you raise them." },
+      { clip: "C0012", at: 14.0, score: 0.84, why: "1 filler (um), 1 pause.", text: "First, um, spread the legs all the way out before you raise them." },
+      { clip: "C0014", at: 0.8, score: 0.62, why: "Weaker audio (0.55 vs 0.93).", text: "First, spread the legs all the way out before you raise them." }] },
+  { clip: "C0013", at: 7.6, text: "Lock each leg from the bottom up, so the head stays level.", reason: "Best of 2, but too close to the other take to be sure.", state: "review", len: 4.0,
+    takes: [
+      { clip: "C0013", at: 7.6, score: 0.88, why: "Complete and fluent.", text: "Lock each leg from the bottom up, so the head stays level." },
+      { clip: "C0013", at: 13.1, score: 0.86, why: "1 pause.", text: "Lock each leg from the bottom up so the head stays level." }] },
+  { clip: "C0013", at: 18.9, text: "Um, uh.", reason: "Only filler words.", state: "drop", kind: "Filler", len: 1.1 },
+  { clip: "C0013", at: 21.0, text: "Then check the bubble level and adjust the shortest leg.", reason: "The only take of this line.", state: "keep", len: 3.6 },
+  { clip: "C0013", at: 25.2, text: "Cut.", reason: "Shooting command: \"Cut.\"", state: "drop", kind: "Retake", len: 0.5 },
+  { clip: "C0015", at: 0.0, text: "(no speech: 11 s of the tripod close up)", reason: "No speech: the whole clip is kept to choose from (blurry).", state: "review", len: 11.0 },
+  { clip: "C0016", at: 3.3, text: "That's it. Grab your tripod and try it before your next shoot.", reason: "Marked to keep on set (\"Keep.\").", state: "keep", len: 3.9 },
+];
+lines.forEach((l) => { if (l.takes) l.take = 0; });
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+let sel = 4, history = [], timer = null;
+
+const kept = () => lines.filter((l) => l.state !== "drop");
+function change(fn, msg) {
+  history.push(JSON.stringify(lines.map((l) => [l.state, l.take])));
+  fn(); say(msg); render();
+}
+function say(msg) { $("toast").textContent = msg || ""; }
+
+function render() {
+  $("len").textContent = fmt(kept().reduce((a, l) => a + l.len, 0));
+  $("rev").textContent = lines.filter((l) => l.state === "review").length;
+  $("dropn").textContent = lines.filter((l) => l.state === "drop").length;
+  $("undo").disabled = !history.length;
+  const showDrop = $("showDrop").checked, onlyRev = $("onlyRev").checked;
+  let t = 0;
+  $("list").innerHTML = lines.map((l, i) => {
+    const pos = l.state === "drop" ? "—" : fmt(t);
+    if (l.state !== "drop") t += l.len;
+    if ((!showDrop && l.state === "drop") || (onlyRev && l.state !== "review")) return "";
+    const tk = l.takes ? l.takes[l.take] : null;
+    const text = tk ? tk.text : l.text;
+    const label = l.state === "drop" ? `Left out · ${l.kind}` : l.state === "review" ? "Check" : "Keep";
+    const takes = l.takes && i === sel ? `<div class="takes">${l.takes.map((k, j) =>
+      `<button class="take${j === l.take ? " cur" : ""}" data-take="${j}"><span class="sc">${k.score.toFixed(2)}</span><span>${esc(k.clip)} at ${fmt(k.at)}<br><span class="r">${esc(k.why)}</span></span><span>${j === l.take ? "In the cut" : "Use"}</span></button>`).join("")}</div>` : "";
+    return `<li data-i="${i}" class="${l.state}${i === sel ? " sel" : ""}">
+      <span class="at" title="Place in the cut">${pos}</span>
+      <span class="txt">${esc(text)}</span>
+      <span class="act"><button data-toggle="${i}">${l.state === "drop" ? "Keep" : "Leave out"}</button>${l.state === "review" ? `<button data-ok="${i}">OK</button>` : ""}</span>
+      <span class="why"><b>${label}.</b> ${esc(l.takes ? `${l.takes.length} takes, take ${l.take + 1} in the cut. ` : "")}${esc(l.reason)} · ${esc(tk ? tk.clip : l.clip)} at ${fmt(tk ? tk.at : l.at)}</span>
+      ${takes}</li>`;
+  }).join("");
+  const total = kept().reduce((a, l) => a + l.len, 0);
+  $("strip").innerHTML = lines.map((l, i) => l.state === "drop" ? "" :
+    `<i data-i="${i}" class="${l.state}${i === sel ? " on" : ""}" style="flex:${(l.len / total).toFixed(4)}" title="${esc(l.text)}"></i>`).join("");
+  const s = lines[sel], tk = s.takes ? s.takes[s.take] : null;
+  $("capt").textContent = tk ? tk.text : s.text;
+  $("caps").textContent = `${tk ? tk.clip : s.clip} · ${s.state === "drop" ? "left out" : s.state === "review" ? "check this" : "kept"}`;
+  $("tc").textContent = fmt(tk ? tk.at : s.at);
+}
+
+function select(i) { sel = Math.max(0, Math.min(lines.length - 1, i)); render(); document.querySelector("li.sel")?.scrollIntoView({ block: "nearest" }); }
+function toggle(i) { const l = lines[i]; change(() => { l.state = l.state === "drop" ? "keep" : "drop"; if (l.state === "drop") l.kind = l.kind || "Your choice"; }, l.state === "drop" ? "Brought back into the cut." : "Left out. It stays in this list and on the rejects timeline."); }
+function nextReview() { const n = lines.length; for (let k = 1; k <= n; k++) { const i = (sel + k) % n; if (lines[i].state === "review") return select(i); } say("Nothing left to check."); }
+function nextTake() { const l = lines[sel]; if (!l.takes) return say("This line was only said once."); change(() => { l.take = (l.take + 1) % l.takes.length; l.state = l.state === "review" ? "keep" : l.state; }, `Take ${l.take + 2 > l.takes.length ? 1 : l.take + 2} is in the cut now.`); }
+
+$("list").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  const li = e.target.closest("li");
+  if (b?.dataset.toggle) return toggle(+b.dataset.toggle);
+  if (b?.dataset.ok) return change(() => { lines[+b.dataset.ok].state = "keep"; }, "Checked.");
+  if (b?.dataset.take) { const l = lines[sel], j = +b.dataset.take; return change(() => { l.take = j; if (l.state === "review") l.state = "keep"; }, `Take ${j + 1} is in the cut now.`); }
+  if (li) select(+li.dataset.i);
+});
+$("strip").addEventListener("click", (e) => { const i = e.target.dataset?.i; if (i) select(+i); });
+$("undo").onclick = () => { const h = history.pop(); if (!h) return; JSON.parse(h).forEach(([st, tk], i) => { lines[i].state = st; if (lines[i].takes) lines[i].take = tk; }); say("Undone."); render(); };
+$("next").onclick = nextReview;
+$("exp").onclick = () => say(`Saved cut_plan.json and wrote timeline.fcpxml, .otio, .xml, rejects and decisions.md (${fmt(kept().reduce((a, l) => a + l.len, 0))}). Sample only.`);
+$("showDrop").onchange = render; $("onlyRev").onchange = render;
+$("play").onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; $("play").textContent = "▶ Play cut"; $("playing").textContent = "Paused."; return; }
+  $("play").textContent = "❚❚ Pause";
+  const step = () => { let i = sel; do i++; while (i < lines.length && lines[i].state === "drop"); if (i >= lines.length) { clearInterval(timer); timer = null; $("play").textContent = "▶ Play cut"; $("playing").textContent = "End of the cut."; return; } select(i); };
+  if (lines[sel].state === "drop") step();
+  $("playing").textContent = "Playing, skipping what is left out.";
+  timer = setInterval(step, 1600);
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input")) return;
+  const k = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); return $("undo").click(); }
+  if (k === " ") { e.preventDefault(); return $("play").click(); }
+  if (k === "arrowdown") { e.preventDefault(); return select(sel + 1); }
+  if (k === "arrowup") { e.preventDefault(); return select(sel - 1); }
+  if (k === "d") return toggle(sel);
+  if (k === "t") return nextTake();
+  if (k === "n") return nextReview();
+});
+render();
+}
+</script>
