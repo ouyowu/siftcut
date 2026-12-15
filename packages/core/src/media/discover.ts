@@ -1,4 +1,4 @@
-import { readdir, stat } from "node:fs/promises";
+import { readdir, realpath, stat } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 
 export const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".mkv", ".mts", ".m2ts", ".avi", ".mxf", ".webm"]);
@@ -14,18 +14,27 @@ export interface DiscoveredFile {
   mtimeMs: number;
 }
 
-/** List video files in `dir` (optionally recursive), skipping hidden entries. Natural-sorted by relative path. */
+/**
+ * List video files in `dir` (optionally recursive), skipping hidden entries. Natural-sorted by relative path.
+ * Symbolic links are followed (a folder of links to footage is common); a broken link is skipped, and a linked folder
+ * is entered only once.
+ */
 export async function discoverMedia(dir: string, opts: { recursive?: boolean } = {}): Promise<DiscoveredFile[]> {
   const out: DiscoveredFile[] = [];
+  const entered = new Set<string>();
   async function walk(d: string) {
+    const real = await realpath(d);
+    if (entered.has(real)) return;
+    entered.add(real);
     for (const entry of await readdir(d, { withFileTypes: true })) {
       if (entry.name.startsWith(".")) continue;
       const p = join(d, entry.name);
-      if (entry.isDirectory()) {
+      const s = entry.isSymbolicLink() ? await stat(p).catch(() => undefined) : undefined;
+      if (entry.isDirectory() || s?.isDirectory()) {
         if (opts.recursive) await walk(p);
-      } else if (entry.isFile() && VIDEO_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
-        const s = await stat(p);
-        out.push({ path: p, relPath: relative(dir, p), sizeBytes: s.size, mtimeMs: Math.round(s.mtimeMs) });
+      } else if ((entry.isFile() || s?.isFile()) && VIDEO_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
+        const f = s ?? (await stat(p));
+        out.push({ path: p, relPath: relative(dir, p), sizeBytes: f.size, mtimeMs: Math.round(f.mtimeMs) });
       }
     }
   }

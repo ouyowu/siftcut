@@ -69,6 +69,7 @@ siftcut color profiles --lang zh
 
 - **公式**：按厂商公开发表的数学公式换算，不依赖任何第三方 LUT。
 - **需官方 LUT**：厂商没有公开公式（比如大疆 D-Log M），请到厂商官网下载官方的 Log 转 Rec.709 LUT，然后用 `--official-lut "dji-dlog-m=下载的文件.cube"` 告诉 SiftCut。SiftCut 先套官方 LUT，再叠你选的风格。
+  有一批 200 段 Osmo Pocket 3 素材，色彩标签和大疆自己的元数据全写 Rec.709，但其中 171 段画面偏灰像 Log（多半是 D-Log M），所以 SiftCut 分不出是哪种格式。这时 `export` 每台相机提示一次，这些片段按原样显示，直到你说明是哪种，比如 `siftcut color detect <素材文件夹> --camera "DJI OsmoPocket3=dji-dlog-m" --official-lut "dji-dlog-m=<大疆的 LUT>.cube"`。
 
 ## 风格
 

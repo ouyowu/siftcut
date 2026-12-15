@@ -49,10 +49,26 @@ export interface RenderPreviewOptions {
  */
 export function lutWriter(o: Pick<RenderPreviewOptions, "color" | "tmpDir" | "workDir" | "balance">, warnings: PreviewWarning[]) {
   const written = new Map<string, Promise<string | null>>();
+  const unknownLog = new Map<string, { warning: PreviewWarning; clips: string[] }>();
+  /** One warning per camera for clips that look like log in no known format (171 of 199 on one shoot). */
+  const looksLog = (c: ColorClip) => {
+    const camera = c.camera ?? "";
+    let entry = unknownLog.get(camera);
+    if (!entry) {
+      entry = { warning: { code: "no_lut", message: "" }, clips: [] };
+      unknownLog.set(camera, entry);
+      warnings.push(entry.warning);
+    }
+    if (entry.clips.includes(c.relPath)) return null;
+    entry.clips.push(c.relPath);
+    entry.warning.message = unknownLogMessage(c.camera, entry.clips);
+    return null;
+  };
   return (clipId: string): Promise<string | null> => {
     const gains = o.balance?.clips.find((x) => x.clipId === clipId)?.gains;
     const c = o.color.clips.find((x) => x.clipId === clipId) ?? (gains ? ({ clipId, profile: "rec709", range: "legal" } as ColorClip) : undefined);
     if (!c) return Promise.resolve(null);
+    if (!c.profile) return Promise.resolve(c.looksLog ? looksLog(c) : null);
     const key = gains ? `${clipId.replace(/[^\w.-]/g, "_")}_balanced` : `${c.profile}_${c.range}`;
     if (!written.has(key)) written.set(key, write(c, key, gains));
     return written.get(key)!;
@@ -62,8 +78,7 @@ export function lutWriter(o: Pick<RenderPreviewOptions, "color" | "tmpDir" | "wo
       warnings.push({ code: "no_lut", message: `${c.relPath}${why} The preview shows such clips as recorded.` });
       return null;
     };
-    if (!c.profile) return c.looksLog ? warn(" looks like log, but its format is unknown (see `siftcut color detect`).") : null;
-    const profile = getProfile(c.profile);
+    const profile = getProfile(c.profile!);
     if (profile.support === "none" && !balance) return null;
     const path = o.color.officialLuts[profile.id];
     if (profile.support === "official-lut" && !path) return warn(` needs the manufacturer's LUT for ${profile.name.en}.`);
@@ -72,6 +87,20 @@ export function lutWriter(o: Pick<RenderPreviewOptions, "color" | "tmpDir" | "wo
     await writeCube(join(o.tmpDir, name), buildLut({ profileId: profile.id, lookId: "none", range: c.range, size: 33, officialLut, balance }));
     return name;
   }
+}
+
+/**
+ * The camera's files say nothing about a log format (DJI's say Rec.709 even in D-Log M), so SiftCut does not guess:
+ * it names the clips and the command that tells it.
+ */
+export function unknownLogMessage(camera: string | null, clips: readonly string[]): string {
+  const which = clips.length === 1 ? `${clips[0]} looks` : `${clips.length} clips (${clips[0]}, …) look`;
+  const from = camera ? ` from ${camera}` : "";
+  const rule = camera ? `--camera "${camera}=<profile>"` : `--clip "<file>=<profile>"`;
+  const dji = /^DJI/i.test(camera ?? "")
+    ? ` If it is DJI's D-Log M (no published formula), add --official-lut "dji-dlog-m=<DJI's D-Log M to Rec.709 .cube>" with ${rule.replace("<profile>", "dji-dlog-m")}.`
+    : "";
+  return `${which} like log${from}, but the files do not say which format, so no LUT is applied. Tell SiftCut with \`siftcut color detect <folder> ${rule}\` (\`siftcut color profiles\` lists them).${dji} The preview shows such clips as recorded.`;
 }
 
 /**

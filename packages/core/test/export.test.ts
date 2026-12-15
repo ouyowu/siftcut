@@ -133,8 +133,9 @@ it("makes the timeline the size most of the cut is shot in, not its first shot's
   expect(t.height).toBe(Math.min(MEDIA.get("hlg")!.width, MEDIA.get("hlg")!.height));
 });
 
-// Resolve 21.2.1's own OTIO export of the Japan montage (REPORT-RESOLVE-2): 25 fps clips in a 23.976 timeline.
-it("writes OTIO source times as Resolve does, so 25 fps clips in a 23.976 timeline are found", () => {
+// The Japan montage in Resolve 21.2.1 (REPORT-RESOLVE-3): 25 fps clips in a 23.976 timeline start where the FCPXML's do
+// when the source time is the start timecode at the timeline's rate plus whole timeline frames (and half a frame).
+it("writes OTIO source times Resolve reads, so 25 fps clips in a 23.976 timeline start where they should", () => {
   const pal = (clipId: string, timecode: string) => media(clipId, `/footage/${clipId}.MP4`, "25", 30, { timecode });
   const clips = new Map([pal("0150", "02:30:57:16"), pal("0212", "00:18:31:13")].map((m) => [m.clipId, m]));
   const plan = { ...planWith("16:9", [seg("0150", 0, 2.5, { sentenceIds: [] }), seg("0212", 41 / 25, 4, { sentenceIds: [] })]), kind: "montage" } as unknown as CutPlan;
@@ -143,10 +144,10 @@ it("writes OTIO source times as Resolve does, so 25 fps clips in a 23.976 timeli
   const otio = JSON.parse(toOtio(t)) as { tracks: { children: Array<{ children: Clip[] }> } };
   const [a, b] = otio.tracks.children[0]!.children;
   expect(a!.source_range.start_time.rate).toBeCloseTo(24000 / 1001, 9);
-  expect(a!.source_range.start_time.value).toBeCloseTo(217383.36, 6);
-  expect(b!.source_range.start_time.value).toBeCloseTo(26717.48, 6);
+  expect(a!.source_range.start_time.value).toBeCloseTo((226441 / 25) * (24000 / 1001) + 0.5, 6);
+  expect(b!.source_range.start_time.value).toBeCloseTo((27788 / 25) * (24000 / 1001) + Math.round((41 / 25) * (24000 / 1001)) + 0.5, 6);
   // Markers the same way, with the note where Resolve reads it.
-  expect(b!.markers[0]!.marked_range.start_time.value).toBeCloseTo(26717.48, 6);
+  expect(b!.markers[0]!.marked_range.start_time.value).toBe(b!.source_range.start_time.value);
   expect(b!.markers[0]!.metadata.Resolve_OTIO.Note).toBe(b!.markers[0]!.comment);
 });
 
@@ -154,10 +155,13 @@ it("writes the markers as an EDL Resolve adds onto the FCPXML timeline, one per 
   const t = timelineFor(COMBINATIONS[0]!);
   const edl = toMarkersEdl(t)!;
   const markers = t.pieces.flatMap((p) => p.markers.map((mk) => ({ ...mk, at: p.offset + mk.at })));
-  const lines = edl.split("\n").filter((l) => l.startsWith(" |C:"));
+  const lines = edl.split("\n").filter((l) => l.includes(" |C:"));
   expect(edl.startsWith("TITLE: 法会 & tests\nFCM: NON-DROP FRAME\n")).toBe(true);
   expect(lines).toHaveLength(markers.length);
-  expect(lines.every((l) => /^ \|C:ResolveColor(Red|Yellow|Green|Cyan|Blue|Purple|Pink) \|M:[^|\n]+ \|D:1$/.test(l))).toBe(true);
+  // As Resolve exports it: the note (into Notes), then colour, name and length.
+  expect(lines.every((l) => /^[^|\n]* \|C:ResolveColor(Red|Yellow|Green|Cyan|Blue|Purple|Pink) \|M:[^|\n]+ \|D:1$/.test(l))).toBe(true);
+  const withNote = markers.find((mk) => mk.note)!;
+  expect(lines).toContain(`${withNote.note.replace(/[|\r\n]+/g, " ").trim()} |C:${lines.find((l) => l.includes(`|M:${withNote.title} |`))!.split("|C:")[1]}`);
   const record = edl.split("\n").filter((l) => /^\d{3,}  /.test(l)).map((l) => l.trim().split(/\s+/)[6]!);
   expect(new Set(record).size).toBe(record.length);
   const first = markers.reduce((x, y) => (y.at < x.at ? y : x));

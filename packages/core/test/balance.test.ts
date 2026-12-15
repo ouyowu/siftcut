@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { balanceColor, balanceShots, shotStats } from "../src/color/balance.ts";
 import { detectColor } from "../src/color/detect.ts";
 import { buildLut, sampleLut } from "../src/color/lut.ts";
-import { lutWriter } from "../src/export/preview.ts";
+import { lutWriter, type PreviewWarning } from "../src/export/preview.ts";
 import { exportCutPlan } from "../src/export/index.ts";
 import { PACING_TABLE } from "../src/presets/index.ts";
 import { scanFolder } from "../src/scan.ts";
@@ -135,4 +135,19 @@ describe("siftcut color balance", () => {
     expect(edl).toContain(`*ASC_SOP (${slope(over)})(0.000000 0.000000 0.000000)(1.000000 1.000000 1.000000)`);
     expect(edl).toContain("* FROM CLIP NAME: clip13_overexposed.mp4");
   }, 180_000);
+
+  it("names clips that look like log in no known format once per camera, with the command that tells SiftCut", async () => {
+    const clip = (clipId: string, camera: string | null) =>
+      ({ clipId, relPath: `${clipId}.MP4`, camera, range: "legal", profile: null, source: "unknown", confidence: 0, looksLog: true, evidence: [] });
+    const color = { clips: [clip("a", "DJI OsmoPocket3"), clip("b", "DJI OsmoPocket3"), clip("c", null)], cameraRules: {}, clipRules: {}, officialLuts: {}, look: "none" };
+    const warnings: PreviewWarning[] = [];
+    const lut = lutWriter({ color: color as never, tmpDir: "/nonexistent", workDir: "/nonexistent" }, warnings);
+    expect(await Promise.all(["a", "b", "c"].map(lut))).toEqual([null, null, null]);
+    expect(warnings.map((w) => w.code)).toEqual(["no_lut", "no_lut"]);
+    expect(warnings[0]!.message).toMatch(/^2 clips \(a\.MP4, …\) look like log from DJI OsmoPocket3, /);
+    expect(warnings[0]!.message).toContain('--camera "DJI OsmoPocket3=dji-dlog-m"');
+    expect(warnings[0]!.message).toContain('--official-lut "dji-dlog-m=');
+    expect(warnings[1]!.message).toMatch(/^c\.MP4 looks like log, .*--clip "<file>=<profile>"/);
+    expect(warnings[1]!.message).not.toContain("dji-dlog-m");
+  });
 });

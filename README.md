@@ -20,8 +20,8 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 | Montage cut to music (`go --music`) | a Japan trip: 200 clips, 84 min, 45 GB | imported into DaVinci Resolve 21: cuts on the beat, dissolves and song in place |
 | Talking vlog with B-roll, teaser and music bed (AI director) | two 10-minute episodes of the same trip | imported into Resolve: clips, B-roll, titles, fades |
 | Talking-head takes and retakes | generated footage only | untested on real footage |
-| Premiere (`timeline.xml`), Final Cut, OTIO, CDL | | not yet imported |
-| Markers (why each piece is there) | | **not shown by Resolve 21**; in `decisions.md` instead |
+| Premiere Pro, Final Cut Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve) |
+| Markers (why each piece is there) | the Japan montage, Resolve 21 | not read from FCPXML; `timeline-markers.edl` brings all of them, in their colours, with notes |
 
 Speech: English and Mandarin (other whisper languages untested). macOS is the main platform; Linux works.
 
@@ -232,7 +232,7 @@ Writes to the `export/` folder: the timelines, the `rejects` timelines, `decisio
 
 - **DaVinci Resolve:** create a project with the frame rate `export` prints, then File → Import → Timeline →
   `timeline.fcpxml`. Resolve reads no markers from it: add them with Timelines → Import → Timeline Markers from EDL →
-  `timeline-markers.edl` (right-click the timeline in the Media Pool; not yet tried).
+  `timeline-markers.edl` (right-click the timeline in the Media Pool).
 - **Final Cut Pro:** File → Import → XML → `timeline.fcpxml`.
 - **Premiere Pro:** File → Import → `timeline.xml`. Cuts are hard cuts; select all and press ⌘⇧D for default audio
   crossfades.

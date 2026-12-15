@@ -12,6 +12,7 @@ vitest when SIFTCUT_FCPXML_DTD names the file.
 
 import subprocess
 import sys
+from urllib.parse import unquote
 from pathlib import Path
 
 import opentimelineio as otio
@@ -23,11 +24,10 @@ def check_fcpxml(path, dtd):
 
 
 def file_offset(clip, t):
-    """Seconds into the clip's file of a source time written as Resolve writes it (export/otio.ts sourceTime): at the
-    timeline's rate, the file's start frame relabelled at the timeline's nominal rate, plus the file's frames one for one."""
-    start = clip.available_range().start_time
-    frames = t.value - start.value * round(t.rate) / round(start.rate)
-    return frames / start.rate
+    """Seconds into the clip's file of a source time as SiftCut writes it (export/otio.ts sourceTime): OTIO's own real
+    time, at the timeline's rate when the file's differs, half a timeline frame late so that Resolve's rounding lands on
+    the wanted file frame (REPORT-RESOLVE-3)."""
+    return t.to_seconds() - clip.available_range().start_time.to_seconds()
 
 
 def check_otio(path):
@@ -38,7 +38,8 @@ def check_otio(path):
     for clip in timeline.find_clips():
         used, available = clip.trimmed_range(), clip.available_range()
         start = file_offset(clip, used.start_time)
-        if start < -1e-6 or start + used.duration.to_seconds() > available.duration.to_seconds() + 1e-6:
+        slack = 1 / used.start_time.rate  # the half frame, and the end rounded to whole timeline frames
+        if start < -1e-6 or start + used.duration.to_seconds() > available.duration.to_seconds() + slack:
             return f"{clip.name} uses {used}, outside its file {available}"
         for marker in clip.markers:
             at = marker.marked_range.start_time.value - used.start_time.value
@@ -76,7 +77,7 @@ def check_xml(path):
             return f"{a.name} is {a.trimmed_range().duration.to_seconds()}s, not {b.trimmed_range().duration.to_seconds()}s"
         if abs(start(a) - start_ref(b)) > frame:
             return f"{a.name} starts at {start(a)}s of its file, not {start_ref(b)}s"
-        if a.media_reference.target_url.split("/")[-1] != b.media_reference.target_url.split("/")[-1]:
+        if unquote(a.media_reference.target_url.split("/")[-1]) != unquote(b.media_reference.target_url.split("/")[-1]):
             return f"{a.name} points at another file"
     if len(xml.tracks.markers) != sum(len(c.markers) for c in want):
         return f"{len(xml.tracks.markers)} markers, not {sum(len(c.markers) for c in want)}"

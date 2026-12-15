@@ -69,6 +69,7 @@ siftcut color profiles
 
 - **Formula**: converted with the maths the manufacturer has published. No third-party LUT is involved.
 - **Needs official LUT**: the manufacturer has not published a formula (for example DJI D-Log M). Download the official log-to-Rec.709 LUT from the manufacturer's website, then tell SiftCut where it is with `--official-lut "dji-dlog-m=downloaded-file.cube"`. SiftCut applies the official LUT first, then your chosen look.
+  On one shoot all 200 Osmo Pocket 3 files said Rec.709, in their colour tags and DJI's own metadata, though 171 looked flat like log (D-Log M, most likely), so SiftCut cannot tell which format they are. `export` then warns once per camera and leaves those clips as recorded until you say which, e.g. `siftcut color detect <folder> --camera "DJI OsmoPocket3=dji-dlog-m" --official-lut "dji-dlog-m=<DJI's LUT>.cube"`.
 
 ## Looks
 

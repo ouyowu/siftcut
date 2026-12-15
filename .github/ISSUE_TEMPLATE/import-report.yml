@@ -1,14 +1,17 @@
 name: Editor import report
-description: How a SiftCut timeline looked in your editor
+description: How a SiftCut timeline looked in your editor (Premiere Pro and Final Cut Pro reports are the most wanted)
 body:
+  - type: markdown
+    attributes:
+      value: "SiftCut's timelines have only been tried in DaVinci Resolve. If you use Premiere Pro or Final Cut Pro, a report of what imported and what did not is the most useful thing you can send. Leave out anything private: file paths can be shortened, footage is never needed."
   - type: dropdown
     attributes: { label: Editor, options: [DaVinci Resolve, Premiere Pro, Final Cut Pro, Other] }
     validations: { required: true }
   - type: input
-    attributes: { label: Editor version and file imported, description: "e.g. Resolve 21, timeline.fcpxml" }
+    attributes: { label: Editor version, file imported and OS, description: "e.g. Premiere Pro 25.1, timeline.xml, macOS 15" }
     validations: { required: true }
   - type: textarea
-    attributes: { label: What came through and what did not, description: "Clips, length, music, fades, dissolves, B-roll, titles, markers" }
+    attributes: { label: What came through and what did not, description: "Clips found or offline, length, cuts on the right frames, music, fades, dissolves, B-roll, titles, markers. An error message or screenshot helps." }
     validations: { required: true }
   - type: input
     attributes: { label: Footage, description: "Camera or phone, resolution, frame rate, number of clips" }

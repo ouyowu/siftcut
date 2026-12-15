@@ -1,6 +1,5 @@
 import { basename, extname } from "node:path";
-import { pathToFileURL } from "node:url";
-import { framesToSeconds, mul, sub, toNumber, type Rational } from "../time/rational.ts";
+import { add, eq, framesToSeconds, mul, rat, secondsToFrames, sub, toNumber, type Rational } from "../time/rational.ts";
 import type { ExportMedia, Piece, Timeline, TimelineMarker } from "./timeline.ts";
 
 /**
@@ -11,16 +10,22 @@ import type { ExportMedia, Piece, Timeline, TimelineMarker } from "./timeline.ts
 
 const time = (value: bigint, fps: Rational) => ({ OTIO_SCHEMA: "RationalTime.1", rate: toNumber(fps), value: Number(value) });
 const range = (start: ReturnType<typeof time>, duration: ReturnType<typeof time>) => ({ OTIO_SCHEMA: "TimeRange.1", start_time: start, duration });
-const nominal = (fps: Rational) => Math.round(toNumber(fps));
 
 /**
- * Where a clip (or a marker on it) is in its file, the way DaVinci Resolve reads and writes OTIO: at the timeline's
- * rate, the file's start timecode relabelled at the timeline's nominal rate (02:30:57:16 at 25 fps is 9057 × 24 + 16 ×
- * 24/25 at 23.976), plus the file's own frames counted one for one. With the file's real rate (as OTIO itself means
- * it), Resolve put 25 fps clips seconds away from where they are and lost 12 of 14 (REPORT-RESOLVE-2). The same as the
- * file's frame number when the rates match.
+ * Where a clip (or a marker on it) is in its file, as DaVinci Resolve 21.2.1 reads OTIO when the rates differ: it
+ * takes the value minus the file's start timecode (in seconds, at the timeline's rate), drops the fraction, and turns
+ * those timeline frames into the nearest frame of the file (REPORT-RESOLVE-3, 28 placements of 14 25 fps clips in a
+ * 23.976 timeline fit this). So the value is the start timecode plus the whole timeline frames nearest the wanted
+ * offset, plus half a frame to stay clear of the rounding down; about 1 file frame in 24 cannot be reached and lands
+ * one off. `extra` is in timeline frames. When the rates match, the file's frame number. Earlier tries: the file's
+ * rate (as OTIO itself means it) lost 12 of 14 25 fps clips (REPORT-RESOLVE-2); Resolve's own export (timecode
+ * relabelled at the nominal rate, file frames one for one) put them up to 36 s late and dropped 10 of 38 markers.
  */
-const sourceTime = (m: ExportMedia, frames: bigint, fps: Rational) => ({ OTIO_SCHEMA: "RationalTime.1", rate: toNumber(fps), value: (Number(m.startFrame) * nominal(fps)) / nominal(m.fps) + Number(frames) });
+const sourceTime = (m: ExportMedia, frames: bigint, fps: Rational, extra = 0n) => {
+  if (eq(m.fps, fps)) return time(m.startFrame + frames + extra, fps);
+  const offset = secondsToFrames(framesToSeconds(frames, m.fps), fps) + extra;
+  return { OTIO_SCHEMA: "RationalTime.1", rate: toNumber(fps), value: toNumber(add(mul(framesToSeconds(m.startFrame, m.fps), fps), rat(2n * offset + 1n, 2n))) };
+};
 
 function mediaReference(m: ExportMedia) {
   return {
@@ -29,7 +34,8 @@ function mediaReference(m: ExportMedia) {
     metadata: {},
     available_range: range(time(m.startFrame, m.fps), time(m.frames, m.fps)),
     available_image_bounds: null,
-    target_url: pathToFileURL(m.path).href,
+    // A plain path, as Resolve writes it: with a file:// URL a new Resolve project found none of 36 clips (REPORT-RESOLVE-3).
+    target_url: m.path,
   };
 }
 
@@ -41,7 +47,7 @@ export function toOtio(t: Timeline): string {
       OTIO_SCHEMA: "Marker.2",
       name: mk.title,
       metadata: { siftcut: { review: mk.review }, Resolve_OTIO: { Keywords: [], Note: mk.note } },
-      marked_range: range(sourceTime(p.media, p.sourceFrame + mk.at, t.fps), time(1n, t.fps)),
+      marked_range: range(sourceTime(p.media, p.sourceFrame, t.fps, mk.at), time(1n, t.fps)),
       color: mk.color ?? (mk.review ? "RED" : "GREEN"),
       comment: mk.note,
     };
@@ -114,7 +120,7 @@ export function toOtio(t: Timeline): string {
         markers: [],
         enabled: true,
         media_references: {
-          DEFAULT_MEDIA: { OTIO_SCHEMA: "ExternalReference.1", name: basename(m.path), metadata: {}, available_range: range(time(0n, t.fps), time(m.available, t.fps)), available_image_bounds: null, target_url: pathToFileURL(m.path).href },
+          DEFAULT_MEDIA: { OTIO_SCHEMA: "ExternalReference.1", name: basename(m.path), metadata: {}, available_range: range(time(0n, t.fps), time(m.available, t.fps)), available_image_bounds: null, target_url: m.path },
         },
         active_media_reference_key: "DEFAULT_MEDIA",
       });

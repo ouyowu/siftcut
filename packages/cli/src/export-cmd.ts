@@ -23,6 +23,11 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   console.log(`${t.width}x${t.height}, ${time.toNumber(t.fps).toFixed(3)} fps, ${time.toNumber(time.framesToSeconds(t.duration, t.fps)).toFixed(1)}s, ${t.pieces.length} pieces, ${review} to review`);
   for (const w of warnings) console.log(`warning [${w.code}] ${w.message}`);
   for (const f of files) console.log(f);
+  if (files.some((f) => f.endsWith("timeline.xml") || f.endsWith("timeline.fcpxml")))
+    console.log(
+      "Only DaVinci Resolve has been tried with these files. Premiere Pro (timeline.xml) and Final Cut Pro (timeline.fcpxml) have not: " +
+        "if you import them there, please say how it went (https://github.com/ouyowu/siftcut/issues, \"Editor import report\").",
+    );
 }
 
 export async function organizeCommand(manifest: string, opts: { lang?: string }) {

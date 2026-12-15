@@ -35,13 +35,14 @@ export async function measureLoudness(file: string, tools: Pick<ToolPaths, "ffmp
 
 /**
  * The gain (dB, in 0.5 dB steps) that brings the sound between `start` and `end` of a file to `target`, as
- * ffmpeg's EBU R128 meter measures it (integrated, gated, so pauses do not count), without raising its true peak over
- * PEAK_DBTP. 0 when it is within 1 dB already, or too quiet or short to measure.
+ * ffmpeg's EBU R128 meter measures it (integrated, gated, so pauses do not count), with its true peak at or under
+ * PEAK_DBTP: the loudness step is 0 when within 1 dB already, or too quiet or short to measure; the peak cap is rounded
+ * down and also lowers a clip that is near the target but peaks over it (EP1 / EP2 previews peaked at −0.8 to −0.5 dBTP).
  */
 export async function speechGain(file: string, start: number, end: number, tools: Pick<ToolPaths, "ffmpeg">, target = SPEECH_LUFS): Promise<number> {
   const { integrated: loudness, truePeak: peak } = await measureLoudness(file, tools, start, end);
   if (!Number.isFinite(loudness) || loudness < -60) return 0;
-  const gain = Math.min(target - loudness, Number.isFinite(peak) ? PEAK_DBTP - peak : 0, MAX_GAIN_DB);
-  const rounded = Math.round(Math.max(gain, -MAX_GAIN_DB) * 2) / 2;
-  return Math.abs(rounded) < 1 ? 0 : rounded;
+  const toTarget = Math.round(Math.max(-MAX_GAIN_DB, Math.min(target - loudness, MAX_GAIN_DB)) * 2) / 2;
+  const cap = Number.isFinite(peak) ? Math.floor((PEAK_DBTP - peak) * 2) / 2 : Infinity;
+  return Math.max(-MAX_GAIN_DB, Math.min(Math.abs(toTarget) < 1 ? 0 : toTarget, cap)) + 0;
 }

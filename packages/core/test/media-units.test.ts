@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { speechGain } from "../src/export/loudness.ts";
+import { PEAK_DBTP, measureLoudness, speechGain } from "../src/export/loudness.ts";
 import { localRecordingTime, resolveCreationTime } from "../src/media/creation-time.ts";
 import { checkTools } from "../src/tools.ts";
-import { makeClipIds, naturalCompare } from "../src/media/discover.ts";
+import { discoverMedia, makeClipIds, naturalCompare } from "../src/media/discover.ts";
 import { detectVfrFromPts, nearestStandardRate } from "../src/media/probe.ts";
 import { analyzeMedia, parseBlack } from "../src/media/analyze.ts";
 import { MOTION_FPS, MOTION_SIZE, SHAKY, shakeOf, shakePerSecond } from "../src/media/shake.ts";
@@ -67,6 +67,26 @@ describe("discovery helpers", () => {
   });
   it("makes unique, safe ids", () => {
     expect(makeClipIds(["a b.mp4", "a b.mov", "day 1/IMG_0001.MOV"])).toEqual(["a-b", "a-b-2", "day-1__IMG_0001"]);
+  });
+  it("follows links to footage, skips broken ones and enters a linked folder once", async () => {
+    const root = await mkdtemp(join(tmpdir(), "siftcut-links-"));
+    try {
+      await mkdir(join(root, "footage"));
+      await writeFile(join(root, "footage", "A.MP4"), "x");
+      await writeFile(join(root, "footage", "B.MP4"), "yy");
+      const set = join(root, "set");
+      await mkdir(set);
+      await symlink(join(root, "footage", "A.MP4"), join(set, "东京 day 1.MP4"));
+      await symlink(join(root, "missing.MP4"), join(set, "broken.MP4"));
+      await symlink(join(root, "footage"), join(set, "linked"));
+      await symlink(set, join(set, "loop"));
+      expect((await discoverMedia(set)).map((f) => [f.relPath, f.sizeBytes])).toEqual([["东京 day 1.MP4", 1]]);
+      expect((await discoverMedia(set, { recursive: true })).map((f) => f.relPath)).toEqual([
+        "linked/A.MP4", "linked/B.MP4", "东京 day 1.MP4",
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -214,6 +234,26 @@ describe("speech level", () => {
       // Within a dB of the target: left alone. Silence: nothing to measure.
       expect(await speechGain(tone(dir, "right.wav", 0.2), 0, 6, tools)).toBeLessThanOrEqual(1.5);
       expect(await speechGain(tone(dir, "silent.wav", 0), 0, 6, tools)).toBe(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the true peak at or under −1 dBTP: lowers a peaky clip near the target, never rounds up past the cap", async () => {
+    // EP1 / EP2 previews peaked at −0.8 to −0.5 dBTP: a clip within 1 dB of −16 LUFS was left alone whatever its peak,
+    // and a gain limited by the peak was rounded to the nearest 0.5 dB, up as well as down.
+    const dir = await mkdtemp(join(tmpdir(), "siftcut-peak-"));
+    try {
+      const tools = { ffmpeg: "ffmpeg" };
+      for (const [name, sine, click] of [["near.wav", 0.2, 0.72], ["quiet.wav", 0.05, 0.4], ["quieter.wav", 0.04, 0.37]] as const) {
+        const file = join(dir, name);
+        // A tone with one sharp click a second: the clicks set the peak, the tone the loudness.
+        execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `aevalsrc=${sine}*sin(2*PI*1000*t)+if(lt(mod(t\\,1)\\,1/48000)\\,${click}\\,0):s=48000:d=6`, file]);
+        const { truePeak } = await measureLoudness(file, tools, 0, 6);
+        const gain = await speechGain(file, 0, 6, tools);
+        expect(gain + truePeak, `${name}: gain ${gain} on a ${truePeak} dBTP peak`).toBeLessThanOrEqual(PEAK_DBTP + 1e-9);
+        if (name === "near.wav") expect(gain).toBeLessThan(0);
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

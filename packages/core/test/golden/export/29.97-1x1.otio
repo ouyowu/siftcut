@@ -39,7 +39,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 30
+                "value": 38.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -66,7 +66,7 @@
                   "start_time": {
                     "OTIO_SCHEMA": "RationalTime.1",
                     "rate": 29.97002997002997,
-                    "value": 30
+                    "value": 38.5
                   },
                   "duration": {
                     "OTIO_SCHEMA": "RationalTime.1",
@@ -98,7 +98,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/%E6%B3%95%E4%BC%9A%20&%20%22day%201%22/clip%20%231%20100%25.mp4"
+                "target_url": "/footage/法会 & \"day 1\"/clip #1 100%.mp4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -199,7 +199,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/drop.mov"
+                "target_url": "/footage/drop.mov"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -272,7 +272,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/drop.mov"
+                "target_url": "/footage/drop.mov"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -286,7 +286,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 1080000
+                "value": 1078921.578921079
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -313,7 +313,7 @@
                   "start_time": {
                     "OTIO_SCHEMA": "RationalTime.1",
                     "rate": 29.97002997002997,
-                    "value": 1080000
+                    "value": 1078921.578921079
                   },
                   "duration": {
                     "OTIO_SCHEMA": "RationalTime.1",
@@ -345,7 +345,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/ndf.mp4"
+                "target_url": "/footage/ndf.mp4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -359,7 +359,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 268
+                "value": 134.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -386,7 +386,7 @@
                   "start_time": {
                     "OTIO_SCHEMA": "RationalTime.1",
                     "rate": 29.97002997002997,
-                    "value": 268
+                    "value": 134.5
                   },
                   "duration": {
                     "OTIO_SCHEMA": "RationalTime.1",
@@ -418,7 +418,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/IMG_1403.MOV"
+                "target_url": "/footage/IMG_1403.MOV"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -432,7 +432,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 0
+                "value": 0.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -459,7 +459,7 @@
                   "start_time": {
                     "OTIO_SCHEMA": "RationalTime.1",
                     "rate": 29.97002997002997,
-                    "value": 0
+                    "value": 0.5
                   },
                   "duration": {
                     "OTIO_SCHEMA": "RationalTime.1",
@@ -491,7 +491,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/silent.mp4"
+                "target_url": "/footage/silent.mp4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -564,7 +564,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/DJI_0001.MP4"
+                "target_url": "/footage/DJI_0001.MP4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -578,7 +578,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 60
+                "value": 30.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -605,7 +605,7 @@
                   "start_time": {
                     "OTIO_SCHEMA": "RationalTime.1",
                     "rate": 29.97002997002997,
-                    "value": 60
+                    "value": 30.5
                   },
                   "duration": {
                     "OTIO_SCHEMA": "RationalTime.1",
@@ -637,7 +637,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/vertical.mp4"
+                "target_url": "/footage/vertical.mp4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -651,7 +651,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 60
+                "value": 60.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -678,7 +678,7 @@
                   "start_time": {
                     "OTIO_SCHEMA": "RationalTime.1",
                     "rate": 29.97002997002997,
-                    "value": 60
+                    "value": 60.5
                   },
                   "duration": {
                     "OTIO_SCHEMA": "RationalTime.1",
@@ -710,7 +710,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///work/proxies/vfr_cfr.mp4"
+                "target_url": "/work/proxies/vfr_cfr.mp4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -724,7 +724,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 1197
+                "value": 598.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -751,7 +751,7 @@
                   "start_time": {
                     "OTIO_SCHEMA": "RationalTime.1",
                     "rate": 29.97002997002997,
-                    "value": 1197
+                    "value": 598.5
                   },
                   "duration": {
                     "OTIO_SCHEMA": "RationalTime.1",
@@ -783,7 +783,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/IMG_1403.MOV"
+                "target_url": "/footage/IMG_1403.MOV"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -860,7 +860,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///work/titles/place-%E5%A4%A7%E9%98%AA.mov"
+                "target_url": "/work/titles/place-大阪.mov"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -904,7 +904,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///work/titles/emphasis-%E5%A5%BD%E5%90%83.mov"
+                "target_url": "/work/titles/emphasis-好吃.mov"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -951,7 +951,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 30
+                "value": 38.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -981,7 +981,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/%E6%B3%95%E4%BC%9A%20&%20%22day%201%22/clip%20%231%20100%25.mp4"
+                "target_url": "/footage/法会 & \"day 1\"/clip #1 100%.mp4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -1041,7 +1041,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/drop.mov"
+                "target_url": "/footage/drop.mov"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -1101,7 +1101,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/drop.mov"
+                "target_url": "/footage/drop.mov"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -1115,7 +1115,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 1080000
+                "value": 1078921.578921079
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -1145,7 +1145,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/ndf.mp4"
+                "target_url": "/footage/ndf.mp4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -1175,7 +1175,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 268
+                "value": 134.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -1205,7 +1205,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/IMG_1403.MOV"
+                "target_url": "/footage/IMG_1403.MOV"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -1270,7 +1270,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/DJI_0001.MP4"
+                "target_url": "/footage/DJI_0001.MP4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -1284,7 +1284,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 60
+                "value": 30.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -1314,7 +1314,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/vertical.mp4"
+                "target_url": "/footage/vertical.mp4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -1344,7 +1344,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 60
+                "value": 60.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -1374,7 +1374,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///work/proxies/vfr_cfr.mp4"
+                "target_url": "/work/proxies/vfr_cfr.mp4"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
@@ -1388,7 +1388,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 29.97002997002997,
-                "value": 1197
+                "value": 598.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -1418,7 +1418,7 @@
                   }
                 },
                 "available_image_bounds": null,
-                "target_url": "file:///footage/IMG_1403.MOV"
+                "target_url": "/footage/IMG_1403.MOV"
               }
             },
             "active_media_reference_key": "DEFAULT_MEDIA"
