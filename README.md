@@ -258,7 +258,8 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
   in your editor.
 - Shot tags were mostly wrong on real travel footage, so they only steer the choice; check the cut.
 - Speed: on the Japan trip above (200 clips, 84 minutes) on the test Mac, `scan` took 23.5 minutes and Mandarin
-  `transcribe` 16 minutes. Not measured on other machines yet.
+  `transcribe` 16 minutes. On an Apple M5 Pro, 50 4K clips (7.25 GB, 16.5 minutes) went from `scan` to `export` in
+  5 minutes 42 seconds. Not measured on other machines yet.
 
 ## Docs
 

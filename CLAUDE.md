@@ -155,7 +155,7 @@ reference data in `scripts/reference/` (dev only), committed to `packages/core/t
   markers and a decisions.md list; a new-place dissolve only where a chapter starts. Export: `Timeline.music[]`, each at its frame; the preview mixes them with
   adelay + amix (no level change) and pads to the cut.
   Every slot is filled (`pickShots`: its moment → the nearest unused shot in the shoot that fits →
-  split at an inner beat → reuse, warned), so picture and song never drift. Transitions (M6, `planTransitions`): hard
+  split at an inner beat, only while an unused shot fits a beat → reuse whole, the least used first, warned; set-small at 10 min had 774 one-beat shots, one stretch 69 times), so picture and song never drift. Transitions (M6, `planTransitions`): hard
   cuts on the beat; a dissolve (segment `transition`, centred on the cut, ≤ 1 beat, ≤ 0.5 s, ≤ ⅓ of either shot, only
   with footage on both sides) across a recording-time jump ≥ 20 min or between two quiet slots. Timeline `dissolveIn`
   (even frames); FCPXML `transition` + FCP's Cross Dissolve effect uid, xmeml `transitionitem`, OTIO `Transition`; the

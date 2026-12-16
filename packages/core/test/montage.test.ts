@@ -228,6 +228,10 @@ describe("picking shots", () => {
     const again = pickShots([long, short("a", 1)], [{ start: 0, end: 2 }, { start: 2, end: 3 }, { start: 3, end: 4 }]);
     expect(ids(again)).toEqual(["long", "a", "long"]);
     expect(again[2]!.why).toMatch(/used again/);
+    // Every shot used: a slot is used again whole, not split into beats, and the least used shot comes first.
+    const whole = pickShots([long, shot("b", 1, 0.5, "medium", { end: 2 })], [0, 2, 4, 6, 8].map((t) => ({ start: t, end: t + 2, inner: [t + 1] })));
+    expect(whole.map((p) => p.slot.end - p.slot.start)).toEqual([2, 2, 2, 2, 2]);
+    expect(ids(whole)).toEqual(["long", "b", "long", "b", "long"]);
   });
 });
 

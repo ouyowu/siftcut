@@ -245,6 +245,7 @@ export function pickShots(shots: Shot[], slots: Slot[]): { shot: Shot; slot: Slo
   const describe = (s: Shot, first = false) =>
     `${first ? "Opens a moment of the shoot: " : ""}${s.tag ? `${s.tag}, ` : ""}${s.framing ?? "shot"}; quality ${s.score.toFixed(2)}.${s.flagged ? " Scan measured this stretch nearly black; no other shot fitted: check it." : s.doubtful ? ` The local model thought it may be unusable (${s.doubtful}): check it.` : ""}`;
   const used = new Set<Shot>();
+  const uses = new Map<Shot, number>();
   const queue: { slot: Slot; near: number; shot?: Shot; why?: string }[] = [];
   let k = 0;
   chosen.forEach((m, j) => {
@@ -289,12 +290,20 @@ export function pickShots(shots: Shot[], slots: Slot[]): { shot: Shot; slot: Slo
       picks.push({ shot: pick, slot: q.slot, why: describe(pick) });
       continue;
     }
-    if (q.slot.inner?.length) {
+    // Split while an unused shot fits one beat of it, or no shot fits it whole: once they are all used, splitting only
+    // makes the same shots flash by a beat at a time (set-small, 10 min: 774 shots, median 0.62 s, one used 69 times).
+    const ts = [q.slot.start, ...(q.slot.inner ?? []), q.slot.end];
+    const beat = Math.min(...ts.slice(1).map((t, i) => t - ts[i]!));
+    if (q.slot.inner?.length && (shots.some((s) => !used.has(s) && !s.flagged && len(s) >= beat - 0.001) || !shots.some((s) => fits(s, q.slot)))) {
       const at = q.slot.inner[Math.floor(q.slot.inner.length / 2)]!;
       queue.unshift({ slot: { ...q.slot, end: at, inner: q.slot.inner.filter((t) => t < at) }, near: q.near }, { slot: { ...q.slot, start: at, inner: q.slot.inner.filter((t) => t > at) }, near: q.near });
       continue;
     }
-    const again = shots.filter((s) => fits(s, q.slot) && !s.flagged).sort(near)[0] ?? shots.filter((s) => fits(s, q.slot))[0];
+    // The shot used least often, then the nearest; not the clip just shown.
+    const often = (a: Shot, b: Shot) => (uses.get(a) ?? 0) - (uses.get(b) ?? 0) || near(a, b);
+    const fit = shots.filter((s) => fits(s, q.slot) && !s.flagged);
+    const again = (fit.filter((s) => !prev || s.clipId !== prev.clipId).sort(often)[0] ?? fit.sort(often)[0]) ?? shots.filter((s) => fits(s, q.slot))[0];
+    if (again) uses.set(again, (uses.get(again) ?? 0) + 1);
     if (again) picks.push({ shot: again, slot: q.slot, why: `${again.tag ? `${again.tag}, ` : ""}${again.framing ?? "shot"}; used again: no other shot is long enough.` });
   }
   return picks;
@@ -494,7 +503,11 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
   const repeats = picks.filter((p) => p.why.includes("used again")).length;
   if (repeats) warnings.push(`${repeats} shot${repeats === 1 ? " is" : "s are"} used more than once: the usable footage is short for this length. Use --length, or a shorter song.`);
   const total = segments.reduce((s, x) => s + x.end - x.start, 0);
-  if (o.length && total < o.length - 1) warnings.push(`Only ${total.toFixed(1)} s of usable shots fit the beats, short of the ${o.length} s asked for.`);
+  const songsSec = playlist.reduce((s, m) => s + m.durationSec, 0);
+  if (o.length && total < o.length - 1)
+    warnings.push(songsSec < o.length - 1
+      ? `The songs last ${songsSec.toFixed(1)} s in all, short of the ${o.length} s asked for: add a song for a longer cut.`
+      : `Only ${total.toFixed(1)} s of usable shots fit the beats, short of the ${o.length} s asked for.`);
   const used = new Set(segments.map((s) => s.clipId));
   const dropped: CutPlan["dropped"] = manifest.clips
     .filter((c) => !used.has(c.id))
