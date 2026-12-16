@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SiftCut — 幾百段素材，剪成可以繼續編輯的初剪</title>
+<meta name="description" content="SiftCut 是免費、開源、在你自己電腦上執行的初剪助手，適合旅行 vlog 和口播影片。丟進素材資料夾，拿回 DaVinci Resolve、Premiere、Final Cut 的時間軸。素材不會離開你的電腦。">
+<link rel="canonical" href="https://siftcut.app/zh-tw/">
+<link rel="alternate" hreflang="en" href="https://siftcut.app/">
+<link rel="alternate" hreflang="zh-Hant-TW" href="https://siftcut.app/zh-tw/">
+<meta property="og:title" content="SiftCut — 幾百段素材，剪成可以繼續編輯的初剪">
+<meta property="og:description" content="免費、開源。丟進素材資料夾，拿回可以編輯的時間軸。全部在你的電腦上執行。">
+<meta property="og:url" content="https://siftcut.app/zh-tw/">
+<meta name="color-scheme" content="light dark">
+<style>
+:root {
+  --bg: #fbfaf7; --fg: #1b1a17; --muted: #6a665e; --line: #e4e0d7; --card: #ffffff;
+  --accent: #c2410c; --accent-fg: #ffffff; --code: #f1eee7;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121110; --fg: #ece9e2; --muted: #9b968c; --line: #2b2925; --card: #1a1917;
+    --accent: #fb923c; --accent-fg: #1b1a17; --code: #1f1e1b; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.7 ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+a { color: inherit; }
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.86em; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+header.top { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+.logo { font-weight: 700; letter-spacing: -0.02em; font-size: 19px; text-decoration: none; }
+.logo span { color: var(--accent); }
+nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
+nav a:hover { color: var(--fg); }
+nav a.lang { color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; }
+.hero { padding: 56px 0 36px; }
+h1 { font-size: clamp(34px, 6vw, 58px); line-height: 1.05; letter-spacing: -0.035em; margin: 0 0 20px; max-width: 12em; line-height: 1.15; }
+h1 span { display: inline-block; }
+.lede { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 30em; margin: 0 0 30px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.btn { display: inline-block; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 16px; }
+.btn.primary { background: var(--accent); color: var(--accent-fg); }
+.btn.ghost { border: 1px solid var(--line); }
+.note { color: var(--muted); font-size: 14px; }
+.demo { margin: 44px 0 8px; aspect-ratio: 16 / 9; border: 1px dashed var(--line); border-radius: 12px; background: var(--card);
+  display: grid; place-items: center; color: var(--muted); text-align: center; padding: 20px; }
+section { padding: 56px 0; border-top: 1px solid var(--line); }
+h2 { font-size: 28px; letter-spacing: -0.02em; margin: 0 0 24px; }
+.flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; counter-reset: step; }
+.flow div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.flow div::before { counter-increment: step; content: counter(step); display: block; color: var(--accent); font-weight: 700; margin-bottom: 6px; }
+.flow b { display: block; margin-bottom: 4px; }
+.flow p, .grid p { margin: 0; color: var(--muted); font-size: 15px; }
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px 40px; }
+.grid h3 { margin: 0 0 6px; font-size: 18px; }
+pre { background: var(--code); border-radius: 10px; padding: 16px 18px; overflow-x: auto; margin: 0 0 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+.tbl { overflow-x: auto; }
+.free { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+footer { padding: 36px 0 56px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+@media (max-width: 760px) {
+  .flow { grid-template-columns: 1fr 1fr; }
+  .grid, .free { grid-template-columns: 1fr; }
+  nav a:not(.gh):not(.lang) { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="logo" href="/zh-tw/">Sift<span>Cut</span></a>
+    <nav><a href="#how">運作方式</a><a href="#install">安裝</a><a href="#status">現況</a><a class="gh" href="https://github.com/ouyowu/siftcut">GitHub</a><a class="lang" href="/" hreflang="en" lang="en">English</a></nav>
+  </header>
+
+  <div class="hero">
+    <h1><span>丟進幾百段素材，</span><span>拿回一條</span><span>可以繼續剪的初剪。</span></h1>
+    <p class="lede">SiftCut 從你的旅行素材裡挑出能用的鏡頭，照拍攝順序、踩著歌曲的節拍剪好，交給你一條 DaVinci Resolve、Premiere 或 Final Cut
+      的時間軸。免費、開源，素材從頭到尾都不會離開你的電腦。</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/ouyowu/siftcut">到 GitHub 取得</a>
+      <a class="btn ghost" href="#install">安裝</a>
+      <span class="note">命令列工具 · macOS（Linux 也能用）· 語音支援英文和中文（普通話）</span>
+    </div>
+    <div class="demo">示範影片：日本旅行的 200 段素材 → DaVinci Resolve 裡的時間軸</div>
+  </div>
+
+  <section id="how">
+    <h2>運作方式</h2>
+    <div class="flow">
+      <div><b>掃描</b><p>每段素材都量模糊、曝光、晃動、場景和靜音。不好的鏡頭只會被標記，絕不刪除。</p></div>
+      <div><b>理解</b><p>本機的影像模型標出每個鏡頭拍了什麼；whisper 把語音轉成文字；節拍模型讀懂你的歌。</p></div>
+      <div><b>剪輯</b><p>照旅行順序把鏡頭剪在節拍上，或替每句話挑出講得最好的一次。預設依規則剪，也可以交給你自己的 AI 用戶端當導演。</p></div>
+      <div><b>匯出</b><p>一條可以編輯的時間軸，加一支預覽影片。沒用上的鏡頭放在另一條時間軸上，附上原因。</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>你會拿到什麼</h2>
+    <div class="grid">
+      <div><h3>整趟旅行的混剪</h3><p>從整段拍攝的每個部分挑出能用的鏡頭，剪在一首歌的節拍上；長片可以用一整個歌單。橫式，或直式、畫面跟著主體走。</p></div>
+      <div><h3>口播影片</h3><p>每句話挑講得最好的一次，切點落在實際量到的停頓上（絕不切在字中間），口播上疊 B-roll，再加開場預告、背景音樂和字幕。</p></div>
+      <div><h3>給你時間軸，不是輸出好的成品</h3><p><code>timeline.fcpxml</code>、<code>timeline.xml</code> 和 <code>timeline.otio</code>：在你本來就在用的軟體裡繼續剪。原始檔案絕不重新編碼。</p></div>
+      <div><h3>每個決定都說得出理由</h3><p><code>decisions.md</code> 列出每一段為什麼留下或拿掉；另外有一條淘汰鏡頭的時間軸，所有沒用上的素材都在裡面。</p></div>
+      <div><h3>在本機執行</h3><p>分析、語音轉文字、畫面標記和找節拍都在你的電腦上跑。唯一要下載的是模型，而且只下載一次。</p></div>
+      <div><h3>調色（選用）</h3><p>依照公開的公式把 Log 和 HLG 素材轉成正常色彩，並讓鏡頭之間的顏色一致。</p></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>安裝</h2>
+    <p class="note" style="margin-top:-12px">需要 Node.js 20 以上、pnpm、ffmpeg，語音還需要 whisper.cpp。還沒上架 npm，請從原始碼執行。</p>
+<pre>brew install node ffmpeg whisper-cpp
+git clone https://github.com/ouyowu/siftcut && cd siftcut
+pnpm install
+pnpm siftcut doctor</pre>
+    <p class="note">把一趟旅行剪成跟著歌走的混剪：</p>
+<pre>pnpm siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60 --aspect 9:16</pre>
+    <p class="note">完整教學、AI 導演（MCP）和所有選項，請看 <a href="https://github.com/ouyowu/siftcut#readme">README</a>（英文）。</p>
+  </section>
+
+  <section id="status">
+    <h2>現況：早期</h2>
+    <p class="note" style="margin-top:-12px">每個步驟都能跑，也都有測試。各項在真實素材上試到什麼程度：</p>
+    <div class="tbl"><table>
+      <tr><th>功能</th><th>試過的素材</th><th>結果</th></tr>
+      <tr><td>跟著音樂剪的混剪</td><td>一趟日本旅行：200 段、84 分鐘、45 GB</td><td>匯入 DaVinci Resolve 21：切點都在節拍上，溶接和歌曲位置正確</td></tr>
+      <tr><td>口播 vlog（B-roll、開場預告、背景音樂）</td><td>兩集，各 10 分鐘</td><td>匯入 Resolve：素材、B-roll、標題、淡入淡出都在</td></tr>
+      <tr><td>口播的重拍挑選</td><td>只有程式產生的測試素材</td><td>還沒在真實素材上測過</td></tr>
+      <tr><td>Premiere Pro、Final Cut Pro、CDL</td><td>—</td><td>還沒匯入過</td></tr>
+      <tr><td>速度</td><td>Apple M5 Pro 上 50 段 4K 素材（7.25 GB、16.5 分鐘）</td><td><code>scan</code> 到 <code>export</code> 共 5 分 42 秒；其他機器還沒測</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>免費、開源</h2>
+    <div class="free">
+      <p>命令列工具、引擎和 MCP 伺服器以 AGPL-3.0 授權免費開源，永遠如此。不用註冊帳號，也沒有訂閱。</p>
+      <p>之後可能會推出給不用終端機的人的一鍵式 Mac App，一次買斷。就算推出，這裡的東西也都會繼續免費。</p>
+    </div>
+  </section>
+
+  <footer>
+    <span>SiftCut · AGPL-3.0-or-later</span>
+    <span><a href="https://github.com/ouyowu/siftcut">GitHub</a> · <a href="https://github.com/ouyowu/siftcut/issues">回報問題</a></span>
+  </footer>
+</div>
+</body>
+</html>

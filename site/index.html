@@ -6,6 +6,8 @@
 <title>SiftCut — hundreds of clips to an editable rough cut</title>
 <meta name="description" content="SiftCut is a free, open-source, local-first rough-cut assistant for travel vlogs and talking-head videos. Footage folder in, DaVinci Resolve / Premiere / Final Cut timeline out. Your footage never leaves your computer.">
 <link rel="canonical" href="https://siftcut.app/">
+<link rel="alternate" hreflang="en" href="https://siftcut.app/">
+<link rel="alternate" hreflang="zh-Hant-TW" href="https://siftcut.app/zh-tw/">
 <meta property="og:title" content="SiftCut — hundreds of clips to an editable rough cut">
 <meta property="og:description" content="Free and open source. Footage folder in, editable timeline out. Runs on your computer.">
 <meta property="og:url" content="https://siftcut.app/">
@@ -30,6 +32,7 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .logo span { color: var(--accent); }
 nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
 nav a:hover { color: var(--fg); }
+nav a.lang { color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; }
 .hero { padding: 56px 0 36px; }
 h1 { font-size: clamp(34px, 6vw, 58px); line-height: 1.05; letter-spacing: -0.035em; margin: 0 0 20px; max-width: 16ch; }
 .lede { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 46ch; margin: 0 0 30px; }
@@ -59,7 +62,7 @@ footer { padding: 36px 0 56px; border-top: 1px solid var(--line); color: var(--m
 @media (max-width: 760px) {
   .flow { grid-template-columns: 1fr 1fr; }
   .grid, .free { grid-template-columns: 1fr; }
-  nav a:not(.gh) { display: none; }
+  nav a:not(.gh):not(.lang) { display: none; }
 }
 </style>
 </head>
@@ -67,7 +70,7 @@ footer { padding: 36px 0 56px; border-top: 1px solid var(--line); color: var(--m
 <div class="wrap">
   <header class="top">
     <a class="logo" href="/">Sift<span>Cut</span></a>
-    <nav><a href="#how">How it works</a><a href="#install">Install</a><a href="#status">Status</a><a class="gh" href="https://github.com/ouyowu/siftcut">GitHub</a></nav>
+    <nav><a href="#how">How it works</a><a href="#install">Install</a><a href="#status">Status</a><a class="gh" href="https://github.com/ouyowu/siftcut">GitHub</a><a class="lang" href="/zh-tw/" hreflang="zh-Hant-TW" lang="zh-Hant-TW">中文</a></nav>
   </header>
 
   <div class="hero">

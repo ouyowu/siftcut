@@ -197,7 +197,7 @@ reference data in `scripts/reference/` (dev only), committed to `packages/core/t
 - `scripts/build-ground-truth.ts` — drafts `ground_truth.json` (never overwrites it) and `ground_truth_review.md` from a finished film's edit project.
 - `scripts/frame-stats.ts` — the per-frame blur / luma / scene numbers scan measures and discards, for chosen clips, as JSON (tuning picture rules on real footage).
 - `scripts/shake-compare.ts` — shake.ts against OpenCV (`scripts/reference/opencv_shake.py`) frame by frame on stretches of real footage.
-- `site/index.html` — the siftcut.app landing page: one static file, no build, no scripts or third-party requests; Vercel serves `site/` from the public repo. Its status table follows the README's.
+- `site/index.html` — the siftcut.app landing page: static, no build, no scripts or third-party requests; Vercel serves `site/` from the public repo. Its status table follows the README's. English is the main page; `site/zh-tw/index.html` is the same page in Traditional Chinese (Taiwan usage), reached by the 中文 / English link at the top right (kept on phones). A change to one goes into both.
 - `scripts/gen-fixtures.ts` — deterministic test footage + ground truth (`fixtures/generated/expected.json`).
 
 ## Docs
