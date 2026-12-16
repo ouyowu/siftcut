@@ -1142,7 +1142,7 @@ h2 { max-width: 20em; }
             <li><strong>跟著節拍和能量走：</strong>Beat This! 找出每一拍和它的響度；安靜的段落鏡頭留久一點，激烈的段落剪得更密、正好切在拍子上。</li>
             <li><strong>短片開場有力，長片用歌單：</strong>60 秒的短片從歌最響的一段開始（通常是副歌或 drop），不從慢慢的前奏開始；10 分鐘的 vlog 連續放好幾首歌，每首新歌開始的地方用溶接帶過，並加上章節標記。</li>
             <li><strong>聰明的直式構圖：</strong>把橫式素材剪成 9:16 或方形時，DETR 會跟著主體（人、寵物或一盤菜）；主體太寬時，改成整個畫面放在柔和的模糊背景上。</li>
-            <li><strong>乾淨的剪接：</strong>直接切在拍子上，換地點或安靜的段落用短溶接帶過；還有別的鏡頭可用時，每段素材只用一次、長得像的鏡頭分開放（真的沒有別的可用時會重複用一個鏡頭，並告訴你）。也可以用 <code>siftcut find "dancers in costume"</code> 搜尋鏡頭。</li>
+            <li><strong>乾淨的剪接：</strong>直接切在拍子上，換地點或安靜的段落用短溶接帶過；還有別的鏡頭可用時，每段素材只用一次、長得像的鏡頭分開放（素材不夠時，寧可把片子剪短，也不重複同一個鏡頭，並告訴你）。也可以用 <code>siftcut find "dancers in costume"</code> 搜尋鏡頭。</li>
           </ul>
         </article>
 
@@ -1270,8 +1270,8 @@ h2 { max-width: 20em; }
                 </tr>
                 <tr>
                   <td><strong>畫面標記（CLIP）</strong></td>
-                  <td><span class="pill pill-warn">只供參考</span></td>
-                  <td>日本素材抽 50 格畫面，最高分的標記對了 35 格：食物、房間、街道、夜景、動物都對；遊樂場、玩具、招牌會落到最接近的標記。「不能用」分數標了 10 格，其實沒有一格真的不能用，所以它只會降低鏡頭被選中的機會，不會因為一個標記就把素材丟掉。</td>
+                  <td><span class="pill pill-warn">Beta</span></td>
+                  <td>日本素材抽 50 格畫面，最高分的標記對了 35 格：食物、房間、街道、夜景、動物都對；遊樂場、玩具、招牌會落到最接近的標記。「不能用」分數（實驗性）標了 10 格，其實沒有一格真的不能用，所以它只會降低鏡頭被選中的機會，不會因為一個標記就把素材丟掉。</td>
                 </tr>
                 <tr>
                   <td><strong>審片頁面</strong><br><code>siftcut review</code></td>
@@ -1280,7 +1280,7 @@ h2 { max-width: 20em; }
                 </tr>
                 <tr>
                   <td><strong>挑選最好的一次</strong><br><code>siftcut takes</code></td>
-                  <td><span class="pill pill-warn">只供參考</span></td>
+                  <td><span class="pill pill-warn">實驗性</span></td>
                   <td>在 25 組自然重複的句子上試過：有 5 組把一口氣說了兩遍的句子排第一。刻意重拍的情況還沒測。</td>
                 </tr>
                 <tr>

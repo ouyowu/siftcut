@@ -454,8 +454,23 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
     }
     s.moment = moment;
   });
-  const { songs, slots } = playlistSlots(playlist, o.length);
-  const picks = pickShots(shots, slots);
+  let { songs, slots } = playlistSlots(playlist, o.length);
+  let picks = pickShots(shots, slots);
+  // Shorter rather than the same shots again (the maintainer's choice, 2026-12-16: set-small, 33 clips cut to 10 min,
+  // showed 158 of 207 shots twice or more, and its chapters jumped back and forth between days). Each try asks for as
+  // long as the shots shown once filled.
+  const again = (p: typeof picks) => p.filter((x) => x.why.includes("used again"));
+  const asked = picks.reduce((s, p) => s + p.slot.end - p.slot.start, 0);
+  for (let tries = 0; tries < 8 && again(picks).length; tries++) {
+    const once = picks.reduce((s, p) => s + (again([p]).length ? 0 : p.slot.end - p.slot.start), 0);
+    if (once < MIN_SHOT_SEC * 2) break;
+    const shorter = playlistSlots(playlist, once);
+    const tried = pickShots(shots, shorter.slots);
+    if (!tried.length || again(tried).length >= again(picks).length) break;
+    ({ songs, slots } = shorter);
+    picks = tried;
+  }
+  const shortened = picks.reduce((s, p) => s + p.slot.end - p.slot.start, 0) < asked - 1;
   const shakes = new Map(clips.map((c) => [c.id, c.measures.video?.shake ?? []]));
   const segments: CutPlan["segments"] = picks.map(({ shot, slot, why }) => {
     const d = slot.end - slot.start;
@@ -499,12 +514,15 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
       s.reason += ` ${params.aspect} frame ${placed.why} (${Math.round(placed.x * 100)}% across).`;
     }
   }
-  if (songs.length < playlist.length) warnings.push(`${playlist.length - songs.length} of the ${playlist.length} songs did not fit the length asked for.`);
+  if (shortened) {
+    const cut = picks.reduce((s, p) => s + p.slot.end - p.slot.start, 0);
+    warnings.push(`The usable footage fills about ${cut.toFixed(0)} s without showing a shot twice, so the cut is that long, not ${o.length ? `the ${o.length} s asked for` : `the ${asked.toFixed(0)} s of music`}: add footage for a longer cut.`);
+  } else if (songs.length < playlist.length) warnings.push(`${playlist.length - songs.length} of the ${playlist.length} songs did not fit the length asked for.`);
   const repeats = picks.filter((p) => p.why.includes("used again")).length;
   if (repeats) warnings.push(`${repeats} shot${repeats === 1 ? " is" : "s are"} used more than once: the usable footage is short for this length. Use --length, or a shorter song.`);
   const total = segments.reduce((s, x) => s + x.end - x.start, 0);
   const songsSec = playlist.reduce((s, m) => s + m.durationSec, 0);
-  if (o.length && total < o.length - 1)
+  if (o.length && total < o.length - 1 && !shortened)
     warnings.push(songsSec < o.length - 1
       ? `The songs last ${songsSec.toFixed(1)} s in all, short of the ${o.length} s asked for: add a song for a longer cut.`
       : `Only ${total.toFixed(1)} s of usable shots fit the beats, short of the ${o.length} s asked for.`);

@@ -423,6 +423,14 @@ describe("siftcut montage", () => {
     expect(markers).toEqual([["Chapter 1 · 2026-11-20 09:00", "YELLOW"], ["Chapter 2 · 2026-11-21 14:05", "YELLOW"]]);
     expect(readFileSync(join(workDir, "export", "decisions.md"), "utf8")).toMatch(/## Chapters\n\n.*\n\n1\. 0:00\.0 — 2026-11-20 09:00\n2\. \d+:\d\d\.\d — 2026-11-21 14:05/);
     expect(existsSync(join(workDir, "cut_plan.json"))).toBe(true);
+
+    // Far more music than footage: the cut is as long as the shots fill once, never the same shot again.
+    await setMusic(manifestPath, Array.from({ length: 30 }, () => song));
+    const short = await createMontage(manifestPath, { force: true, length: 600, reframer });
+    expect(short.plan.segments.filter((s) => /used again/.test(s.reason))).toEqual([]);
+    expect(short.plan.totalDurationSec).toBeLessThan(600);
+    expect(short.warnings.filter((w) => /fills about \d+ s without showing a shot twice/.test(w))).toHaveLength(1);
+    expect(short.warnings.filter((w) => /used more than once|usable shots fit|did not fit/.test(w))).toEqual([]);
   }, 180_000);
 
   it("lets the director see the whole montage and swap shots, each keeping its slot's length", async () => {
