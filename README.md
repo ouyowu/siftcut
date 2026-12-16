@@ -19,8 +19,10 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 |---|---|---|
 | Montage cut to music (`go --music`) | a Japan trip: 200 clips, 84 min, 45 GB | imported into DaVinci Resolve 21: cuts on the beat, dissolves and song in place |
 | Talking vlog with B-roll, teaser and music bed (AI director) | two 10-minute episodes of the same trip | imported into Resolve: clips, B-roll, titles, fades |
-| Talking-head takes and retakes | generated footage only | untested on real footage |
-| Premiere Pro, Final Cut Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve) |
+| Shot search and tags (`tag`, `find`) | 50 frames sampled from the Japan trip, judged by eye | top tag fits 35 of 50: food, rooms, streets, night, animals right; arcades, toys, expo booths, signs fall back to the nearest tag. The "unusable" score flagged 10 of them, none really unusable, so it only lowers a shot's chances |
+| Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback has not been checked by hand in a browser |
+| Talking-head takes and retakes | 25 lines said twice in the Japan trip (no deliberate retakes) | a line repeated in one breath ("咖啡咖啡") ranks above the clean one in 5 of 25; untested on real retakes |
+| Premiere Pro, Final Cut Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve). Paths with Chinese, spaces, `&`, `%`, `<>`, `#`, `'` are written correctly in every format (checked, not imported) |
 | Markers (why each piece is there) | the Japan montage, Resolve 21 | not read from FCPXML; `timeline-markers.edl` brings all of them, in their colours, with notes |
 
 Speech: English and Mandarin (other whisper languages untested). macOS is the main platform; Linux works.
@@ -256,7 +258,9 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
 
 - Not a multitrack editor: one camera, one video track for the cut (plus B-roll and titles above it). Finishing happens
   in your editor.
-- Shot tags were mostly wrong on real travel footage, so they only steer the choice; check the cut.
+- Shot tags only steer the choice (see Status); check the cut.
+- A montage longer than the footage can fill uses shots again: each repeat is warned and listed in `decisions.md`.
+- Log footage whose files do not say which log it is (DJI Pocket 3 files all say Rec.709, even when they look flat) gets no LUT until you name the format: `export` says which clips, once per camera.
 - Speed: on the Japan trip above (200 clips, 84 minutes) on the test Mac, `scan` took 23.5 minutes and Mandarin
   `transcribe` 16 minutes. On an Apple M5 Pro, 50 4K clips (7.25 GB, 16.5 minutes) went from `scan` to `export` in
   5 minutes 42 seconds. Not measured on other machines yet.
