@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkSiftcutHome, defaultModelsDir } from "../paths.ts";
 import { CLIP_MODEL } from "./clip.ts";
@@ -86,11 +87,12 @@ export interface Reframer {
 }
 
 /** Loads the detector and CLIP's image model (both cached in the models folder). */
-export async function loadReframer(o: { modelsDir?: string } = {}): Promise<Reframer> {
+export async function loadReframer(o: { modelsDir?: string; log?: (s: string) => void } = {}): Promise<Reframer> {
   const pkg = "@huggingface/transformers";
   const { pipeline, env, RawImage, AutoProcessor, CLIPVisionModelWithProjection } = await import(pkg);
   if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR) checkSiftcutHome();
   env.cacheDir = join(o.modelsDir ?? defaultModelsDir(), "transformers");
+  if (!existsSync(join(env.cacheDir, DETECTOR_MODEL))) o.log?.(`Downloading the model that finds each shot's subject (~43 MB, once) to ${env.cacheDir} ...`);
   const [detect, processor, vision] = await Promise.all([
     pipeline("object-detection", DETECTOR_MODEL, { dtype: "q8" }),
     AutoProcessor.from_pretrained(CLIP_MODEL),

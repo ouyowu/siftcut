@@ -1,6 +1,6 @@
 #!/usr/bin/env -S npx tsx
 import { Command } from "commander";
-import { VERSION, checkTools, defaultModelsDir, resolveManifestPath, resolveToolPaths, siftcutHome } from "@siftcut/core";
+import { VERSION, checkSiftcutHome, checkTools, defaultModelsDir, resolveManifestPath, resolveToolPaths, siftcutHome } from "@siftcut/core";
 import { scanCommand } from "./scan-cmd.ts";
 import { compareCommand, exportCommand, organizeCommand } from "./export-cmd.ts";
 import { reviewCommand } from "./review-cmd.ts";
@@ -35,8 +35,15 @@ program
     const home = siftcutHome();
     console.log(`\ndata    models: ${defaultModelsDir()}`);
     console.log(`        analysis: ${home ? `${home}/projects/<folder>-<id>` : "<footage folder>/.siftcut"}${home ? "" : "   (set SIFTCUT_HOME to keep both off the system disk)"}`);
+    let missing = false;
+    try {
+      checkSiftcutHome();
+    } catch (e) {
+      missing = true;
+      console.log(`\nMISSING ${(e as Error).message}`);
+    }
     const required = statuses.filter((s) => s.name !== "whisper");
-    if (required.some((s) => !s.ok)) process.exitCode = 1;
+    if (missing || required.some((s) => !s.ok)) process.exitCode = 1;
   });
 
 program

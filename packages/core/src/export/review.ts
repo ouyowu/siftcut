@@ -118,8 +118,8 @@ export function rejectMarkers(rejected: readonly RejectedSegment[]): (s: CutSegm
 // ---------------------------------------------------------------------------
 
 export const clock = (sec: number) => {
-  const m = Math.floor(sec / 60);
-  return `${m}:${(sec - m * 60).toFixed(1).padStart(4, "0")}`;
+  const tenths = Math.round(sec * 10);
+  return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}`;
 };
 /** Table cells: no pipes or line breaks, and long lines shortened. */
 const cell = (s: string, max = 90) => {

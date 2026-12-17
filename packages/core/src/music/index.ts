@@ -83,9 +83,9 @@ export function tempoOf(beats: number[], estimate: number): number {
 }
 
 /** Decodes a song (any format ffmpeg reads) and finds its beats. */
-export async function analyzeMusic(file: string, o: { tmpDir: string; tools?: Partial<ToolPaths>; modelsDir?: string }): Promise<Music> {
+export async function analyzeMusic(file: string, o: { tmpDir: string; tools?: Partial<ToolPaths>; modelsDir?: string; log?: (s: string) => void }): Promise<Music> {
   const tools = resolveToolPaths(o.tools);
-  const model = await ensureBeatModel({ modelsDir: o.modelsDir });
+  const model = await ensureBeatModel({ modelsDir: o.modelsDir, log: o.log });
   const dir = await mkdtemp(join(o.tmpDir, "music-"));
   try {
     // The mean of the channels, as Beat This! was trained (ffmpeg's own downmix keeps the power, √2 louder).
@@ -119,10 +119,10 @@ export const PlaylistSchema = z.object({ schema: z.literal("siftcut.playlist"), 
 export type Playlist = z.infer<typeof PlaylistSchema>;
 
 /** Analyses the songs, in the order given, for a footage folder and saves music.json in its work folder. */
-export async function setMusic(manifestPath: string, files: string | string[], o: { tools?: Partial<ToolPaths>; modelsDir?: string } = {}): Promise<{ music: Music; songs: Music[]; path: string }> {
+export async function setMusic(manifestPath: string, files: string | string[], o: { tools?: Partial<ToolPaths>; modelsDir?: string; log?: (s: string) => void } = {}): Promise<{ music: Music; songs: Music[]; path: string }> {
   const workDir = manifestDir(manifestPath);
   const songs: Music[] = [];
-  for (const file of [files].flat()) songs.push(await analyzeMusic(resolve(file), { tmpDir: workDir, tools: o.tools, modelsDir: o.modelsDir }));
+  for (const file of [files].flat()) songs.push(await analyzeMusic(resolve(file), { tmpDir: workDir, tools: o.tools, modelsDir: o.modelsDir, log: o.log }));
   const path = join(workDir, MUSIC_FILE);
   await writeFile(path, `${JSON.stringify(PlaylistSchema.parse({ schema: "siftcut.playlist", version: 1, songs }))}\n`);
   return { music: songs[0]!, songs, path };

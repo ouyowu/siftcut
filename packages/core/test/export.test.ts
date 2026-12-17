@@ -176,6 +176,11 @@ describe("golden files: montage-29.97-9x16", () => {
     expect(t.pieces.filter((p) => p.dissolveIn > 0n)).toHaveLength(2);
     expect(t.pieces.flatMap((p) => p.markers.filter((m) => m.title.startsWith("Chapter")))).toHaveLength(2);
   });
+  it("turns every shot's own sound down: Final Cut Pro plays it whatever srcEnable says", () => {
+    const shots = toFcpxml(t).split("<asset-clip ").slice(1).filter((c) => !c.includes('audioRole="music"') || c.includes("srcEnable"));
+    expect(shots).toHaveLength(t.pieces.length);
+    for (const c of shots) expect(c).toMatch(/srcEnable="video"[\s\S]*<adjust-volume amount="-96dB"\/>/);
+  });
   it("FCPXML", () => expect(toFcpxml(t)).toMatchFileSnapshot(join(GOLDEN, "montage-29.97-9x16.fcpxml")));
   it("OTIO", () => expect(toOtio(t)).toMatchFileSnapshot(join(GOLDEN, "montage-29.97-9x16.otio")));
   it("Premiere XML", () => expect(toXmeml(t)).toMatchFileSnapshot(join(GOLDEN, "montage-29.97-9x16.xml")));

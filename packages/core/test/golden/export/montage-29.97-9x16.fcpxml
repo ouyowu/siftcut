@@ -41,6 +41,7 @@
               <conform-rate scaleEnabled="0" srcFrameRate="23.98"/>
               <adjust-conform type="fill"/>
               <adjust-transform position="35.556 0"/>
+              <adjust-volume amount="-96dB"/>
               <asset-clip ref="r2" lane="-1" offset="1001/500s" name="first song" start="1001/250s" duration="57057/10000s" audioRole="music"/>
               <marker start="1001/500s" duration="1001/30000s" value="Keep (0.80): On the beat." note="film"/>
               <marker start="61061/30000s" duration="1001/30000s" value="Chapter 1 · 2026-11-20 09:00" note="The shoot moves on here: another day, place or time of day."/>
@@ -55,6 +56,7 @@
                   </keyframeAnimation>
                 </param>
               </adjust-transform>
+              <adjust-volume amount="-96dB"/>
               <marker start="108197089/30000s" duration="1001/30000s" value="Keep (0.80): On the beat." note="hlg"/>
             </asset-clip>
             <transition name="Cross Dissolve" offset="11011/2500s" duration="1001/2500s">
@@ -64,6 +66,7 @@
               <conform-rate scaleEnabled="0" srcFrameRate="60"/>
               <adjust-conform type="fill"/>
               <adjust-transform position="35.556 0"/>
+              <adjust-volume amount="-96dB"/>
               <asset-clip ref="r3" lane="-1" offset="71071/10000s" name="二" start="0s" duration="57057/10000s" audioRole="music">
                 <adjust-volume amount="-6dB"/>
               </asset-clip>
@@ -72,6 +75,7 @@
             </asset-clip>
             <asset-clip ref="r12" name="vertical" offset="17017/2500s" start="1001/500s" duration="1001/500s" format="r11" tcFormat="NDF" srcEnable="video">
               <conform-rate scaleEnabled="0" srcFrameRate="59.94"/>
+              <adjust-volume amount="-96dB"/>
               <marker start="1001/500s" duration="1001/30000s" value="Keep (0.80): On the beat." note="vertical"/>
             </asset-clip>
             <transition name="Cross Dissolve" offset="43043/5000s" duration="1001/2500s">
@@ -80,6 +84,7 @@
             <asset-clip ref="r14" name="drop" offset="11011/1250s" start="2256254/625s" duration="13013/5000s" format="r13" tcFormat="DF" srcEnable="video">
               <adjust-conform type="fill"/>
               <adjust-transform position="-44.444 0"/>
+              <adjust-volume amount="-96dB"/>
               <marker start="2256254/625s" duration="1001/30000s" value="Keep (0.80): On the beat." note="drop"/>
             </asset-clip>
             <transition name="Cross Dissolve" offset="13013/1250s" duration="1001/1000s">

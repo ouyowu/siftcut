@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -127,4 +127,13 @@ describe("siftcut go", () => {
     const again = await go(footage, "", ["--music", song]);
     expect(again.out).toContain("Keeping your cut_plan.json");
   }, 240_000);
+
+  it("doctor says when the folder in SIFTCUT_HOME is not there, before any work starts", async () => {
+    const doctor = (home: string) => spawnSync(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "packages/cli/src/index.ts"), "doctor"], { env: { ...env, SIFTCUT_HOME: home }, encoding: "utf8" });
+    expect(doctor(join(dir, "home"))).toMatchObject({ status: 0 });
+    const missing = doctor(join(dir, "unplugged"));
+    expect(missing.status).toBe(1);
+    expect(missing.stdout).toContain("create the folder first");
+    expect(existsSync(join(dir, "unplugged"))).toBe(false);
+  });
 });

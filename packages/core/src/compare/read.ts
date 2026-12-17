@@ -21,6 +21,8 @@ export interface FinishedClip {
   duration: number;
   /** 0 = the main storyline (V1); higher lies over it. */
   lane: number;
+  /** Its own sound is off or all the way down. */
+  silent?: boolean;
 }
 
 export interface FinishedTimeline {
@@ -100,7 +102,8 @@ export async function readFinishedTimeline(file: string): Promise<FinishedTimeli
       const inFile = (t: number) => retimed(e, t) - (inner ? seconds(inner.attr.offset) - seconds(inner.attr.start, media.start) : 0) - media.start;
       const [a, b] = [inFile(start), inFile(start + duration)];
       // Played backwards: the same stretch of the file.
-      clips.push({ path: media.path, start: Math.min(a, b), end: Math.max(a, b), at, duration, lane });
+      const volume = parseFloat(e.children.find((c) => c.tag === "adjust-volume")?.attr.amount ?? "0");
+      clips.push({ path: media.path, start: Math.min(a, b), end: Math.max(a, b), at, duration, lane, ...((e.attr.srcEnable === "video" || volume <= -96) && { silent: true }) });
     }
     // Connected clips are placed in their parent's time, which is `start` where the parent begins.
     if (e.tag !== "sync-clip") for (const c of e.children) if (c.attr.lane) walk(c, at - start, lane);

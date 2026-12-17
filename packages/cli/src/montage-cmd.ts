@@ -4,7 +4,7 @@ export async function montageCommand(manifest: string, opts: { length?: string; 
   const zh = opts.lang === "zh";
   const aspect = opts.aspect as EditParams["aspect"] | undefined;
   if (aspect && !["16:9", "9:16", "1:1"].includes(aspect)) throw new Error("--aspect must be 16:9, 9:16 or 1:1");
-  const { plan, planPath, backupPath, warnings, shots } = await createMontage(manifest, { length: opts.length ? Number(opts.length) : undefined, aspect, force: opts.force });
+  const { plan, planPath, backupPath, warnings, shots } = await createMontage(manifest, { length: opts.length ? Number(opts.length) : undefined, aspect, force: opts.force, log: (s) => console.error(s) });
   for (const w of warnings) console.error(`! ${w}`);
   const clips = new Set(plan.segments.map((s) => s.clipId)).size;
   console.log(

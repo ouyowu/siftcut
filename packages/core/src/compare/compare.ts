@@ -39,12 +39,14 @@ export function compareCut(plan: Pick<CutPlan, "segments" | "dropped" | "cutaway
   });
   type Item = (typeof items)[number];
 
+  const unheard = ({ i, u }: { i: number; u: Item }) => Number(planned[i]!.kind === "line" && !!u.silent);
   // The largest overlaps first, each second of the finished film given to one planned shot: a shot played twice in the
-  // plan (a teaser) and once in the film was kept once.
+  // plan (a teaser) and once in the film was kept once. A silent clip goes to a line only when no shot wants it: the
+  // teaser's muted words are not the line, but a line whose sound was detached still is.
   const pairs = planned
     .flatMap((p, i) => items.filter((u) => u.clipId === p.clipId).map((u) => ({ i, u, sec: length(and(p.kind === "line" ? u.whole : u.seen, [p.start, p.end])), far: Math.abs(i / planned.length - items.indexOf(u) / items.length) })))
     .filter((x) => x.sec > 0)
-    .sort((a, b) => b.sec - a.sec || a.far - b.far);
+    .sort((a, b) => unheard(a) - unheard(b) || b.sec - a.sec || a.far - b.far);
   const got = planned.map(() => ({ sec: 0, most: 0, at: -1, items: [] as Item[] }));
   for (const { i, u } of pairs) {
     const p = planned[i]!;

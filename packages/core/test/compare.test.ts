@@ -72,6 +72,14 @@ describe("reading a finished timeline", () => {
     expect(t.unread).toEqual([{ name: "Opening", duration: 3 }]);
   });
 
+  it("tells clips without their own sound", async () => {
+    const t = await read(`
+      <asset-clip ref="a" offset="0s" duration="1s"><adjust-volume amount="-96dB"/></asset-clip>
+      <asset-clip ref="a" offset="1s" duration="1s" srcEnable="video"/>
+      <asset-clip ref="a" offset="2s" duration="1s"><adjust-volume amount="-12dB"/></asset-clip>`);
+    expect(t.clips.map((c) => !!c.silent)).toEqual([true, true, false]);
+  });
+
   it("explains a wrong file", async () => {
     await expect(readFinishedTimeline(join(dir, "none.fcpxml"))).rejects.toThrow(/does not exist/);
     await writeFile(join(dir, "film.otio"), "{}");
@@ -121,6 +129,14 @@ describe("what became of the rough cut", () => {
     expect(outcomes({ ...PLAN, segments: [seg("a", 2, 5), seg("b", 2, 5, { sentenceIds: ["s1"] })] }, used)).toEqual(["same", "same"]);
     // A title over it hides nothing.
     expect(outcomes({ ...PLAN, segments: PLAN.segments.slice(0, 2) }, film([["a", 2, 5], ["b", 2, 5]], [[null, 0, 3, 3]]))).toEqual(["same", "same"]);
+  });
+
+  it("does not take a teaser's muted words for the line", () => {
+    const plan = { ...PLAN, segments: [seg("a", 2, 4, { muted: true, sentenceIds: ["s1"] }), seg("b", 2, 5), seg("a", 1, 6, { sentenceIds: ["s1"] })] };
+    const silent = (from: number, to: number) => film([["a", from, to], ["b", 2, 5]]).map((u) => ({ ...u, silent: u.clipId === "a" }));
+    expect(outcomes(plan, silent(2, 4))).toEqual(["same", "same", "gone"]);
+    // The line's sound detached from its picture.
+    expect(outcomes({ ...plan, segments: plan.segments.slice(1) }, silent(1, 6))).toEqual(["same", "same"]);
   });
 
   it("gives a stretch the plan plays twice and the film once to one of them", () => {

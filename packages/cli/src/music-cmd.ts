@@ -1,11 +1,9 @@
 import { basename, resolve } from "node:path";
-import { setMusic } from "@siftcut/core";
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+import { clock, setMusic } from "@siftcut/core";
 
 export async function musicCommand(manifest: string, songs: string[], opts: { lang?: string }) {
   const zh = opts.lang === "zh";
-  const { songs: analysed, path } = await setMusic(manifest, songs.map((s) => resolve(s)));
+  const { songs: analysed, path } = await setMusic(manifest, songs.map((s) => resolve(s)), { log: (s) => console.error(s) });
   for (const [i, music] of analysed.entries()) {
     const loud = music.beats.filter((b) => b.energy >= 0.8);
     console.log(

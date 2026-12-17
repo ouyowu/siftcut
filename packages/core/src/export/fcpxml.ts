@@ -147,13 +147,16 @@ export function toFcpxml(t: Timeline): string {
             : [],
         ),
       );
-    const level = m.audioChannels && m.gainDb ? `${m.gainDb}dB` : "0dB";
-    if (p.fade > 0n || level !== "0dB") {
+    // Final Cut Pro goes by the file and ignores srcEnable: a clip without its own sound played the camera sound until
+    // its volume was all the way down (13.0.1, 2026-12-17).
+    const level = !m.audioChannels ? SILENT : m.gainDb ? `${m.gainDb}dB` : "0dB";
+    const fades = p.fade > 0n && level !== SILENT;
+    if (fades || level !== "0dB") {
       children.push(
         element(
           "adjust-volume",
           { amount: level },
-          p.fade > 0n ? [element("param", { name: "amount", value: level }, [element("fadeIn", { type: "linear", ...fade }), element("fadeOut", { type: "linear", ...fade })])] : [],
+          fades ? [element("param", { name: "amount", value: level }, [element("fadeIn", { type: "linear", ...fade }), element("fadeOut", { type: "linear", ...fade })])] : [],
         ),
       );
     }
@@ -188,8 +191,8 @@ export function toFcpxml(t: Timeline): string {
         duration: time(p.duration, t.fps),
         format: asset.format,
         tcFormat: m.dropFrame ? "DF" : "NDF",
-        // A clip the cut plays without its own sound. The asset's missing hasAudio is not enough: an importer
-        // that goes by the file (OpenChatCut) played the camera sound over the music.
+        // A clip the cut plays without its own sound, for importers that go by the file but read this (OpenChatCut
+        // played the camera sound over the music); Final Cut Pro needs the volume above.
         srcEnable: m.audioChannels ? null : "video",
         audioRole: m.audioChannels ? "dialogue" : null,
       },
@@ -235,7 +238,7 @@ function songVolume(m: TimelineMusic, t: Timeline): string[] {
   return [element("adjust-volume", { amount }, keys.length ? [element("param", { name: "amount", value: amount }, [element("keyframeAnimation", {}, keys)])] : [])];
 }
 
-/** The level a fade starts or ends at. */
+/** The level a fade starts or ends at, and of a clip played without its own sound. */
 const SILENT = "-96dB";
 
 /** A keyword or rating over part of a clip, in the clip's own frames from its first. */

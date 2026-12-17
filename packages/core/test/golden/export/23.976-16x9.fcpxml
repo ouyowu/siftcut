@@ -55,6 +55,7 @@
               </adjust-volume>
               <asset-clip ref="r4" name="place-大阪" lane="2" offset="13013/4000s" start="0s" duration="1001/400s" format="r3" tcFormat="NDF" srcEnable="video">
                 <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
+                <adjust-volume amount="-96dB"/>
               </asset-clip>
               <marker start="1001/800s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="film s1"/>
             </asset-clip>
@@ -68,6 +69,7 @@
               </adjust-volume>
               <asset-clip ref="r6" name="emphasis-好吃" lane="2" offset="21620599/6000s" start="0s" duration="47047/24000s" format="r3" tcFormat="NDF" srcEnable="video">
                 <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
+                <adjust-volume amount="-96dB"/>
               </asset-clip>
               <marker start="43224181/12000s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="drop s1"/>
               <marker start="43260217/12000s" duration="1001/24000s" value="REVIEW (0.40): Best of 2: complete &amp; fluent. &quot;Too close&quot; &lt;to call&gt; second line" completed="0" note="drop s2. Other takes: ndf s4 at 3.10–5.25s (score 0.87)"/>
@@ -105,6 +107,7 @@
             </asset-clip>
             <asset-clip ref="r12" name="silent" offset="27027/1600s" start="0s" duration="239239/24000s" format="r11" tcFormat="NDF" srcEnable="video">
               <conform-rate scaleEnabled="0" srcFrameRate="25"/>
+              <adjust-volume amount="-96dB"/>
               <marker start="0s" duration="1001/24000s" value="REVIEW (0.30): No speech: the whole clip is kept to choose from." completed="0" note="pal"/>
             </asset-clip>
             <asset-clip ref="r14" name="DJI_0001" offset="161161/6000s" start="108467359/30000s" duration="191191/24000s" format="r13" tcFormat="NDF" audioRole="dialogue">

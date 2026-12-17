@@ -1,13 +1,14 @@
-import { findShots, labelName, tagContent, type ProgressEvent } from "@siftcut/core";
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { CLIP_MODEL, clock, defaultModelsDir, findShots, labelName, tagContent, type ProgressEvent } from "@siftcut/core";
 
 export async function tagCommand(manifest: string, opts: { lang?: string }) {
   const lang = opts.lang === "zh" ? "zh" : "en";
   const onProgress = (e: ProgressEvent) => {
     if (e.type === "progress") process.stderr.write(`\r  ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
   };
-  process.stderr.write(lang === "zh" ? "本地识别画面内容（第一次会下载约 150 MB 的模型）…\n" : "Tagging what each shot shows, on this computer (the first run downloads a ~150 MB model)…\n");
+  const first = !existsSync(join(defaultModelsDir(), "transformers", CLIP_MODEL));
+  process.stderr.write(lang === "zh" ? `本地识别画面内容${first ? "（先下载约 150 MB 的模型，只下载一次，没有进度条）" : ""}…\n` : `Tagging what each shot shows, on this computer${first ? " (first downloading a ~150 MB model, once; no progress is shown)" : ""}…\n`);
   const { content, path } = await tagContent(manifest, { onProgress });
   process.stderr.write("\n");
   let stretches = 0;

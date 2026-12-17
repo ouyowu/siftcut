@@ -54,7 +54,9 @@
                   <fadeOut type="linear" duration="1001/30000s"/>
                 </param>
               </adjust-volume>
-              <asset-clip ref="r4" name="place-大阪" lane="2" offset="49049/15000s" start="0s" duration="1001/400s" format="r1" tcFormat="NDF" srcEnable="video"/>
+              <asset-clip ref="r4" name="place-大阪" lane="2" offset="49049/15000s" start="0s" duration="1001/400s" format="r1" tcFormat="NDF" srcEnable="video">
+                <adjust-volume amount="-96dB"/>
+              </asset-clip>
               <marker start="19019/15000s" duration="1001/30000s" value="Keep (0.80): The only take of this line." note="film s1"/>
             </asset-clip>
             <asset-clip ref="r5" name="drop" offset="23023/7500s" start="2251249/625s" duration="61061/10000s" format="r1" tcFormat="DF" audioRole="dialogue">
@@ -64,7 +66,9 @@
                   <fadeOut type="linear" duration="1001/30000s"/>
                 </param>
               </adjust-volume>
-              <asset-clip ref="r6" name="emphasis-好吃" lane="2" offset="21620599/6000s" start="0s" duration="59059/30000s" format="r1" tcFormat="NDF" srcEnable="video"/>
+              <asset-clip ref="r6" name="emphasis-好吃" lane="2" offset="21620599/6000s" start="0s" duration="59059/30000s" format="r1" tcFormat="NDF" srcEnable="video">
+                <adjust-volume amount="-96dB"/>
+              </asset-clip>
               <marker start="2251249/625s" duration="1001/30000s" value="Keep (0.80): The only take of this line." note="drop s1"/>
               <marker start="18025007/5000s" duration="1001/30000s" value="REVIEW (0.40): Best of 2: complete &amp; fluent. &quot;Too close&quot; &lt;to call&gt; second line" completed="0" note="drop s2. Other takes: ndf s4 at 3.10–5.25s (score 0.87)"/>
             </asset-clip>
@@ -100,6 +104,7 @@
             </asset-clip>
             <asset-clip ref="r12" name="silent" offset="169169/10000s" start="0s" duration="299299/30000s" format="r11" tcFormat="NDF" srcEnable="video">
               <conform-rate scaleEnabled="0" srcFrameRate="25"/>
+              <adjust-volume amount="-96dB"/>
               <marker start="0s" duration="1001/30000s" value="REVIEW (0.30): No speech: the whole clip is kept to choose from." completed="0" note="pal"/>
             </asset-clip>
             <asset-clip ref="r14" name="DJI_0001" offset="403403/15000s" start="108467359/30000s" duration="239239/30000s" format="r13" tcFormat="NDF" audioRole="dialogue">

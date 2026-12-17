@@ -11,23 +11,6 @@ never leaves your computer.
 > reads SiftCut's summaries, transcripts and small contact-sheet images, so those go to whichever AI service that
 > client uses; the footage itself does not.
 
-## Status
-
-Early. Every step runs and is covered by tests on generated footage; how far each has been tried on real footage:
-
-| | Tried on | Result |
-|---|---|---|
-| Montage cut to music (`go --music`) | a Japan trip: 200 clips, 84 min, 45 GB | imported into DaVinci Resolve 21: cuts on the beat, dissolves and song in place |
-| Talking vlog with B-roll, teaser and music bed (AI director) | two 10-minute episodes of the same trip | imported into Resolve: clips, B-roll, titles, fades |
-| Shot search and tags (`tag`, `find`): **Beta** | 50 frames sampled from the Japan trip, judged by eye | top tag fits 35 of 50: food, rooms, streets, night, animals right; arcades, toys, expo booths, signs fall back to the nearest tag. The "unusable" score (**Experimental**) flagged 10 of them, none really unusable, so it only lowers a shot's chances |
-| Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback works in a real browser (seven changes of clip in a row); its sound and phone-width layout have not been checked |
-| Talking-head takes and retakes: **Experimental** | 25 lines said twice in the Japan trip (no deliberate retakes) | a line repeated in one breath ("咖啡咖啡") ranks above the clean one in 5 of 25; untested on real retakes |
-| Final Cut Pro 13 | a 3-minute montage of a 139-clip island trip, a 10-minute talking cut, the sorted event (`organize`) | imported with no warning seen; clips, dissolves, markers, keyframes and keywords match in the XML it exports again. Muted shots played their camera sound; now written as picture only, not confirmed there yet. Picture and HLG / log colours not checked |
-| Premiere Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve). Paths with Chinese, spaces, `&`, `%`, `<>`, `#`, `'` are written correctly in every format (checked, not imported) |
-| Markers (why each piece is there) | the Japan montage, Resolve 21 | not read from FCPXML; `timeline-markers.edl` brings all of them, in their colours, with notes |
-
-Speech: English and Mandarin (other whisper languages untested). macOS is the main platform; Linux works.
-
 ## What you get
 
 - **A montage of a whole trip:** usable shots (not shaky, blurred or dark) picked from every part of the shoot, cut on
@@ -41,18 +24,50 @@ Speech: English and Mandarin (other whisper languages untested). macOS is the ma
   decision and why.
 - **Colour (optional):** log and HLG footage to normal colour from published formulas, and shots matched to each other.
 
+## Status
+
+Early. Every step runs and is covered by tests on generated footage; how far each has been tried on real footage:
+
+| | Tried on | Result |
+|---|---|---|
+| Montage cut to music (`go --music`) | a Japan trip: 200 clips, 84 min, 45 GB | imported into DaVinci Resolve 21: cuts on the beat, dissolves and song in place |
+| Talking vlog with B-roll, teaser and music bed (AI director) | two 10-minute episodes of the same trip | imported into Resolve: clips, B-roll, titles, fades |
+| Shot search and tags (`tag`, `find`): **Beta** | 50 frames sampled from the Japan trip, judged by eye | top tag fits 35 of 50: food, rooms, streets, night, animals right; arcades, toys, expo booths, signs fall back to the nearest tag. The "unusable" score (**Experimental**) flagged 10 of them, none really unusable, so it only lowers a shot's chances |
+| Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback works in a real browser (seven changes of clip in a row); its sound and phone-width layout have not been checked |
+| Talking-head takes and retakes: **Experimental** | 25 lines said twice in the Japan trip (no deliberate retakes) | a line repeated in one breath ("咖啡咖啡") ranks above the clean one in 5 of 25; untested on real retakes |
+| Final Cut Pro 13 | a 3-minute montage of a 139-clip island trip, a 10-minute talking cut, the sorted event (`organize`) | imported with no warning seen; clips, dissolves, markers, keyframes and keywords match in the XML it exports again. Muted shots played their camera sound; they are now written at −96 dB, which Final Cut kept in a seven-clip test. Nobody has listened to it there. Picture and HLG / log colours not checked |
+| Premiere Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve). Paths with Chinese, spaces, `&`, `%`, `<>`, `#`, `'` are written correctly in every format (checked, not imported) |
+| Markers (why each piece is there) | the Japan montage, Resolve 21 | not read from FCPXML; `timeline-markers.edl` brings all of them, in their colours, with notes |
+
+Speech: English and Mandarin (other whisper languages untested). macOS is the main platform; Linux works.
+
 ## Install
 
-You need Node.js 20+, ffmpeg, and for speech whisper.cpp.
+SiftCut is not on npm yet, so it runs from its source. On a Mac, open Terminal and paste these lines one by one (the
+first needs [Homebrew](https://brew.sh); whisper.cpp is only for speech):
 
 ```sh
-brew install node ffmpeg whisper-cpp     # macOS; on Linux, ./scripts/install-whisper.sh builds whisper.cpp
+brew install git node pnpm ffmpeg whisper-cpp
+git clone https://github.com/ouyowu/siftcut
+cd siftcut
+pnpm install
+pnpm siftcut doctor
 ```
 
-SiftCut is not on npm yet: run it from source (see Development: `pnpm install`, then `pnpm siftcut <command>`).
-`siftcut doctor` checks ffmpeg, ffprobe and whisper.cpp and shows where files go.
+`doctor` checks the tools and shows where files go. pnpm warns about ignored build scripts: leave them, SiftCut runs
+without. On Linux, install Node.js 20+, pnpm and ffmpeg your own way; `./scripts/install-whisper.sh` builds whisper.cpp.
 
-**Models**, each downloaded once on first use (from huggingface.co) into the models folder:
+Inside this folder every command is `pnpm siftcut …`. To type just `siftcut …` from anywhere, as the rest of this page
+does, run this once, still in the folder (zsh, the Mac's default; for bash use `~/.bashrc`):
+
+```sh
+echo "alias siftcut='\"$PWD/node_modules/.bin/tsx\" \"$PWD/packages/cli/src/index.ts\"'" >> ~/.zshrc
+source ~/.zshrc
+```
+
+**Models.** Each is downloaded once, on first use, from huggingface.co into the models folder; no account is needed, and
+afterwards SiftCut works offline. A montage needs about 210 MB of them. No progress is shown, so a slow connection can
+look like a stop:
 
 | Model | For | Size |
 |---|---|---|
@@ -62,16 +77,27 @@ SiftCut is not on npm yet: run it from source (see Development: `pnpm install`, 
 | Beat This! small | the beats of a song (`music`) | 10 MB |
 
 **Where files go.** By default SiftCut writes its analysis into a `.siftcut` folder inside your footage folder and keeps
-the models in `~/.cache/siftcut/models`. To keep both off your system disk (or out of the footage folder), set
-`SIFTCUT_HOME`, e.g. `export SIFTCUT_HOME=/Volumes/Work/siftcut`; then nothing at all is written next to your footage.
+the models in `~/.cache/siftcut/models` (Finder hides folders that begin with a dot: ⌘⇧. shows them). To keep both off
+your system disk (or out of the footage folder), make a folder for them and name it in `SIFTCUT_HOME`; then nothing at
+all is written next to your footage:
+
+```sh
+mkdir -p /Volumes/Work/siftcut
+echo 'export SIFTCUT_HOME=/Volumes/Work/siftcut' >> ~/.zshrc
+source ~/.zshrc
+```
 
 ## Quick start
 
-A montage of a trip, cut to a song (or several, in order, for a long video):
+A montage of a trip, cut to a song (or several, in order, for a long video). Put your own folder and song in place of
+these two; dragging one from Finder into the Terminal window types its path:
 
 ```sh
-siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60 --aspect 9:16   # --lang zh for Chinese
+siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 ```
+
+Add `--aspect 9:16` for a vertical cut, `--lang zh` for messages in Chinese. At the end it lists the files: watch
+`preview.mp4`, then open `timeline.fcpxml` in your editor ([how](#7-export-and-open-in-your-editor)).
 
 A talking video:
 
@@ -80,8 +106,9 @@ siftcut go ~/Footage/tripod-video
 ```
 
 It scans the footage, asks a few questions about the video (once), transcribes it, makes the rough cut with rules and
-opens the review page, where you check it and click **Export timelines**. Run it again any time: finished steps are
-reused, and a cut you have already edited is never replaced. Outside a terminal (a script, an agent), nobody answers
+opens the review page, where you check it and click **Export timelines**. Run it again any time: the slow
+analysis is reused, and a cut you have already edited is never replaced; a montage's colour balance and preview are
+made again (2 minutes instead of 7 for 33 clips and a 60-second cut on an M5 Pro). Outside a terminal (a script, an agent), nobody answers
 the questions: fill in the brief first with `siftcut brief <folder> --preset <id> --set <field>=<value>`, or pass
 `--preset` to `go` for a preset whose fields can stay empty. The walkthrough below is the same, step by step, plus the
 AI director.
@@ -125,7 +152,8 @@ holds them back. Nothing is uploaded. Then `siftcut find ~/Footage/trip "dancers
 siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60 --aspect 9:16   # --lang zh for Chinese
 ```
 
-Runs the steps below in order (scan, tag, music, montage, colour balance, export) and reuses what is already done. An
+Runs the steps below in order (scan, tag, music, montage, colour balance, export) and reuses the scan, the tags and the
+camera profiles. An
 existing `cut_plan.json` is kept, as it may hold your edits; `siftcut montage --force` cuts again. Each step is also a
 command of its own:
 
@@ -188,11 +216,11 @@ restarts, which SiftCut needs to find retakes.
 
 ### 5. Cut
 
-**With your AI client as the director** (recommended). Register SiftCut once in Claude Code, using the full path of
-this repo:
+**With your AI client as the director** (recommended). Register SiftCut once in Claude Code, with the full path of
+the `siftcut` folder in place of `<repo>`:
 
 ```sh
-claude mcp add --scope user siftcut -- siftcut --mcp
+claude mcp add --scope user siftcut -- <repo>/node_modules/.bin/tsx <repo>/packages/cli/src/index.ts --mcp
 ```
 
 Then ask it, in that folder: *"Use SiftCut to make a rough cut of ~/Footage/tripod-video."* It reads every clip
@@ -292,25 +320,20 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
 
 ## Development
 
-From source: install pnpm (`npm install -g pnpm`), clone this repo, then
+After [Install](#install):
 
 ```sh
-pnpm install
-pnpm siftcut doctor  # every command as `pnpm siftcut <command>`
 pnpm test            # builds generated test footage on first run, then runs the suite
 pnpm typecheck
 pnpm fixtures        # rebuild the generated footage (23.976–60 fps, VFR, silence, black, misfire, retakes, HLG, …)
 pnpm build:npm       # the installable package, in dist/npm (cd dist/npm && npm pack makes a file to install)
 ```
 
-For the AI director from source, register it with
-`claude mcp add --scope user siftcut -- <repo>/node_modules/.bin/tsx <repo>/packages/cli/src/index.ts --mcp`.
-
 `packages/core` is the engine (a pure library); `packages/cli` is the command line, the MCP server and the review page.
 Notes for contributors and AI agents: [`CLAUDE.md`](CLAUDE.md).
 
-pnpm 10 reports `onnxruntime-node`'s install script as ignored: it only fetches GPU (CUDA) libraries, which SiftCut
-does not use; the CPU build is in the package.
+The build scripts pnpm 10 ignores: `onnxruntime-node`'s only fetches GPU (CUDA) libraries, which SiftCut does not use
+(the CPU build is in the package); `esbuild` and `protobufjs` work without theirs.
 
 ## License
 

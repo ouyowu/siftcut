@@ -34,3 +34,7 @@ describe("delivery check", () => {
     expect(deliverySection(t, [], null, clock)).toEqual([]);
   });
 });
+
+it("carries a minute that is only full after rounding", () => {
+  expect([59.98, 60, 0, 119.94, 125.3].map(clock)).toEqual(["1:00.0", "1:00.0", "0:00.0", "1:59.9", "2:05.3"]);
+});

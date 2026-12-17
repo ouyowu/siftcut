@@ -26,6 +26,7 @@ export * from "./takes/index.ts";
 export * from "./presets/index.ts";
 export * from "./plan/index.ts";
 export * from "./export/index.ts";
+export { clock } from "./export/review.ts";
 export * from "./director/index.ts";
 export * from "./review/index.ts";
 export * as color from "./color/index.ts";

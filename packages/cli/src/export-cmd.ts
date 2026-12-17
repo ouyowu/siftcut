@@ -23,12 +23,15 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   console.log(`${t.width}x${t.height}, ${time.toNumber(t.fps).toFixed(3)} fps, ${time.toNumber(time.framesToSeconds(t.duration, t.fps)).toFixed(1)}s, ${t.pieces.length} pieces, ${review} to review`);
   for (const w of warnings) console.log(`warning [${w.code}] ${w.message}`);
   for (const f of files) console.log(f);
-  if (files.some((f) => f.endsWith("timeline.xml") || f.endsWith("timeline.fcpxml")))
-    console.log(
-      "DaVinci Resolve and Final Cut Pro (timeline.fcpxml) import these files; Premiere Pro (timeline.xml) has not been tried: " +
-        "if you import it there, please say how it went (https://github.com/ouyowu/siftcut/issues, \"Editor import report\"). " +
-        "Once the film is finished, `siftcut compare` shows how much of this cut you kept.",
-    );
+  const wrote = (name: string) => files.some((f) => f.endsWith(name));
+  console.log("\nNext:");
+  if (wrote("preview.mp4")) console.log("  Watch preview.mp4; decisions.md says why each piece is there and what to check.");
+  if (wrote("timeline.fcpxml")) {
+    console.log(`  DaVinci Resolve: new project at ${time.toNumber(t.fps).toFixed(3)} fps, File > Import > Timeline > timeline.fcpxml.${wrote("timeline-markers.edl") ? " For the markers, right-click the timeline in the Media Pool: Timelines > Import > Timeline Markers from EDL > timeline-markers.edl." : ""}`);
+    console.log("  Final Cut Pro: File > Import > XML > timeline.fcpxml.");
+  }
+  if (wrote("timeline.xml")) console.log('  Premiere Pro: File > Import > timeline.xml. Not tried yet: please say how it went (https://github.com/ouyowu/siftcut/issues, "Editor import report").');
+  console.log("  Once the film is finished, `siftcut compare` shows how much of this cut you kept.");
 }
 
 export async function organizeCommand(manifest: string, opts: { lang?: string }) {

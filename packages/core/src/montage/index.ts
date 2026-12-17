@@ -499,6 +499,8 @@ export interface MontageOptions {
   /** Where the narrower frame goes on each shot (vertical from landscape); default: the local models. */
   reframer?: Reframer;
   modelsDir?: string;
+  /** Told before a model is downloaded. */
+  log?: (s: string) => void;
   createdAt?: string;
 }
 
@@ -599,7 +601,7 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
     const nearest = frames.reduce<(typeof frames)[number] | undefined>((a, f) => (!a || Math.abs(f.time - middle) < Math.abs(a.time - middle) ? f : a), undefined);
     const use = inside.length ? inside.filter((_, i) => inside.length <= MAX_FRAMES || [0, Math.floor(inside.length / 2), inside.length - 1].includes(i)) : nearest ? [nearest] : [];
     if (!use.length) continue;
-    reframer ??= await loadReframer({ modelsDir: o.modelsDir });
+    reframer ??= await loadReframer({ modelsDir: o.modelsDir, log: o.log });
     const placed = await reframer.place(use.map((f) => join(workDir, f.file)), width);
     if ("fit" in placed) {
       s.fit = placed.fit;
