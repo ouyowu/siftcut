@@ -1,5 +1,5 @@
 import { nearestStandardRate } from "../media/probe.ts";
-import type { CutPlan, CutSegment, Cutaway } from "../plan/schema.ts";
+import type { CutPlan, CutSegment, Cutaway, Zoom } from "../plan/schema.ts";
 import { add, cmp, div, framesToSeconds, fromSecondsFloat, mul, parseRational, rat, secondsToFrames, sub, toNumber, type Rational } from "../time/rational.ts";
 
 /** A source file as the timeline refers to it. */
@@ -58,6 +58,8 @@ export interface Piece {
   motion: "in" | "out" | null;
   /** Scaled by PUNCH_SCALE throughout: every second piece of a run of jump cuts. */
   punchIn?: true;
+  /** Pushes in on moments of the piece and back out (the plan's `zooms`), in frames from its start, in order. */
+  zooms?: { at: bigint; end: bigint; in: bigint; out: bigint; scale: number }[];
   /** A dissolve from the previous piece, in timeline frames (even, centred on the cut); 0n = a hard cut. */
   dissolveIn: bigint;
   /** Plays sentences (not footage without speech): its cuts must not clip words. */
@@ -86,9 +88,37 @@ export interface TimelineMusic {
   fadeOut?: bigint;
 }
 
+/** A short sound as a caption appears (the plan's `titleSounds`). */
+export interface TimelineSound {
+  at: bigint;
+  duration: bigint;
+  path: string;
+  channels: number;
+  sampleRate: number;
+  gainDb: number;
+}
+
+/** Text the editor draws (an FCPXML title): SiftCut only says what, where and how it looks. */
+export interface TimelineCaption {
+  /** Subtitles and titles are connected one above the other. */
+  kind: "subtitle" | "title";
+  at: bigint;
+  duration: bigint;
+  /** Parts in their own colour and size (× `size`). */
+  runs: { text: string; color: string; scale: number }[];
+  /** Font size and the middle's height above the frame's centre, in % of the frame's height. */
+  size: number;
+  y: number;
+  font: string;
+  /** Springs up (a little larger, then back) as it appears. */
+  pop: boolean;
+}
+
 export interface Timeline {
   name: string;
   music?: TimelineMusic[];
+  sounds?: TimelineSound[];
+  captions?: TimelineCaption[];
   /** B-roll on a second video track (the plan's cutaways), picture only, in timeline order, never overlapping. */
   overlays?: Piece[];
   /** Rendered titles (clips with alpha) on a third video track, in timeline order, never overlapping. */
@@ -181,7 +211,7 @@ function marker(s: CutSegment, at: bigint): TimelineMarker {
  * cut (and no fade) between them. Source and timeline run at the same speed whatever their frame rates.
  */
 export function buildTimeline(
-  plan: Pick<CutPlan, "segments" | "params"> & Partial<Pick<CutPlan, "cutaways">>,
+  plan: Pick<CutPlan, "segments" | "params"> & Partial<Pick<CutPlan, "cutaways" | "zooms">>,
   media: ReadonlyMap<string, ExportMedia>,
   /** `markerFor`: another marker for each segment (the rejects timeline, review.ts); `moreMarkers`: markers to add after it. */
   /**
@@ -293,7 +323,43 @@ export function buildTimeline(
     if (placed.some((v) => v.offset <= p.offset && v.offset + v.duration > p.offset)) return;
     p.punchIn = true;
   });
+  for (const p of pieces) if (!p.motion) placeZooms(p, plan.zooms ?? [], fps);
   return { name: o.name, fps, ...size, duration: offset, pieces, ...(placed.length && { overlays: placed }) };
+}
+
+/** The plan's zooms inside a piece: one it ends in does not move back out, one it begins in is there already. They take the place of a jump cut's punch-in. */
+function placeZooms(p: Piece, zooms: readonly Zoom[], fps: Rational): void {
+  const from = framesToSeconds(p.sourceFrame, p.media.fps);
+  const frame = (sec: number) => secondsToFrames(sub(fromSecondsFloat(sec), from), fps);
+  const length = (sec: number) => secondsToFrames(fromSecondsFloat(sec), fps);
+  const own: NonNullable<Piece["zooms"]> = [];
+  for (const z of zooms.filter((x) => x.clipId === p.media.clipId).sort((a, b) => a.start - b.start)) {
+    const [a, b] = [frame(z.start), frame(z.end)];
+    const at = [a, own.at(-1)?.end ?? 0n, 0n].reduce((x, y) => (y > x ? y : x));
+    const end = b < p.duration ? b : p.duration;
+    if (end - at < 4n) continue;
+    // A frame off is rounding: the zoom begins or ends with the piece.
+    const [there, stays] = [a < -1n, b > p.duration + 1n];
+    // Both moves share its time; with one of them outside the piece, the other may take all of it (a slow push in).
+    const room = there || stays ? end - at : (end - at) / 2n;
+    const move = (sec: number) => [length(sec), room].reduce((x, y) => (y < x ? y : x)) || 1n;
+    own.push({ at, end, in: there ? 0n : move(z.in), out: stays ? 0n : move(z.out), scale: z.scale });
+  }
+  if (!own.length) return;
+  p.zooms = own;
+  delete p.punchIn;
+}
+
+/** A piece's zooms as scale keyframes, in frames from its start. */
+export function zoomKeys(p: Piece): [bigint, number][] {
+  const keys: [bigint, number][] = [];
+  for (const z of p.zooms ?? []) {
+    if (z.in) keys.push([z.at, 1]);
+    keys.push([z.at + z.in, z.scale]);
+    keys.push([z.end - z.out, z.scale]);
+    if (z.out) keys.push([z.end, 1]);
+  }
+  return keys.filter(([at], i) => i === 0 || at > keys[i - 1]![0]);
 }
 
 /** Where a piece starts in its file, in seconds counted from the file's timecode. */

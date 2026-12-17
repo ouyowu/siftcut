@@ -1,3 +1,4 @@
+import { readOutline } from "../series/index.ts";
 import { existsSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -45,7 +46,7 @@ export async function loadContext(manifestPath: string): Promise<PlanContext> {
   for (const c of manifest.clips) if (c.status === "candidate" && c.transcript) transcripts.set(c.id, await readTranscript(join(workDir, c.transcript)));
   // Ranked again every time: takes.json may be older than the transcripts.
   const { takes } = await findTakes(manifestPath);
-  return { manifest, transcripts, takes: takes.groups };
+  return { manifest, transcripts, takes: takes.groups, outline: await readOutline(manifest.footageDir) };
 }
 
 /** Makes cut_plan.json from the manifest, transcripts, take ranking and edit_brief.json. */

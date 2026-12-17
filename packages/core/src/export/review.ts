@@ -156,16 +156,29 @@ export function cutawayMarkers(plan: Pick<CutPlan, "segments" | "cutaways">, ctx
       .map((c) => ({ title: `B-roll: ${name(c.clipId)} ${c.start.toFixed(1)}–${c.end.toFixed(1)}s`, note: c.reason, review: false, color: "BLUE" as const }));
 }
 
-/** A yellow marker on the first shot of each chapter of a montage. */
+/** The plan's chapters: a montage's, or one where each section of an episode begins. */
+export const chaptersOf = (plan: Pick<CutPlan, "segments" | "chapters">): NonNullable<CutPlan["chapters"]> =>
+  plan.chapters ?? plan.segments.flatMap((s, segment) => (s.section && !s.hook && s.section !== (plan.segments[segment - 1]?.hook ? undefined : plan.segments[segment - 1]?.section) ? [{ segment, title: s.section }] : []));
+
+/** chapters.txt: "0:00 Title" lines, as YouTube reads them from a description (the first at 0:00, each 10 s or more). */
+export function chapterLines(chapters: { at: number; title: string }[], opening: string): string | null {
+  const lines = chapters[0] && chapters[0].at >= 10 ? [{ at: 0, title: opening }, ...chapters] : chapters.map((c, i) => (i ? c : { ...c, at: 0 }));
+  const time = (s: number) => `${s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}` : Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
+  return lines.length ? `${lines.map((c) => `${time(c.at)} ${c.title}`).join("\n")}\n` : null;
+}
+
+/** A yellow marker on the first shot of each chapter. */
 export function chapterMarkers(plan: Pick<CutPlan, "segments" | "chapters">): (s: CutSegment) => Omit<TimelineMarker, "at">[] {
+  const note = plan.chapters ? "The shoot moves on here: another day, place or time of day." : "A section of the episode's outline begins.";
   return (s) =>
-    (plan.chapters ?? []).flatMap((c, n) => (plan.segments[c.segment] === s ? [{ title: `Chapter ${n + 1} · ${c.title}`, note: "The shoot moves on here: another day, place or time of day.", review: false, color: "YELLOW" as const }] : []));
+    chaptersOf(plan).flatMap((c, n) => (plan.segments[c.segment] === s ? [{ title: `Chapter ${n + 1} · ${c.title}`, note, review: false, color: "YELLOW" as const }] : []));
 }
 
 /** A montage's chapters with their place in the cut. */
 function chapterSection(plan: CutPlan, positions: number[]): string[] {
-  if (!plan.chapters?.length) return [];
-  return ["## Chapters", "", "Where the shoot moves on by 20 minutes or more (recording time as the camera wrote it). Yellow markers on the timeline.", "", ...plan.chapters.map((c, n) => `${n + 1}. ${clock(positions[c.segment] ?? 0)} — ${c.title}`), ""];
+  const chapters = chaptersOf(plan);
+  if (!chapters.length) return [];
+  return ["## Chapters", "", `${plan.chapters ? "Where the shoot moves on by 20 minutes or more (recording time as the camera wrote it)." : "The sections of the episode's outline."} Yellow markers on the timeline.`, "", ...chapters.map((c, n) => `${n + 1}. ${clock(positions[c.segment] ?? 0)} — ${c.title}`), ""];
 }
 
 /** The director's B-roll suggestions, in cut order: where, over which line, which shot and why. */

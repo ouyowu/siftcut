@@ -35,6 +35,8 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 | Shot search and tags (`tag`, `find`): **Beta** | 50 frames sampled from the Japan trip, judged by eye | top tag fits 35 of 50: food, rooms, streets, night, animals right; arcades, toys, expo booths, signs fall back to the nearest tag. The "unusable" score (**Experimental**) flagged 10 of them, none really unusable, so it only lowers a shot's chances |
 | Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback works in a real browser (seven changes of clip in a row); its sound and phone-width layout have not been checked |
 | Talking-head takes and retakes: **Experimental** | 25 lines said twice in the Japan trip (no deliberate retakes) | a line repeated in one breath ("咖啡咖啡") ranks above the clean one in 5 of 25; untested on real retakes |
+| A trip sorted into episodes and sections before cutting (`catalog`, [series](docs/series.md)): **Experimental** | one island trip: 238 clips, 289 min | catalogued in under 10 minutes and sorted into 4 episodes by an AI client; one episode cut by its outline. Tried on this one shoot only |
+| A lively, variety-show style cut (zooms, reaction titles, title sounds): **Experimental** | cuts from the same trip | zoom keyframes and titles come into Final Cut Pro and Resolve and stay editable there; no finished film has been made with it yet |
 | Final Cut Pro 13 | a 3-minute montage of a 139-clip island trip, a 10-minute talking cut, the sorted event (`organize`) | imported with no warning seen; clips, dissolves, markers, keyframes and keywords match in the XML it exports again. Muted shots played their camera sound; they are now written at −96 dB, which Final Cut kept in a seven-clip test. Nobody has listened to it there. Picture and HLG / log colours not checked |
 | Premiere Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve). Paths with Chinese, spaces, `&`, `%`, `<>`, `#`, `'` are written correctly in every format (checked, not imported) |
 | Markers (why each piece is there) | the Japan montage, Resolve 21 | not read from FCPXML; `timeline-markers.edl` brings all of them, in their colours, with notes |
@@ -145,6 +147,14 @@ focus, too dark. Each frame also gets a shot size (wide, medium, close-up). Mark
 as hints. On real travel footage most of these marks were wrong, so the montage only prefers other shots to them, never
 holds them back. Nothing is uploaded. Then `siftcut find ~/Footage/trip "dancers in costume"` finds shots by what they show
 (English, or a tag name such as 美食).
+
+### Optional: a whole trip, several films
+
+```sh
+siftcut catalog ~/Footage/trip -l en
+```
+
+Minutes for hundreds of clips: pictures and first words of everything. Your AI client then sorts it into episodes with sections, and each episode's cut is held to its outline, one subject after the other. **Experimental**: tried on one shoot. See [`docs/series.md`](docs/series.md).
 
 ### A montage in one command
 
@@ -315,7 +325,7 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
 
 ## Docs
 
-[Shooting](docs/shooting.md) · [edit presets](docs/presets.md) · [AI director](docs/mcp.md) ·
+[Shooting](docs/shooting.md) · [a trip into episodes](docs/series.md) · [edit presets](docs/presets.md) · [AI director](docs/mcp.md) ·
 [review page](docs/review.md) · [export](docs/export.md) · [compare with the finished film](docs/compare.md) · [colour](docs/color.md). 中文版：[`docs/zh/`](docs/zh/).
 
 ## Development

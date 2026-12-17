@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DROP_KINDS, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, subtitleLines, taiwanese, titlePieces, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
+import { DROP_KINDS, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, subtitleLines, taiwanese, timelineCaptions, titlePieces, zoomKeys, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
 import type { TakeGroup } from "../src/takes/schema.ts";
 import type { Sentence, Transcript } from "../src/transcribe/schema.ts";
 import { samplesAt } from "../src/export/timeline.ts";
@@ -191,6 +191,85 @@ describe.each(COMBINATIONS)("golden files: $name", (c) => {
   it("FCPXML", () => expect(toFcpxml(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.fcpxml`)));
   it("OTIO", () => expect(toOtio(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.otio`)));
   it("Premiere XML", () => expect(toXmeml(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.xml`)));
+});
+
+describe("a lively cut: zooms, titles the editor draws, title sounds", () => {
+  const zoom = (more: object) => ({ clipId: "hlg", start: 3, end: 8, scale: 1.3, in: 1, out: 1, reason: "The joke.", ...more });
+  const build = (zooms: object[], segments = [seg("hlg", 2, 12), seg("hlg", 13, 15)]) =>
+    buildTimeline({ ...planWith("16:9", segments), zooms } as CutPlan, MEDIA, { name: "t", fps: parseFps("25") });
+  const keys = (t: Timeline, i = 0) => zoomKeys(t.pieces[i]!).map(([at, v]) => [Number(at), v]);
+
+  it("pushes in, holds and moves back, in the piece's own frames", () => {
+    expect(keys(build([zoom({})]))).toEqual([[25, 1], [50, 1.3], [125, 1.3], [150, 1]]);
+    // A cut to the closer picture: one frame.
+    expect(keys(build([zoom({ in: 0 })])).slice(0, 2)).toEqual([[25, 1], [26, 1.3]]);
+    // From the piece's first frame, however its start in the file is rounded.
+    for (const start of [2, 2.01, 2.02]) expect(keys(build([zoom({ start, end: start + 5 })], [seg("hlg", start, start + 10)]))[0]).toEqual([0, 1]);
+    // Short: both moves share it.
+    expect(keys(build([zoom({ end: 4 })]))).toEqual([[25, 1], [37, 1.3], [38, 1.3], [50, 1]]);
+  });
+
+  it("keeps to the piece: a zoom that runs past its end stays in, one from before it is there already", () => {
+    expect(keys(build([zoom({ start: 2, end: 14, in: 10 })]))).toEqual([[0, 1], [250, 1.3]]);
+    const t = build([zoom({ start: 11, end: 14.5 })]);
+    expect(keys(t, 1)).toEqual([[0, 1.3], [12, 1.3], [37, 1]]);
+    // The second piece of a jump cut is punched in, unless it has a zoom.
+    expect(t.pieces[1]!.punchIn).toBeUndefined();
+    expect(build([]).pieces[1]!.punchIn).toBe(true);
+  });
+
+  it("writes titles the editor draws, coloured words and sounds, as Apple's DTD has them", () => {
+    const t = build([zoom({})]);
+    t.captions = timelineCaptions(
+      [
+        { kind: "place", text: "Kuala Lumpur & 吉隆坡", file: "", start: 0.5, end: 4 },
+        { kind: "reaction", text: "只要 59!", file: "", start: 3, end: 7, color: "pink" },
+      ],
+      [{ start: 10, end: 11.5, text: "馬來西亞的酒店更划算", highlight: ["馬來西亞"] }],
+      { font: "Some Font", subtitles: true },
+      t,
+    );
+    // One title at a time.
+    expect(t.captions.map((c) => [c.kind, Number(c.at), Number(c.duration)])).toEqual([["title", 13, 62], ["title", 75, 100], ["subtitle", 250, 38]]);
+    expect(t.captions[2]!.runs.map((r) => [r.text, r.scale])).toEqual([["馬來西亞", 1.3], ["的酒店更划算", 1]]);
+    t.sounds = [{ at: 75n, duration: 4n, path: "/sounds/pop.wav", channels: 2, sampleRate: 48000, gainDb: -11 }];
+    const xml = toFcpxml(t);
+    expect(xml).toContain("Kuala Lumpur &amp; 吉隆坡</text-style>");
+    expect(xml.match(/<title /g)).toHaveLength(3);
+    expect(xml).toMatch(/lane="-2"[^>]*audioRole="effects"/);
+    // The subtitle belongs to the second piece, in that piece's time (it starts at 13 s in the file).
+    const [, host, offset] = /<asset-clip [^>]*start="(\S+)s" duration="2s"[\s\S]*<title [^>]*lane="3" offset="(\S+)s"/.exec(xml)!;
+    expect(offset).toBe(host);
+  });
+
+  it("leaves subtitles off the timeline unless asked", () => {
+    const t = build([]);
+    expect(timelineCaptions([], [{ start: 1, end: 2, text: "hello" }], undefined, t)).toEqual([]);
+  });
+});
+
+it("lowers a loud shot without speech and leaves a quiet one as recorded", async () => {
+  const work = await mkdtemp(join(tmpdir(), "siftcut-loud-"));
+  try {
+    const clip = (name: string, volume: string) =>
+      execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=4", "-f", "lavfi", "-i", `sine=f=300:d=4,volume=${volume}`, "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", join(work, name)]);
+    // ffmpeg's sine is at −18 dBFS: +17 dB is a boat engine at full scale.
+    clip("boat.mp4", "17dB");
+    clip("quiet.mp4", "-12dB");
+    const { manifest, manifestPath } = await scanFolder(work, { workDir: join(work, "out") });
+    const plan = {
+      schema: "siftcut.cut_plan", version: 1, createdAt: "2026-12-17T00:00:00Z", briefPresetId: "vlog", targetDurationSec: null, totalDurationSec: 4,
+      params: createEditBrief("explainer", { topic: "t", audience: "beginner", pacing: "standard" }, { createdAt: "2026-12-17T00:00:00Z" }).params,
+      segments: manifest.clips.map((c) => ({ ...seg(c.id, 1, 3), sentenceIds: [] })), dropped: [], keepPauses: [], pauses: [],
+    };
+    await writeFile(join(work, "out", "cut_plan.json"), JSON.stringify(plan));
+    const { timeline } = await exportCutPlan(manifestPath, { preview: false, formats: ["fcpxml"] });
+    const gain = (id: string) => timeline.pieces.find((p) => p.media.clipId === id)!.media.gainDb;
+    expect(gain("boat")).toBeLessThan(-3);
+    expect(gain("quiet")).toBeUndefined();
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
 });
 
 it("has no golden files without a test", () => {
@@ -696,7 +775,7 @@ describe("exportCutPlan on generated footage", () => {
       ["place", "titles/place-Osaka.mov", 3],
       ["emphasis", `titles/emphasis-${word}.mov`, 2],
     ]);
-    expect(warnings.find((w) => w.code === "titles")?.message).toMatch(/^1 of 2 titles are not rendered yet/);
+    expect(warnings.find((w) => w.code === "titles")?.message).toMatch(/^1 of 2 titles are in timeline.fcpxml as text your editor draws/);
     // The place card from where its line is heard; the word after the line begins.
     const firstAt = toNumber(framesToSeconds(t.pieces.find((p) => p.media.clipId === first!.clipId && p.speech)!.offset, t.fps));
     expect(listed.titles[0]!.start).toBeGreaterThanOrEqual(firstAt);

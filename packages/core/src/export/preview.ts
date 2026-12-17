@@ -6,7 +6,7 @@ import { framesToSeconds, toNumber, toString } from "../time/rational.ts";
 import type { ToolPaths } from "../tools.ts";
 import { MOTION_SCALE, PUNCH_SCALE } from "../plan/schema.ts";
 import { mapLimit, run } from "../util/exec.ts";
-import { END_FADE_SEC, samplesAt, type Piece, type Timeline } from "./timeline.ts";
+import { END_FADE_SEC, samplesAt, zoomKeys, type Piece, type Timeline } from "./timeline.ts";
 import { secondsToFrames } from "../time/rational.ts";
 
 const LONG_SIDE = 1280;
@@ -20,7 +20,21 @@ const BYTES_PER_SAMPLE = 4;
  */
 function zoom(motion: "in" | "out", frames: bigint): string {
   const [a, b] = motion === "in" ? MOTION_SCALE : [MOTION_SCALE[1], MOTION_SCALE[0]];
-  const z = `(${a}+${(b - a).toFixed(4)}*in/${Math.max(1, Number(frames) - 1)})`;
+  return scaled(`(${a}+${(b - a).toFixed(4)}*in/${Math.max(1, Number(frames) - 1)})`);
+}
+
+/** Scale keyframes [frame, scale], straight lines between them; the first and last hold before and after. */
+function keyed(keys: readonly [bigint, number][]): string {
+  let z = String(keys.at(-1)![1]);
+  for (let i = keys.length - 1; i > 0; i--) {
+    const [[f0, v0], [f1, v1]] = [keys[i - 1]!, keys[i]!];
+    z = `if(lt(in,${f1}),${v0}+${(v1 - v0).toFixed(4)}*(in-${f0})/${f1 - f0},${z})`;
+  }
+  return scaled(`(if(lt(in,${keys[0]![0]}),${keys[0]![1]},${z}))`);
+}
+
+/** The frame enlarged around its middle by the expression `z`. */
+function scaled(z: string): string {
   const [l, r, top, bottom] = [`W/2-W/2/${z}`, `W/2+W/2/${z}`, `H/2-H/2/${z}`, `H/2+H/2/${z}`];
   return `perspective=x0='${l}':y0='${top}':x1='${r}':y1='${top}':x2='${l}':y2='${bottom}':x3='${r}':y3='${bottom}':interpolation=cubic:eval=frame`;
 }
@@ -129,7 +143,7 @@ export async function renderPreview(t: Timeline, o: RenderPreviewOptions): Promi
       const tail = dissolveIn(t.pieces[i + 1]) / 2n;
       if (!head && !tail) return p;
       const before = secondsToFrames(framesToSeconds(head, t.fps), p.media.fps);
-      return { ...p, sourceFrame: p.sourceFrame - before, offset: p.offset - head, duration: p.duration + head + tail };
+      return { ...p, sourceFrame: p.sourceFrame - before, offset: p.offset - head, duration: p.duration + head + tail, ...(p.zooms && { zooms: p.zooms.map((z) => ({ ...z, at: z.at + head, end: z.end + head })) }) };
     };
     await mapLimit(t.pieces, 2, async (p, i) => {
       await renderPiece(t, extended(p, i), { width, height, lut: await lutFor(p.media.clipId), video: name(i, "mov"), audio: name(i, "pcm") }, o);
@@ -176,9 +190,11 @@ export async function renderPreview(t: Timeline, o: RenderPreviewOptions): Promi
     const pictureInputs = (runs.length > 1 ? runs.length : 1) + overlays.length + titles.length;
     const songs = t.music ?? [];
     // The clips' own sound plays too unless none has any (a montage): a talking cut with a song under its teaser.
-    const own = !songs.length || t.pieces.some((p) => p.media.audioChannels > 0);
+    const effects = t.sounds ?? [];
+    const mix = songs.length + effects.length > 0;
+    const own = !mix || t.pieces.some((p) => p.media.audioChannels > 0);
     const pcm = ["-f", "s16le", "-ar", String(AUDIO_RATE), "-ac", "2", "-i", "audio.pcm"];
-    const sound = [...songs.flatMap((m) => ["-ss", seconds(m.start).toFixed(6), "-t", seconds(m.duration).toFixed(6), "-i", m.path]), ...(own && songs.length ? pcm : []), ...(songs.length ? [] : pcm)];
+    const sound = [...songs.flatMap((m) => ["-ss", seconds(m.start).toFixed(6), "-t", seconds(m.duration).toFixed(6), "-i", m.path]), ...effects.flatMap((s) => ["-i", s.path]), ...(own ? pcm : [])];
     const graph = [...fades];
     const overlayInputs = overlays.flatMap((_, i) => ["-i", `b${name(i, "mov")}`]);
     overlays.forEach((v, i) => {
@@ -194,7 +210,7 @@ export async function renderPreview(t: Timeline, o: RenderPreviewOptions): Promi
       joined = `u${i}`;
     });
     const filtered = fades.length > 0 || overlays.length > 0 || titles.length > 0;
-    if (songs.length) {
+    if (mix) {
       // The next piece carrying on in the same song (the teaser's, going on under the talk): no fades there, as in the
       // timeline; 10 ms against a click. They made a dip of 0.3 s on either side (REPORT-EP2-PEAK).
       const goesOn = (a?: (typeof songs)[number], b?: (typeof songs)[number]) => {
@@ -213,7 +229,11 @@ export async function renderPreview(t: Timeline, o: RenderPreviewOptions): Promi
             `${fadeIn ? `,afade=t=in:d=${fadeIn.toFixed(6)}` : ""},afade=t=out:st=${Math.max(0, d - fade).toFixed(6)}:d=${fade.toFixed(6)},adelay=${delay}|${delay}[s${k}]`,
         );
       });
-      const mixed = [...songs.map((_, k) => `[s${k}]`), ...(own ? [`[${pictureInputs + songs.length}:a:0]`] : [])];
+      effects.forEach((s, k) => {
+        const delay = Math.round(seconds(s.at) * 1000);
+        graph.push(`[${pictureInputs + songs.length + k}:a:0]aresample=${AUDIO_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${s.gainDb}dB,adelay=${delay}|${delay}[e${k}]`);
+      });
+      const mixed = [...songs.map((_, k) => `[s${k}]`), ...effects.map((_, k) => `[e${k}]`), ...(own ? [`[${pictureInputs + songs.length + effects.length}:a:0]`] : [])];
       // apad ends by itself at the cut's length: a bare apad after amix sometimes never stopped on ffmpeg 9.1, atrim
       // notwithstanding (HANG.md).
       graph.push(`${mixed.join("")}amix=inputs=${mixed.length}:normalize=0:duration=longest,apad=whole_dur=${seconds(t.duration).toFixed(6)},atrim=end=${seconds(t.duration).toFixed(6)}[sound]`);
@@ -223,7 +243,7 @@ export async function renderPreview(t: Timeline, o: RenderPreviewOptions): Promi
     const out = Math.min(END_FADE_SEC, end / 4);
     graph.push(
       `[${filtered ? joined : "0:v:0"}]fade=t=out:st=${(end - out).toFixed(6)}:d=${out.toFixed(6)}[vend]`,
-      `[${songs.length ? "sound" : `${pictureInputs}:a:0`}]afade=t=out:st=${(end - out).toFixed(6)}:d=${out.toFixed(6)}[aend]`,
+      `[${mix ? "sound" : `${pictureInputs}:a:0`}]afade=t=out:st=${(end - out).toFixed(6)}:d=${out.toFixed(6)}[aend]`,
     );
     await run(
       o.tools.ffmpeg,
@@ -276,7 +296,7 @@ async function renderPiece(
           [`scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv,split[fg][bg];[bg]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},boxblur=20:2[blurred];[blurred][fg]overlay=(W-w)/2:(H-h)/2`]
         : [`scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv`, `pad=${w}:${h}:-1:-1`]),
     "setsar=1",
-    ...(p.motion ? [zoom(p.motion, p.duration)] : []),
+    ...(p.motion ? [zoom(p.motion, p.duration)] : p.zooms ? [keyed(zoomKeys(p))] : []),
     ...(p.punchIn ? [`scale=iw*${PUNCH_SCALE}:ih*${PUNCH_SCALE}`, `crop=${w}:${h}`] : []),
     // Passed by bare file name with cwd = its directory, so the path never needs filtergraph escaping.
     ...(out.lut ? [`lut3d=file=${out.lut}`, "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709"] : []),

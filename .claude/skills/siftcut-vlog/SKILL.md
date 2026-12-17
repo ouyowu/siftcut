@@ -19,6 +19,10 @@ their language (Chinese or English). Commands are `siftcut …` when installed, 
 
 ## Steps
 
+0. **A whole trip, or more footage than one film needs: sort it first** — `siftcut catalog <folder> -l <language>`, look at
+   every sheet, then group the clips by subject into episodes and sections (`docs/series.md`; MCP `get_catalog` and
+   `save_series_plan`, or `siftcut series <folder> plan.json`). Show the user `series.md` before cutting. Each episode is
+   then a folder of its own for the steps below; never cut several subjects together just in the order they were shot.
 1. **Scan** — `siftcut scan <folder> --fix-vfr` (phone footage is often variable frame rate). Blur, exposure, scenes,
    contact sheets; HDR / log footage is measured after conversion.
 2. **Tag** — `siftcut tag <folder>` (`--lang zh` for Chinese output). A local CLIP model tags every scene frame and

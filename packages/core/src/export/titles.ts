@@ -1,12 +1,12 @@
-import type { CutPlan, Title } from "../plan/schema.ts";
+import type { CaptionStyle, CutPlan, Title } from "../plan/schema.ts";
 import { framesToSeconds, fromSecondsFloat, secondsToFrames, toNumber, toString } from "../time/rational.ts";
 import type { Transcript } from "../transcribe/schema.ts";
-import type { ExportMedia, Piece, Timeline } from "./timeline.ts";
+import type { ExportMedia, Piece, Timeline, TimelineCaption } from "./timeline.ts";
 
 /** Rendered titles (clips with alpha) are looked for here, in the work folder, under the names titles.json gives. */
 export const TITLES_DIR = "titles";
 /** How long a title stays up, in seconds. */
-export const TITLE_SEC: Record<Title["kind"], number> = { place: 3, emphasis: 2 };
+export const TITLE_SEC: Record<Title["kind"], number> = { place: 3, emphasis: 2, reaction: 4 };
 
 const WORDS = new Intl.Segmenter("zh", { granularity: "word" });
 const CJK = /[぀-ヿ㐀-鿿가-힯]/;
@@ -110,11 +110,13 @@ export interface Cue {
   start: number;
   end: number;
   text: string;
+  /** Words of it to show larger and in colour. */
+  highlight?: string[];
 }
 
 /** Every kept line, in cut order, as subtitles: its lines spread over the time it is heard, by length. */
 export function subtitleCues(plan: Pick<CutPlan, "segments" | "subtitles">, transcripts: ReadonlyMap<string, Transcript>, t: Timeline, convert: (s: string) => string = (s) => s): Cue[] {
-  const fixed = new Map((plan.subtitles ?? []).map((f) => [`${f.clipId}/${f.sentenceId}`, f.text]));
+  const fixed = new Map((plan.subtitles ?? []).map((f) => [`${f.clipId}/${f.sentenceId}`, f]));
   const seen = new Set<string>();
   const cues: Cue[] = [];
   for (const s of plan.segments) {
@@ -125,13 +127,14 @@ export function subtitleCues(plan: Pick<CutPlan, "segments" | "subtitles">, tran
       if (seen.has(key) || !sentence) continue;
       seen.add(key);
       const span = heardAt(t, s.clipId, sentence.start, sentence.end);
-      const lines = subtitleLines(convert(fixed.get(key) ?? sentence.text));
+      const lines = subtitleLines(convert(fixed.get(key)?.text ?? sentence.text));
+      const highlight = fixed.get(key)?.highlight?.map(convert);
       if (!span || !lines.length) continue;
       const total = lines.reduce((n, l) => n + l.length, 0);
       let at = span[0];
       for (const l of lines) {
         const end = at + ((span[1] - span[0]) * l.length) / total;
-        cues.push({ start: at, end, text: l });
+        cues.push({ start: at, end, text: l, ...(highlight && { highlight: highlight.filter((h) => l.includes(h)) }) });
         at = end;
       }
     }
@@ -154,22 +157,38 @@ export interface PlacedTitle {
   file: string;
   start: number;
   end: number;
+  color?: Title["color"];
 }
 
-/** The plan's titles on the timeline: a place card from where its line is first heard, an emphasis word where the line says it (by its place in the line's text). */
+/** Where a moment of a clip (seconds in the file) is seen in the cut, in timeline seconds; B-roll aside. */
+function seenAt(t: Timeline, clipId: string, at: number): number | null {
+  for (const p of t.pieces) {
+    const from = sec(p.sourceFrame, { fps: p.media.fps });
+    if (p.media.clipId === clipId && from <= at + 0.001 && at < from + sec(p.duration, t)) return sec(p.offset, t) + Math.max(0, at - from);
+  }
+  return null;
+}
+
+/** The plan's titles on the timeline: from where their line is first heard (an emphasis word where the line says it, by its place in the line's text), or at their moment of a shot. */
 export function placeTitles(plan: Pick<CutPlan, "titles">, transcripts: ReadonlyMap<string, Transcript>, t: Timeline, convert: (s: string) => string = (s) => s): PlacedTitle[] {
   const length = sec(t.duration, t);
   const placed: PlacedTitle[] = [];
   for (const title of plan.titles ?? []) {
-    const sentence = transcripts.get(title.over.clipId)?.sentences.find((x) => x.id === title.over.sentenceId);
-    const span = sentence && heardAt(t, title.over.clipId, sentence.start, sentence.end);
-    if (!sentence || !span) continue;
-    const plain = (s: string) => s.replace(/[\s，。！？、,.!?]/g, "").toLowerCase();
-    const where = title.kind === "emphasis" ? plain(sentence.text).indexOf(plain(title.text)) : -1;
-    const start = where > 0 ? span[0] + ((span[1] - span[0]) * where) / plain(sentence.text).length : span[0];
+    const { over } = title;
+    let start: number | null;
+    if ("at" in over) start = seenAt(t, over.clipId, over.at);
+    else {
+      const sentence = transcripts.get(over.clipId)?.sentences.find((x) => x.id === over.sentenceId);
+      const span = sentence && heardAt(t, over.clipId, sentence.start, sentence.end);
+      if (!sentence || !span) continue;
+      const plain = (s: string) => s.replace(/[\s，。！？、,.!?]/g, "").toLowerCase();
+      const where = title.kind === "emphasis" ? plain(sentence.text).indexOf(plain(title.text)) : -1;
+      start = where > 0 ? span[0] + ((span[1] - span[0]) * where) / plain(sentence.text).length : span[0];
+    }
+    if (start === null) continue;
     const text = convert(title.text);
     const name = `${title.kind}-${text.replace(/[\\/:*?"<>|\s]+/g, "_")}.mov`;
-    placed.push({ kind: title.kind, text, file: `${TITLES_DIR}/${name}`, start, end: Math.min(length, start + TITLE_SEC[title.kind]) });
+    placed.push({ kind: title.kind, text, file: `${TITLES_DIR}/${name}`, start, end: Math.min(length, start + (title.sec ?? TITLE_SEC[title.kind])), ...(title.color && { color: title.color }) });
   }
   return placed.sort((a, b) => a.start - b.start);
 }
@@ -202,4 +221,42 @@ export function titlePieces(titles: { title: PlacedTitle; media: ExportMedia }[]
     if (next && p.offset + p.duration > next.offset) p.duration = next.offset - p.offset;
   });
   return pieces.filter((p) => p.duration > 0n);
+}
+
+/** Colours of the titles the editor draws. */
+const COLORS = { yellow: "#FFDD3C", pink: "#FF5C85", orange: "#FF9426", green: "#3DD68C", white: "#FFFFFF" } as const;
+/** Reactions without a colour of their own take these in turn. */
+const TURN = ["yellow", "pink", "orange", "green"] as const;
+/** A font every Mac has, with Chinese. */
+const DEFAULT_FONT = "PingFang SC";
+/** A highlighted word's size against the rest of its subtitle. */
+const HIGHLIGHT_SCALE = 1.3;
+/** Size and height above the frame's centre, in % of its height: clear of faces at the top, subtitles at the bottom. */
+const LAYOUT: Record<Title["kind"] | "subtitle", { size: number; y: number }> = { place: { size: 5.2, y: 36 }, emphasis: { size: 7, y: 25 }, reaction: { size: 7, y: 25 }, subtitle: { size: 4.6, y: -39 } };
+
+/** A subtitle's text split at its highlighted words. */
+function runsOf(text: string, highlight: readonly string[]): TimelineCaption["runs"] {
+  const words = [...new Set(highlight)].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const parts = words.length ? text.split(new RegExp(`(${words.join("|")})`)) : [text];
+  return parts.flatMap((part, i) => (part ? [{ text: part, color: i % 2 ? COLORS.yellow : COLORS.white, scale: i % 2 ? HIGHLIGHT_SCALE : 1 }] : []));
+}
+
+/** Titles without a rendered clip, and the subtitles when asked for, as text the editor draws. */
+export function timelineCaptions(titles: readonly PlacedTitle[], cues: readonly Cue[], style: CaptionStyle | undefined, t: Timeline): TimelineCaption[] {
+  const frame = (s: number) => secondsToFrames(fromSecondsFloat(s), t.fps);
+  const font = style?.font ?? DEFAULT_FONT;
+  let turn = 0;
+  const all = [
+    ...titles.map((x): TimelineCaption => {
+      const color = COLORS[x.color ?? (x.kind === "reaction" ? TURN[turn++ % TURN.length]! : "yellow")];
+      return { kind: "title", at: frame(x.start), duration: frame(x.end) - frame(x.start), runs: [{ text: x.text, color, scale: 1 }], ...LAYOUT[x.kind], font, pop: true };
+    }),
+    ...(style?.subtitles ? cues : []).map((c): TimelineCaption => ({ kind: "subtitle", at: frame(c.start), duration: frame(c.end) - frame(c.start), runs: runsOf(c.text, c.highlight ?? []), ...LAYOUT.subtitle, font, pop: false })),
+  ].sort((a, b) => Number(a.at - b.at));
+  // One at a time of each kind: each gives way to the next.
+  for (const [i, c] of all.entries()) {
+    const next = all.slice(i + 1).find((x) => x.kind === c.kind);
+    if (next && c.at + c.duration > next.at) c.duration = next.at - c.at;
+  }
+  return all.filter((c) => c.duration > 0n);
 }

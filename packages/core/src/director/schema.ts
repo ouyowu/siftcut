@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CutawaySchema, KeepPauseSchema, SubtitleFixSchema, TitleSchema } from "../plan/schema.ts";
+import { CaptionStyleSchema, CutawaySchema, KeepPauseSchema, SubtitleFixSchema, TitleSchema, TitleSoundsSchema, ZoomSchema } from "../plan/schema.ts";
 
 // What the director (the AI client) writes. It names sentences and gives reasons; SiftCut works out every time.
 
@@ -67,6 +67,8 @@ export const DirectionSchema = z.strictObject({
         ),
         end: Seconds.optional().describe("With start: seconds in the clip."),
         reason: Reason,
+        section: z.string().optional().describe("In an episode of a series (get_project has its outline): the title of the section this plays in. Sections play in the outline's order, each finished before the next."),
+        hook: z.boolean().optional().describe("In an episode: one of the opening shots before the first section (10–15 s in all), from any section."),
         confidence: z.number().min(0).max(1).describe("Below 0.6 is marked for review."),
         review: z.boolean().optional().describe("Mark it for review whatever the confidence."),
         teaser: z
@@ -102,12 +104,18 @@ export const DirectionSchema = z.strictObject({
     .array(TitleSchema)
     .default([])
     .describe(
-      'Captions over kept lines, rendered later as animated text on a third video track. "place": a place card (2–6 characters or words: a city, a shop, a sight) when the film arrives somewhere, at most one per place, from what is said or seen there. "emphasis": a word or short phrase the line actually says (copied as it should read, so it can be found in the line), for a joke, a reaction, a price or a verdict; at most about one a minute.',
+      'Captions over kept lines, rendered later as animated text on a third video track. "place": a place card (2–6 characters or words: a city, a shop, a sight) when the film arrives somewhere, at most one per place, from what is said or seen there. "emphasis": a word or short phrase the line actually says (copied as it should read, so it can be found in the line), for a joke, a reaction, a price or a verdict; at most about one a minute. "reaction": a short comment of your own on what just happened (a joke, a surprise, a price), only when the user wants a variety-show style. `over` is a kept line, or { clipId, at } for a moment of a shot (seconds in the clip).',
     ),
+  zooms: z
+    .array(ZoomSchema)
+    .default([])
+    .describe("The camera pushed in on a moment and back out, in seconds of the clip: 1.25–1.35 on a face for a joke, a surprise or the point of a line, 1.12–1.2 for information, 1.08 across a view; hold 3–10 s. Only when the user wants a lively or variety-show style; 4K footage in a 1080p cut loses nothing."),
+  captionStyle: CaptionStyleSchema.optional().describe("font: the name of an installed font for the titles the editor draws. subtitles: true puts every subtitle on the timeline as an editable title, its highlighted words larger and in colour."),
+  titleSounds: TitleSoundsSchema.optional().describe("Absolute paths of the user's own short sound files, played as each caption of that kind appears. Ask the user for them; never invent a path."),
   subtitles: z
     .array(SubtitleFixSchema)
     .default([])
-    .describe("Only for kept lines whose transcript text is wrong (a misheard word, a name, a missing full stop): the text the subtitle should show. Every kept line is subtitled; the others use the transcript as it is."),
+    .describe("Only for kept lines whose transcript text is wrong (a misheard word, a name, a missing full stop): the text the subtitle should show. Every kept line is subtitled; the others use the transcript as it is. highlight: one or two words of the line that carry it (a place, a price, the punch line), as the subtitle writes them."),
   clips: z
     .array(z.string())
     .min(1)

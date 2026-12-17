@@ -1,7 +1,7 @@
 import { basename, extname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { add, frameDuration, framesToSeconds, fromSecondsFloat, secondsToFrames, toFcpxmlTime, toNumber, type Rational } from "../time/rational.ts";
-import { END_FADE_SEC, sameRate, sourceStart, type ExportMedia, type Piece, type Timeline, type TimelineMusic } from "./timeline.ts";
+import { END_FADE_SEC, sameRate, sourceStart, zoomKeys, type ExportMedia, type Piece, type Timeline, type TimelineCaption, type TimelineMusic } from "./timeline.ts";
 import { MOTION_SCALE, PUNCH_SCALE } from "../plan/schema.ts";
 
 /**
@@ -85,6 +85,7 @@ export function toFcpxml(t: Timeline): string {
   // A montage's songs: audio-only assets, each connected (lane -1) below the shot playing when it starts, as Final Cut
   // Pro stores music under a storyline.
   const songAssets = new Map<string, string>();
+  const hostOf = (at: bigint) => t.pieces.find((p) => p.offset <= at && at < p.offset + p.duration) ?? t.pieces[0]!;
   const songs = (t.music ?? []).map((m) => {
     if (!songAssets.has(m.path)) {
       songAssets.set(m.path, `r${resources.length + 1}`);
@@ -96,9 +97,31 @@ export function toFcpxml(t: Timeline): string {
         ),
       );
     }
-    const host = t.pieces.find((p) => p.offset <= m.at && m.at < p.offset + p.duration) ?? t.pieces[0]!;
-    return { id: songAssets.get(m.path)!, m, host };
+    return { id: songAssets.get(m.path)!, m, host: hostOf(m.at) };
   });
+  // Short sounds with the captions, a lane below the songs.
+  const sounds = (t.sounds ?? []).map((s) => {
+    if (!songAssets.has(s.path)) {
+      songAssets.set(s.path, `r${resources.length + 1}`);
+      resources.push(
+        element(
+          "asset",
+          { id: songAssets.get(s.path)!, name: basename(s.path, extname(s.path)), start: "0s", duration: time(s.duration, t.fps), hasAudio: 1, audioSources: 1, audioChannels: s.channels, audioRate: s.sampleRate },
+          [element("media-rep", { kind: "original-media", src: pathToFileURL(s.path).href })],
+        ),
+      );
+    }
+    return { id: songAssets.get(s.path)!, s, host: hostOf(s.at) };
+  });
+  const captions = (t.captions ?? []).map((c, i) => ({ c, i, host: hostOf(c.at) }));
+  let titleRef: string | null = null;
+  const basicTitle = () => {
+    if (!titleRef) {
+      titleRef = `r${resources.length + 1}`;
+      resources.push(element("effect", { id: titleRef, name: "Basic Title", uid: ".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti" }));
+    }
+    return titleRef;
+  };
 
   const within = (p: Piece) => (v: Piece) => v.offset >= p.offset && v.offset < p.offset + p.duration;
   /**
@@ -108,7 +131,7 @@ export function toFcpxml(t: Timeline): string {
    */
   const startOf = (p: Piece): Rational => {
     const start = sourceStart(p);
-    if (!songs.some((x) => x.host === p) && ![...(t.overlays ?? []), ...(t.titles ?? [])].some(within(p))) return start;
+    if (![...songs, ...sounds, ...captions].some((x) => x.host === p) && ![...(t.overlays ?? []), ...(t.titles ?? [])].some(within(p))) return start;
     return framesToSeconds(secondsToFrames(start, t.fps), t.fps);
   };
 
@@ -130,18 +153,16 @@ export function toFcpxml(t: Timeline): string {
     // A push in or pull out: the scale keyframed from the piece's first frame to its end, in the clip's own time.
     const [from, to] = p.motion === "out" ? [MOTION_SCALE[1], MOTION_SCALE[0]] : MOTION_SCALE;
     const scale = (v: number) => `${v} ${v}`;
-    if (moved || p.motion || p.punchIn)
+    const keys: [bigint, number][] = p.motion ? [[0n, from], [p.duration, to]] : zoomKeys(p);
+    if (moved || keys.length || p.punchIn)
       children.push(
         element(
           "adjust-transform",
-          { ...(moved && { position: `${((0.5 - p.frameX) * (m.width / m.height) * 100).toFixed(3)} 0` }), ...(p.motion ? { scale: scale(from) } : p.punchIn && { scale: scale(PUNCH_SCALE) }) },
-          p.motion
+          { ...(moved && { position: `${((0.5 - p.frameX) * (m.width / m.height) * 100).toFixed(3)} 0` }), ...(keys.length ? { scale: scale(keys[0]![1]) } : p.punchIn && { scale: scale(PUNCH_SCALE) }) },
+          keys.length
             ? [
-                element("param", { name: "scale", value: scale(from) }, [
-                  element("keyframeAnimation", {}, [
-                    element("keyframe", { time: toFcpxmlTime(start), value: scale(from), curve: "linear" }),
-                    element("keyframe", { time: toFcpxmlTime(add(start, framesToSeconds(p.duration, t.fps))), value: scale(to), curve: "linear" }),
-                  ]),
+                element("param", { name: "scale", value: scale(keys[0]![1]) }, [
+                  element("keyframeAnimation", {}, keys.map(([at, v]) => element("keyframe", { time: toFcpxmlTime(add(start, framesToSeconds(at, t.fps))), value: scale(v), curve: "linear" }))),
                 ]),
               ]
             : [],
@@ -169,6 +190,12 @@ export function toFcpxml(t: Timeline): string {
     if (!lane) for (const v of (t.overlays ?? []).filter(within(p))) children.push(clip(v, 1, p));
     // Titles above the B-roll (lane 2), placed the same way.
     if (!lane) for (const v of (t.titles ?? []).filter(within(p))) children.push(clip(v, 2, p));
+    if (!lane) {
+      const offset = (at: bigint) => toFcpxmlTime(add(start, framesToSeconds(at - p.offset, t.fps)));
+      for (const { id, s } of sounds.filter((x) => x.host === p))
+        children.push(element("asset-clip", { ref: id, lane: -2, offset: offset(s.at), name: basename(s.path, extname(s.path)), start: "0s", duration: time(s.duration, t.fps), audioRole: "effects" }, s.gainDb ? [element("adjust-volume", { amount: `${s.gainDb}dB` })] : []));
+      for (const { c, i } of captions.filter((x) => x.host === p)) children.push(title(c, i, basicTitle(), offset(c.at), t));
+    }
     for (const mk of p.markers) {
       children.push(
         element("marker", {
@@ -220,6 +247,32 @@ export function toFcpxml(t: Timeline): string {
   const event = element("event", { name: t.name }, [element("project", { name: t.name }, [sequence])]);
   const root = element("fcpxml", { version: "1.10" }, [element("resources", {}, resources), element("library", {}, [event])]);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n\n${root}\n`;
+}
+
+const rgba = (hex: string) => `${[1, 3, 5].map((i) => +(parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(4)).join(" ")} 1`;
+
+/**
+ * A caption as Final Cut Pro's own Basic Title, so the editor draws it and it can be retyped there: each part in its
+ * colour and size, outlined in black. A title springs up as it appears: its size, a fifth larger, its size. It starts at
+ * its own size because DaVinci Resolve 21 keeps only a title's first keyframe (springing up from 0.3 left it at a third).
+ */
+function title(c: TimelineCaption, i: number, ref: string, offset: string, t: Timeline): string {
+  const style = (k: number) => `ts${i + 1}-${k + 1}`;
+  // Sizes are for a frame 1080 high, whatever the timeline's.
+  const size = (scale: number) => +((c.size * 1080 * scale) / 100).toFixed(1);
+  const at = (sec: number) => toFcpxmlTime(framesToSeconds(secondsToFrames(fromSecondsFloat(sec), t.fps), t.fps));
+  const spring = c.pop && toNumber(framesToSeconds(c.duration, t.fps)) > 0.6;
+  return element("title", { ref, lane: c.kind === "subtitle" ? 3 : 4, offset, name: c.runs.map((r) => r.text).join(""), start: "0s", duration: toFcpxmlTime(framesToSeconds(c.duration, t.fps)), role: c.kind === "subtitle" ? "titles.subtitles" : "titles.titles" }, [
+    `<text>${c.runs.map((r, k) => `<text-style ref="${style(k)}">${escape(r.text)}</text-style>`).join("")}</text>`,
+    ...c.runs.map((r, k) =>
+      element("text-style-def", { id: style(k) }, [
+        element("text-style", { font: c.font, fontSize: size(r.scale), fontColor: rgba(r.color), bold: 1, strokeColor: "0 0 0 1", strokeWidth: -8, shadowColor: "0 0 0 0.6", shadowOffset: "4 315", alignment: "center" }),
+      ]),
+    ),
+    element("adjust-transform", { position: `0 ${c.y}` }, spring
+      ? [element("param", { name: "scale", value: "1 1" }, [element("keyframeAnimation", {}, ([[0, 1], [0.12, 1.2], [0.32, 1]] as const).map(([s, v]) => element("keyframe", { time: at(s), value: `${v} ${v}`, curve: "linear" })))])]
+      : []),
+  ]);
 }
 
 /**

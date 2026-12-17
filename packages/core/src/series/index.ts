@@ -1,0 +1,198 @@
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, extname, join, resolve } from "node:path";
+import { noopProgress, type ProgressHandler } from "../events.ts";
+import { localRecordingTime, resolveCreationTime } from "../media/creation-time.ts";
+import { discoverMedia, makeClipIds } from "../media/discover.ts";
+import { probeMedia } from "../media/probe.ts";
+import { checkSiftcutHome, defaultWorkDir } from "../paths.ts";
+import { resolveToolPaths, type ToolPaths } from "../tools.ts";
+import { defaultModel } from "../transcribe/index.ts";
+import { ensureModel } from "../transcribe/models.ts";
+import { dropKnownHallucinations, dropSoundTags, joinText, runWhisper } from "../transcribe/whisper.ts";
+import { mapLimit, run } from "../util/exec.ts";
+import { checkSeries, type SeriesProblem } from "./check.ts";
+import { CatalogSchema, EpisodeSchema, SeriesInputSchema, SeriesPlanSchema, type Catalog, type CatalogClip, type Episode, type SeriesInput, type SeriesPlan } from "./schema.ts";
+
+export * from "./schema.ts";
+export { checkOutline, checkSeries, type SeriesProblem } from "./check.ts";
+
+/*
+ * Before the cut: what is all this footage, which films are in it, and what is each part of them about? A trip's folder
+ * goes to a catalogue (three pictures and the first words of every clip, in recording order, minutes for hundreds of
+ * clips), the director sorts it into episodes and sections, and each episode becomes a folder of its own with its outline.
+ */
+
+/** In the footage's work folder. */
+export const SERIES_DIR = "series";
+export const CATALOG_FILE = "catalog.json";
+export const SERIES_PLAN_FILE = "series_plan.json";
+/** In an episode's folder, beside the links to its clips: its part of the series plan. */
+export const OUTLINE_FILE = "outline.json";
+
+const [COLS, ROWS] = [3, 8];
+const FRAMES = [0.15, 0.5, 0.85];
+const LISTEN_SEC = 30;
+
+export const seriesDir = (footageDir: string) => join(defaultWorkDir(footageDir), SERIES_DIR);
+
+export interface CatalogOptions {
+  /** The language spoken: each clip's first half minute is transcribed. Absent: not listened to. */
+  language?: string;
+  tools?: Partial<ToolPaths>;
+  onProgress?: ProgressHandler;
+}
+
+/** Looks at every video under `footageDir` (folders inside it too) without scanning it; the footage is only read. */
+export async function makeCatalog(footageDir: string, o: CatalogOptions = {}): Promise<{ catalog: Catalog; path: string }> {
+  checkSiftcutHome();
+  const dir = resolve(footageDir);
+  const tools = resolveToolPaths(o.tools);
+  const emit = o.onProgress ?? noopProgress;
+  const found = await discoverMedia(dir, { recursive: true });
+  if (!found.length) throw new Error(`No video files in ${dir}.`);
+  const ids = makeClipIds(found.map((f) => f.relPath));
+  const now = Date.now();
+  const probed = (
+    await mapLimit(found, 6, async (f, i) => {
+      const info = await probeMedia(f.path, tools).catch(() => null);
+      if (!info?.video || !(info.durationSec > 0)) return null;
+      return { id: ids[i]!, f, info, created: resolveCreationTime(info.formatTags, [info.video.tags, info.audio?.tags], { now, mtimeMs: f.mtimeMs }) };
+    })
+  ).filter((x) => x !== null);
+  // Cameras write UTC; file names often hold the local time. Their usual difference puts every clip on the place's clock.
+  const named = (x: (typeof probed)[number]) => (/(?:^|\D)20\d{6}_?\d{6}/.test(basename(x.f.path)) ? localRecordingTime(x.f.path, { valid: false, value: null } as never) : null);
+  const ms = (local: string) => Date.parse(`${local.replace(" ", "T")}:00Z`);
+  const offsets = probed.flatMap((x) => (x.created.valid && x.created.value && named(x) ? [Math.round((ms(named(x)!) - Date.parse(x.created.value)) / 900_000) * 900_000] : [])).sort((a, b) => a - b);
+  const offset = offsets[Math.floor(offsets.length / 2)] ?? 0;
+  const when = (x: (typeof probed)[number]): number | null => (x.created.valid && x.created.value ? Date.parse(x.created.value) + offset : named(x) ? ms(named(x)!) : null);
+  const inOrder = probed.map((x) => ({ ...x, at: when(x) })).sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.id.localeCompare(b.id));
+
+  const out = seriesDir(dir);
+  await rm(join(out, "sheets"), { recursive: true, force: true });
+  await mkdir(join(out, "sheets"), { recursive: true });
+  const tmp = await mkdtemp(join(tmpdir(), "siftcut-catalog-"));
+  try {
+    const copies = new Map<string, string>();
+    const clips: CatalogClip[] = inOrder.map((x, i) => {
+      const same = `${x.f.sizeBytes}/${x.info.durationSec}`;
+      const copyOf = copies.get(same);
+      if (!copyOf) copies.set(same, x.id);
+      return {
+        id: x.id, file: x.f.path, relPath: x.f.relPath, durationSec: x.info.durationSec,
+        recordedAt: x.at === null ? null : new Date(x.at).toISOString().slice(0, 16).replace("T", " "),
+        hasAudio: !!x.info.audio, sheet: Math.floor(i / (COLS * ROWS)) + 1, tile: (i % (COLS * ROWS)) + 1, opening: null, ...(copyOf && { copyOf }),
+      };
+    });
+    let done = 0;
+    await mapLimit(clips, 4, async (c, i) => {
+      const strip = join(tmp, `${String(i % (COLS * ROWS)).padStart(2, "0")}-${c.sheet}.png`);
+      const size = "scale=212:120:force_original_aspect_ratio=decrease,pad=212:120:-1:-1:color=0x202020,setsar=1";
+      const inputs = FRAMES.flatMap((p) => ["-ss", Math.max(0, Math.min(c.durationSec - 0.2, c.durationSec * p)).toFixed(2), "-i", c.file]);
+      await run(tools.ffmpeg, ["-nostdin", "-v", "error", "-y", ...inputs, "-filter_complex", `${FRAMES.map((_, k) => `[${k}:v:0]${size}[v${k}]`).join(";")};${FRAMES.map((_, k) => `[v${k}]`).join("")}hstack=${FRAMES.length},pad=iw+12:ih+10:6:5:color=0x000000`, "-frames:v", "1", strip]).catch(() =>
+        run(tools.ffmpeg, ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=0x401010:s=648x130", "-frames:v", "1", strip]),
+      );
+      emit({ type: "progress", stage: "pictures", done: ++done, total: clips.length, item: c.relPath });
+    });
+    const sheets: string[] = [];
+    for (let s = 1; s <= (clips.at(-1)?.sheet ?? 0); s++) {
+      const n = clips.filter((c) => c.sheet === s).length;
+      const file = `sheets/sheet-${String(s).padStart(2, "0")}.jpg`;
+      // Numbered as ffmpeg's image reader wants them, from 00.
+      await run(tools.ffmpeg, ["-nostdin", "-v", "error", "-y", "-start_number", "0", "-i", join(tmp, `%02d-${s}.png`), "-vf", `tile=${COLS}x${Math.ceil(n / COLS)}`, "-frames:v", "1", "-q:v", "4", join(out, file)]);
+      sheets.push(file);
+    }
+    if (o.language) {
+      const modelPath = await ensureModel(defaultModel(o.language), { log: (message) => emit({ type: "log", level: "info", message }) });
+      const heard = clips.filter((c) => c.hasAudio && !c.copyOf && c.durationSec >= 2);
+      let listened = 0;
+      await mapLimit(heard, 2, async (c) => {
+        const wav = join(tmp, `${c.id}.wav`);
+        await run(tools.ffmpeg, ["-nostdin", "-v", "error", "-y", "-t", String(LISTEN_SEC), "-i", c.file, "-vn", "-ac", "1", "-ar", "16000", wav]);
+        const words = dropKnownHallucinations(dropSoundTags(await runWhisper(wav, tools, { modelPath, language: o.language! })));
+        const text = words.reduce((t, w) => joinText(t, w.text), "").trim();
+        c.opening = text ? (text.length > 160 ? `${text.slice(0, 160)}…` : text) : null;
+        await rm(wav, { force: true });
+        emit({ type: "progress", stage: "listening", done: ++listened, total: heard.length, item: c.relPath });
+      });
+    }
+    const catalog = CatalogSchema.parse({ schema: "siftcut.catalog", version: 1, footageDir: dir, sheets, clips });
+    const path = join(out, CATALOG_FILE);
+    await writeFile(path, `${JSON.stringify(catalog, null, 2)}\n`);
+    return { catalog, path };
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
+export async function readCatalog(footageDir: string): Promise<Catalog> {
+  const path = join(seriesDir(footageDir), CATALOG_FILE);
+  if (!existsSync(path)) throw new Error(`No catalogue of ${resolve(footageDir)} yet: run \`siftcut catalog <footage folder>\` first.`);
+  return CatalogSchema.parse(JSON.parse(await readFile(path, "utf8")));
+}
+
+export interface SavedEpisode {
+  id: string;
+  title: string;
+  /** A folder of links to its clips: scan, tag and cut this one like any footage folder. */
+  folder: string;
+  clips: number;
+  minutes: number;
+}
+
+/**
+ * Checks the series plan and, when every clip has its place, writes series_plan.json, series.md and one folder per
+ * episode: links to its clips (nothing is copied or moved) and its outline, which the cut is checked against.
+ */
+export async function saveSeries(footageDir: string, raw: SeriesInput, o: { checkOnly?: boolean } = {}): Promise<{ problems: SeriesProblem[]; warnings: string[]; plan: SeriesPlan | null; episodes: SavedEpisode[] }> {
+  const catalog = await readCatalog(footageDir);
+  const plan = SeriesPlanSchema.parse({ schema: "siftcut.series_plan", version: 1, ...SeriesInputSchema.parse(raw) });
+  const { problems, warnings } = checkSeries(plan, catalog);
+  if (problems.length || o.checkOnly) return { problems, warnings, plan: null, episodes: [] };
+  const out = seriesDir(footageDir);
+  const clips = new Map(catalog.clips.map((c) => [c.id, c]));
+  const episodes: SavedEpisode[] = [];
+  for (const e of plan.episodes) {
+    const folder = join(out, "episodes", e.id);
+    await mkdir(folder, { recursive: true });
+    const mine = e.sections.flatMap((s) => s.clips.map((id) => clips.get(id)!));
+    // Links are named as the files are, so the recording time in a name is still read; two of one name get their id.
+    const names = mine.map((c) => basename(c.file));
+    const links = mine.map((c, i) => (names.filter((n) => n.toLowerCase() === names[i]!.toLowerCase()).length > 1 ? `${c.id}${extname(c.file)}` : names[i]!));
+    for (const [i, c] of mine.entries()) {
+      await rm(join(folder, links[i]!), { force: true });
+      await symlink(c.file, join(folder, links[i]!));
+    }
+    // The ids scan will give them: it lists the folder in natural order.
+    const listed = (await discoverMedia(folder)).map((f) => f.relPath);
+    const scanned = makeClipIds(listed);
+    const idOf = new Map(mine.map((c, i) => [c.id, scanned[listed.indexOf(links[i]!)]!]));
+    const outline: Episode = { ...e, sections: e.sections.map((s) => ({ ...s, clips: s.clips.map((id) => idOf.get(id)!) })) };
+    await writeFile(join(folder, OUTLINE_FILE), `${JSON.stringify(outline, null, 2)}\n`);
+    episodes.push({ id: e.id, title: e.title, folder, clips: mine.length, minutes: Math.round(mine.reduce((s, c) => s + c.durationSec, 0) / 6) / 10 });
+  }
+  await writeFile(join(out, SERIES_PLAN_FILE), `${JSON.stringify(plan, null, 2)}\n`);
+  await writeFile(join(out, "series.md"), seriesText(plan, catalog));
+  return { problems, warnings, plan, episodes };
+}
+
+/** The outline beside an episode's clips, when the folder is one of a series. */
+export async function readOutline(footageDir: string): Promise<Episode | null> {
+  const path = join(footageDir, OUTLINE_FILE);
+  return existsSync(path) ? EpisodeSchema.parse(JSON.parse(await readFile(path, "utf8"))) : null;
+}
+
+/** series.md: the whole plan on one page, for the user to read and correct before anything is cut. */
+export function seriesText(plan: SeriesPlan, catalog: Catalog): string {
+  const clips = new Map(catalog.clips.map((c) => [c.id, c]));
+  const min = (ids: string[]) => (ids.reduce((s, id) => s + (clips.get(id)?.durationSec ?? 0), 0) / 60).toFixed(1);
+  const lines = [`# ${basename(catalog.footageDir)}: ${plan.episodes.length} episodes from ${catalog.clips.length} clips`, ""];
+  for (const e of plan.episodes) {
+    lines.push(`## ${e.id}: ${e.title}`, "", `${e.kind} · ${min(e.sections.flatMap((s) => s.clips))} min of footage`, "", `Promise: ${e.promise}`, "", `Opens with: ${e.hook}`, "", "| | Section | What it gives | Clips | Footage |", "|---|---|---|---|---|");
+    e.sections.forEach((s, i) => lines.push(`| ${i + 1} | ${s.title} | ${s.point} | ${s.clips.length} | ${min(s.clips)} min |`));
+    lines.push("");
+  }
+  if (plan.unused.length) lines.push("## Not used", "", ...plan.unused.map((u) => `- ${u.clips.length} clips, ${min(u.clips)} min: ${u.reason}`), "");
+  return `${lines.join("\n")}\n`;
+}

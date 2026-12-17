@@ -110,6 +110,10 @@ AI 导演选的空镜（`cut_plan.cutaways`）放在**第二条视频轨**上，
 
 地名卡和重点词花字（导演的 `titles`）不由 SiftCut 画（它用的 ffmpeg 没有文字渲染，样式也该由你定）。导出时写 `titles.json`：时间线的尺寸和帧率，每个字的类型、文字、开始时间、时长（地名卡 3 秒，重点词 2 秒；重点词从这句话说到它的地方开始，按它在句子文字里的位置估算）和文件名，比如 `titles/place-大阪.mov`。用任何工具把每个渲染成带透明通道的视频（ProRes 4444），按这个文件名放进工作目录，再导出一次：SiftCut 把找到的都放到第三条视频轨（FCPXML：B-roll 上面的 lane 2；Premiere XML：视频轨 3；OTIO：V3），预览里也叠上，下一个开始的地方截断。没找到的会在警告里列出。达芬奇导入 ProRes 4444 时会不会自动读透明通道还没验证；如果字把画面挡住了，在片段属性里设 Alpha 模式。能把 HTML 或 React 渲染成带透明通道视频的工具（HyperFrames、Remotion）可以做这些片段；这两个都还没和 SiftCut 一起试过。
 
+**能直接改字的标题。** 没有渲染文件的花字会写进 `timeline.fcpxml`，用的是 Final Cut Pro 自带的"基本字幕"（Basic Title）：字由剪辑软件画，所以文字、字体、位置都能在软件里改。花字会弹出来，黄、粉、橘、绿四色，黑描边。剪辑表里的 `captionStyle.font` 指定一个装好的字体（默认 PingFang SC）；`captionStyle.subtitles: true` 会把每条字幕也这样放上时间线，一句话里 `highlight` 列出的词放大变黄。预览片、`timeline.xml` 和 `timeline.otio` 里没有这些字。
+
+**热闹的剪法（实验性）。** 想要台综那种旅行 vlog，剪辑表里还可以写 `zooms`（某个瞬间镜头推近再拉回：FCPXML 里是缩放关键帧，预览里也会渲染，另外两种格式没有）、`reaction` 类的 `titles`（一句短评，4 秒，挂在一句话上或镜头的某一刻：`over: { clipId, at }`），和 `titleSounds`（花字出现时播放你自己的音效文件；FCPXML 和预览里有）。你跟 AI 导演说要这种风格，它就会写。
+
 ## 标记
 
 每一段保留的内容都有一个标记：

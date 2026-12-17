@@ -34,3 +34,4 @@ export * from "./content/index.ts";
 export * from "./music/index.ts";
 export * from "./montage/index.ts";
 export * from "./compare/index.ts";
+export * from "./series/index.ts";

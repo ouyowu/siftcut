@@ -37,8 +37,8 @@ describe("siftcut --mcp", () => {
   it("explains the workflow and offers only tools that read or save choices", async () => {
     expect(client.getInstructions()).toContain("You are the director");
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(["get_project", "get_clip", "save_clip_summary", "get_plan_material", "save_cut_plan", "get_cut", "edit_cut", "make_montage", "get_montage", "get_seams", "replace_shots"]);
-    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name)).toEqual(["get_project", "get_clip", "get_cut", "get_seams"]);
+    expect(tools.map((t) => t.name)).toEqual(["get_catalog", "save_series_plan", "get_project", "get_clip", "save_clip_summary", "get_plan_material", "save_cut_plan", "get_cut", "edit_cut", "make_montage", "get_montage", "get_seams", "replace_shots"]);
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name)).toEqual(["get_catalog", "get_project", "get_clip", "get_cut", "get_seams"]);
   });
 
   it("takes a director from the clips to a saved plan", async () => {

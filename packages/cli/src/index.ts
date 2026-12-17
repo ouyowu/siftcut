@@ -5,6 +5,7 @@ import { scanCommand } from "./scan-cmd.ts";
 import { compareCommand, exportCommand, organizeCommand } from "./export-cmd.ts";
 import { reviewCommand } from "./review-cmd.ts";
 import { goCommand } from "./go-cmd.ts";
+import { catalogCommand, seriesCommand } from "./series-cmd.ts";
 import { serveMcp } from "./mcp.ts";
 import { planCommand } from "./plan-cmd.ts";
 import { takesCommand } from "./takes-cmd.ts";
@@ -45,6 +46,21 @@ program
     const required = statuses.filter((s) => s.name !== "whisper");
     if (missing || required.some((s) => !s.ok)) process.exitCode = 1;
   });
+
+program
+  .command("catalog")
+  .description("look at a whole trip before cutting: every clip in recording order on contact sheets, with its first words (fast; nothing is scanned)")
+  .argument("<dir>", "footage folder; folders inside it count too")
+  .option("-l, --language <code>", "spoken language (en, zh, ...): also writes down the first 30 seconds said in each clip")
+  .action(catalogCommand);
+
+program
+  .command("series")
+  .description("sort the catalogued footage into episodes and sections from a plan file: one folder of links per episode, with its outline")
+  .argument("<dir>", "the catalogued footage folder")
+  .argument("<plan>", "JSON with episodes and unused clips (docs/series.md)")
+  .option("--check", "only report problems")
+  .action(seriesCommand);
 
 program
   .command("go")

@@ -69,6 +69,10 @@ export const CutSegmentSchema = z.strictObject({
   transition: z.strictObject({ type: z.literal("dissolve"), sec: z.number().positive() }).optional(),
   /** A stretch the director kept as shot, picture and pauses included: edits never move its edges. */
   asShot: z.literal(true).optional(),
+  /** The part of the episode's outline it plays in (its title): also a chapter. */
+  section: z.string().optional(),
+  /** Plays before the first section, to make the viewer stay: from any part of the episode. */
+  hook: z.literal(true).optional(),
 });
 export type CutSegment = z.infer<typeof CutSegmentSchema>;
 
@@ -115,23 +119,62 @@ export const CutawaySchema = z.strictObject({
 });
 export type Cutaway = z.infer<typeof CutawaySchema>;
 
+export const TITLE_COLORS = ["yellow", "pink", "orange", "green", "white"] as const;
+
 /**
- * A caption over a kept line, from what is said there: a place card (where the line happens) or an emphasis word (a
- * word of the line, popped up as it is said). Rendered outside SiftCut as a clip with alpha (titles.json lists them)
- * and placed on a third video track when the file is there.
+ * A caption: a place card (where the film has arrived), an emphasis word (a word of the line, popped up as it is said)
+ * or a reaction (a short comment on a joke, a surprise, a price). SiftCut draws no text: a clip with alpha rendered
+ * elsewhere (titles.json lists them) goes on a third video track; without one, the FCPXML carries it as a title the
+ * editor draws, to be changed there.
  */
 export const TitleSchema = z.strictObject({
-  kind: z.enum(["place", "emphasis"]),
-  text: z.string().trim().min(1).max(30),
-  /** The line it goes with: a place card from its start, an emphasis word where the line says it. */
-  over: z.strictObject({ clipId: z.string(), sentenceId: z.string() }),
+  kind: z.enum(["place", "emphasis", "reaction"]),
+  text: z.string().trim().min(1).max(40),
+  /** The line it goes with (from its start; an emphasis word where the line says it), or a moment of a shot: seconds in the clip. */
+  over: z.union([z.strictObject({ clipId: z.string(), sentenceId: z.string() }), z.strictObject({ clipId: z.string(), at: z.number().nonnegative() })]),
+  color: z.enum(TITLE_COLORS).optional(),
+  /** How long it stays up. Absent: 3 s for a place card, 2 s for an emphasis word, 4 s for a reaction. */
+  sec: z.number().min(0.5).max(15).optional(),
   reason: Reason,
 });
 export type Title = z.infer<typeof TitleSchema>;
 
-/** A kept line's subtitle in place of whisper's text (a misheard word, a name), for subtitles.srt. */
-export const SubtitleFixSchema = z.strictObject({ clipId: z.string(), sentenceId: z.string(), text: z.string().trim().min(1) });
+/** A kept line's subtitle in place of whisper's text (a misheard word, a name), and its words to show larger and in colour. */
+export const SubtitleFixSchema = z.strictObject({
+  clipId: z.string(),
+  sentenceId: z.string(),
+  text: z.string().trim().min(1).optional(),
+  highlight: z.array(z.string().trim().min(1)).min(1).optional(),
+});
 export type SubtitleFix = z.infer<typeof SubtitleFixSchema>;
+
+/**
+ * The camera pushed in on a moment of a shot and back out: from `start` (seconds in the clip) it moves in over `in`
+ * seconds, stays at `scale`, and is back by `end`, having moved out over `out`.
+ */
+export const ZoomSchema = z.strictObject({
+  clipId: z.string(),
+  start: z.number().nonnegative(),
+  end: z.number().positive(),
+  scale: z.number().min(1.02).max(1.5),
+  in: z.number().nonnegative().default(1),
+  out: z.number().nonnegative().default(1),
+  reason: Reason,
+});
+export type Zoom = z.infer<typeof ZoomSchema>;
+
+/** How the FCPXML's editable titles look, and whether the subtitles go on the timeline as titles too. */
+export const CaptionStyleSchema = z.strictObject({ font: z.string().trim().min(1).optional(), subtitles: z.boolean().default(false) });
+export type CaptionStyle = z.infer<typeof CaptionStyleSchema>;
+
+/** A short sound (the user's own files, absolute paths) as each caption of a kind appears. */
+export const TitleSoundsSchema = z.strictObject({
+  place: z.string().optional(),
+  emphasis: z.string().optional(),
+  reaction: z.string().optional(),
+  gainDb: z.number().min(-60).max(0).default(-11),
+});
+export type TitleSounds = z.infer<typeof TitleSoundsSchema>;
 
 export const SongSchema = z.strictObject({
   file: z.string(),
@@ -163,6 +206,9 @@ export const CutPlanSchema = z.strictObject({
   cutaways: z.array(CutawaySchema).optional(),
   titles: z.array(TitleSchema).optional(),
   subtitles: z.array(SubtitleFixSchema).optional(),
+  zooms: z.array(ZoomSchema).optional(),
+  captionStyle: CaptionStyleSchema.optional(),
+  titleSounds: TitleSoundsSchema.optional(),
   /**
    * "montage": shots cut to a song (`siftcut montage`): no sentence rules apply, and the song plays from the cut's
    * start. Absent: a cut of what is said.

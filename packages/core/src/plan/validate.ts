@@ -1,6 +1,8 @@
 import type { Manifest } from "../manifest/schema.ts";
 import type { TakeGroup } from "../takes/schema.ts";
 import type { Transcript } from "../transcribe/schema.ts";
+import { checkOutline } from "../series/check.ts";
+import type { Episode } from "../series/schema.ts";
 import type { CutPlan, KeepPause } from "./schema.ts";
 import { speechSpans, type Span } from "./speech.ts";
 
@@ -16,6 +18,7 @@ export interface PlanProblem {
     | "kept_and_dropped"
     | "missing_alternatives"
     | "pause_not_kept"
+    | "outline"
     | "wrong_total";
   /** Where in the plan, e.g. "segments[3]". */
   at: string;
@@ -26,6 +29,8 @@ export interface PlanContext {
   manifest: Manifest;
   transcripts: ReadonlyMap<string, Transcript>;
   takes: TakeGroup[];
+  /** The outline of the episode these clips are for, when the folder is one of a series. */
+  outline?: Episode | null;
 }
 
 /** Times are rounded to milliseconds. */
@@ -176,11 +181,21 @@ export function validateCutPlan(plan: CutPlan, ctx: PlanContext): PlanProblem[] 
     else if (c.end <= c.start || c.end > clip.durationSec + EPS) add("bad_range", at, `${c.start}–${c.end} is not a range within the clip (0–${clip.durationSec})`);
   });
 
+  (plan.zooms ?? []).forEach((zoom, i) => {
+    const clip = clips.get(zoom.clipId);
+    if (!clip) add("unknown_clip", `zooms[${i}]`, `no clip "${zoom.clipId}" in the manifest`);
+    else if (zoom.end <= zoom.start || zoom.end > clip.durationSec + EPS) add("bad_range", `zooms[${i}]`, `${zoom.start}–${zoom.end} is not a range within the clip (0–${clip.durationSec})`);
+  });
   for (const [name, list] of [["titles", (plan.titles ?? []).map((t) => t.over)], ["subtitles", plan.subtitles ?? []]] as const)
     list.forEach((l, i) => {
       if (!clips.has(l.clipId)) add("unknown_clip", `${name}[${i}]`, `no clip "${l.clipId}" in the manifest`);
+      else if ("at" in l) {
+        if (!plan.segments.some((s) => s.clipId === l.clipId && s.start <= l.at && l.at < s.end)) add("bad_range", `${name}[${i}]`, `the cut does not show ${l.clipId} at ${l.at} s`);
+      }
       else if (!spans.get(l.clipId)?.some((s) => s.id === l.sentenceId)) add("unknown_sentence", `${name}[${i}]`, `clip ${l.clipId} has no sentence "${l.sentenceId}"`);
     });
+
+  if (ctx.outline) for (const p of checkOutline(plan, ctx.outline, ctx.manifest)) add("outline", p.at, p.message);
 
   const total = plan.segments.reduce((sum, s) => sum + s.end - s.start, 0);
   if (Math.abs(total - plan.totalDurationSec) > 0.01) add("wrong_total", "totalDurationSec", `is ${plan.totalDurationSec}, but the segments add up to ${total.toFixed(3)}`);

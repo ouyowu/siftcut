@@ -1,0 +1,134 @@
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { copyFile, mkdir, mkdtemp, readFile, readlink, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chapterLines, chaptersOf } from "../src/export/review.ts";
+import type { CutPlan } from "../src/plan/schema.ts";
+import { checkOutline, checkSeries, makeCatalog, readCatalog, readOutline, saveSeries, type Catalog, type Episode, type SeriesInput } from "../src/series/index.ts";
+
+const clip = (id: string, min = 5) => ({ id, file: `/f/${id}.mp4`, relPath: `${id}.mp4`, durationSec: min * 60, recordedAt: null, hasAudio: true, sheet: 1, tile: 1, opening: null });
+const CATALOG: Catalog = { schema: "siftcut.catalog", version: 1, footageDir: "/f", sheets: [], clips: ["plane", "hotel", "drone", "lunch", "board", "dinner", "advice"].map((id) => clip(id)) };
+const section = (title: string, clips: string[], order: "time" | "chosen" = "time") => ({ title, point: "p", order, clips });
+const episode = (kind: Episode["kind"], ...sections: Episode["sections"]): Episode => ({ id: "ep01", title: "T", kind, promise: "p", hook: "h", sections });
+const check = (episodes: Episode[], unused: { clips: string[]; reason: string }[] = []) => checkSeries({ episodes, unused }, CATALOG).problems.map((p) => p.message);
+
+describe("a series plan", () => {
+  const rest = [{ clips: ["plane", "hotel", "advice"], reason: "other film" }];
+  it("gives every clip one place or a reason to have none", () => {
+    expect(check([episode("topics", section("Air", ["drone"]), section("Boards", ["board"]), section("Food", ["lunch", "dinner"]))], rest)).toEqual([]);
+    expect(check([episode("topics", section("Air", ["drone"]), section("Food", ["lunch", "drone", "cake"]))], rest)).toEqual([
+      expect.stringContaining("drone is already in ep01, section 1"),
+      expect.stringContaining('no clip "cake"'),
+      expect.stringContaining("2 clips have no place: board, dinner"),
+    ]);
+  });
+
+  it("lets a journey only go forward, and topics cross the days", () => {
+    const back = [section("Food", ["lunch", "dinner"]), section("Air", ["drone"])];
+    expect(check([episode("topics", ...back)], [{ clips: ["plane", "hotel", "advice", "board"], reason: "r" }])).toEqual([]);
+    expect(check([episode("journey", ...back)], [{ clips: ["plane", "hotel", "advice", "board"], reason: "r" }])).toEqual([expect.stringContaining("a journey goes forward")]);
+  });
+
+  it("does not tell a subject in two goes", () => {
+    expect(check([episode("topics", section("Food", ["lunch"]), section("Air", ["drone"]), section("Food", ["dinner"]))], [{ clips: ["plane", "hotel", "advice", "board"], reason: "r" }])).toEqual([expect.stringContaining("same title")]);
+  });
+});
+
+describe("a cut against its outline", () => {
+  const outline = episode("topics", section("Boards", ["board1", "board2"]), section("Food", ["lunch", "dinner"], "chosen"));
+  const manifest = { clips: ["lunch", "board1", "dinner", "board2"].map((id, i) => ({ id, creationTime: { valid: true, value: `2026-03-1${i}T00:00:00.000Z` } })) } as never;
+  const seg = (clipId: string, section?: string, more: object = {}) => ({ clipId, start: 0, end: 5, ...(section && { section }), ...more });
+  const wrong = (...segments: object[]) => checkOutline({ segments } as unknown as CutPlan, outline, manifest).map((p) => p.message);
+
+  it("accepts sections told one after the other, with hook shots from anywhere first", () => {
+    expect(wrong(seg("dinner", undefined, { hook: true }), seg("board1", "Boards"), seg("board2", "Boards"), seg("dinner", "Food"), seg("lunch", "Food"))).toEqual([]);
+  });
+  it("refuses meal, board, meal", () => {
+    expect(wrong(seg("board1", "Boards"), seg("lunch", "Food"), seg("board2", "Boards"), seg("dinner", "Food"))).toEqual([expect.stringContaining('"Boards" comes back after "Food"')]);
+  });
+  it("refuses a clip under another subject, a shot without a section, the wrong order, an empty section", () => {
+    expect(wrong(seg("board2", "Boards"), seg("lunch", "Boards"), seg("board1", "Boards"), seg("dinner"))).toEqual([
+      expect.stringContaining('lunch belongs to "Food"'),
+      expect.stringContaining("plays in recording order"),
+      expect.stringContaining("say which section"),
+      expect.stringContaining('nothing plays for "Food"'),
+    ]);
+  });
+
+  it("makes a chapter where each section begins, and YouTube's lines from them", () => {
+    const segments = [seg("dinner", undefined, { hook: true }), seg("board1", "Boards"), seg("board2", "Boards"), seg("lunch", "Food")] as never;
+    expect(chaptersOf({ segments })).toEqual([{ segment: 1, title: "Boards" }, { segment: 3, title: "Food" }]);
+    expect(chapterLines([{ at: 12.4, title: "Boards" }, { at: 3725, title: "Food" }], "Intro")).toBe("0:00 Intro\n0:12 Boards\n1:02:05 Food\n");
+    // YouTube wants the first at 0:00 and 10 s between them: a short hook belongs to the first section.
+    expect(chapterLines([{ at: 6, title: "Boards" }, { at: 65, title: "Food" }], "Intro")).toBe("0:00 Boards\n1:05 Food\n");
+    expect(chapterLines([], "Intro")).toBeNull();
+  });
+});
+
+describe("a catalogue of real files", () => {
+  let dir: string;
+  let home: string | undefined;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "siftcut-series-"));
+    home = process.env.SIFTCUT_HOME;
+    process.env.SIFTCUT_HOME = join(dir, "home");
+    await mkdir(join(dir, "home"));
+    await mkdir(join(dir, "trip", "drone"), { recursive: true });
+    const make = (file: string, created: string, sec: number) =>
+      execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `testsrc2=s=320x180:r=25:d=${sec}`, "-metadata", `creation_time=${created}`, "-c:v", "libx264", "-preset", "ultrafast", join(dir, "trip", file)]);
+    // Cameras write UTC; the first two names say the place's time is 8 hours on.
+    make("DJI_20260318120000_0001_D.MP4", "2026-03-18T04:00:00Z", 2);
+    make("DJI_20260318150000_0002_D.MP4", "2026-03-18T07:00:00Z", 4);
+    make("IMG_9.MOV", "2026-03-18T05:00:00Z", 1);
+    make("drone/IMG_9.MOV", "2026-03-18T06:00:00Z", 3);
+    await copyFile(join(dir, "trip", "IMG_9.MOV"), join(dir, "trip", "IMG_9 copy.MOV"));
+  });
+  afterAll(async () => {
+    if (home === undefined) delete process.env.SIFTCUT_HOME;
+    else process.env.SIFTCUT_HOME = home;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("lists every clip in recording order on the place's clock, writes sheets, knows copies, leaves the footage alone", async () => {
+    const before = await readdir(join(dir, "trip"));
+    const { catalog } = await makeCatalog(join(dir, "trip"));
+    expect(catalog.clips.map((c) => [c.id, c.recordedAt, !!c.copyOf])).toEqual([
+      ["DJI_20260318120000_0001_D", "2026-03-18 12:00", false],
+      ["IMG_9", "2026-03-18 13:00", false],
+      ["IMG_9-copy", "2026-03-18 13:00", true],
+      ["drone__IMG_9", "2026-03-18 14:00", false],
+      ["DJI_20260318150000_0002_D", "2026-03-18 15:00", false],
+    ]);
+    const size = execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", join(dir, "home", "projects", (await readdir(join(dir, "home", "projects")))[0]!, "series", catalog.sheets[0]!)]).toString().trim();
+    expect(size).toBe("1944,260");
+    expect(await readdir(join(dir, "trip"))).toEqual(before);
+  });
+
+  it("makes a folder of links per episode, with the outline in the ids scan will use", async () => {
+    const plan: SeriesInput = {
+      episodes: [{ id: "ep01-air", title: "From the air", kind: "topics", promise: "p", hook: "h", sections: [section("Bay", ["drone__IMG_9", "IMG_9"]), section("Boats", ["DJI_20260318120000_0001_D"])] }],
+      unused: [{ clips: ["IMG_9-copy"], reason: "a copy" }],
+    };
+    expect((await saveSeries(join(dir, "trip"), plan)).problems).toEqual([expect.objectContaining({ message: expect.stringContaining("DJI_20260318150000_0002_D") })]);
+    plan.unused![0]!.clips.push("DJI_20260318150000_0002_D");
+    const { problems, episodes } = await saveSeries(join(dir, "trip"), plan);
+    expect(problems).toEqual([]);
+    const folder = episodes[0]!.folder;
+    expect((await readdir(folder)).sort()).toEqual(["DJI_20260318120000_0001_D.MP4", "IMG_9.MOV", "drone__IMG_9.MOV", "outline.json"]);
+    expect(await readlink(join(folder, "drone__IMG_9.MOV"))).toBe(join(dir, "trip", "drone", "IMG_9.MOV"));
+    const outline = (await readOutline(folder))!;
+    expect(outline.sections.map((s) => s.clips)).toEqual([["drone__IMG_9", "IMG_9"], ["DJI_20260318120000_0001_D"]]);
+    const { clips } = await readCatalog(join(dir, "trip"));
+    expect(clips).toHaveLength(5);
+    const text = await readFile(join(folder, "..", "..", "series.md"), "utf8");
+    expect(text).toContain("| 1 | Bay |");
+    expect(existsSync(join(folder, "..", "..", "series_plan.json"))).toBe(true);
+  });
+
+  it("has no outline in an ordinary folder", async () => {
+    await writeFile(join(dir, "trip", "notes.txt"), "x");
+    expect(await readOutline(join(dir, "trip"))).toBeNull();
+  });
+});

@@ -7,7 +7,7 @@ import { BALANCE_FILE, COLOR_PLAN_FILE, detectColor, readBalance, readColorPlan,
 import { noopProgress, type ProgressHandler } from "../events.ts";
 import type { Clip } from "../manifest/schema.ts";
 import { probeMedia } from "../media/probe.ts";
-import { CUT_PLAN_FILE, checkCutPlan, type PlanProblem, type Song } from "../plan/index.ts";
+import { CUT_PLAN_FILE, checkCutPlan, type CutPlan, type PlanProblem, type Song, type TitleSounds } from "../plan/index.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 import { framesToSeconds, fromSecondsFloat, mul, parseRational, secondsToFrames, toNumber } from "../time/rational.ts";
 import { resolveToolPaths, type ToolPaths } from "../tools.ts";
@@ -18,7 +18,7 @@ import { toMarkersEdl } from "./markers-edl.ts";
 import { toXmeml } from "./xmeml.ts";
 import { renderPreview, type PreviewWarning } from "./preview.ts";
 import { checkCuts, type CutCheck } from "./qc.ts";
-import { TITLES_DIR, taiwanese, placeTitles, subtitleCues, titlePieces, titlesJson, toSrt } from "./titles.ts";
+import { TITLES_DIR, taiwanese, placeTitles, subtitleCues, timelineCaptions, titlePieces, titlesJson, toSrt, type PlacedTitle } from "./titles.ts";
 
 /** Audio fade at a cut that falls in sound (QC's cuts_sound), instead of the frame or two of every cut. */
 export const SOFT_FADE_SEC = 0.12;
@@ -36,13 +36,13 @@ export function softenCutsInSound(timeline: Timeline, cuts: CutCheck[]): void {
   }
 }
 import { writeSeams, seamSection, SEAM_DIR } from "./seams.ts";
-import { chapterMarkers, clock, cutawayLead, cutawayMarkers, decisionLedger, rejectMarkers, rejectedSegments, type RejectedSegment } from "./review.ts";
-import { END_FADE_SEC, buildTimeline, parseFps, parseTimecode, type ExportMedia, type Timeline, type TimelineMusic } from "./timeline.ts";
+import { chapterLines, chapterMarkers, chaptersOf, clock, cutawayLead, cutawayMarkers, decisionLedger, rejectMarkers, rejectedSegments, type RejectedSegment } from "./review.ts";
+import { END_FADE_SEC, buildTimeline, parseFps, parseTimecode, type ExportMedia, type Timeline, type TimelineMusic, type TimelineSound } from "./timeline.ts";
 import { MUSIC_LUFS, PEAK_DBTP, PEAK_OVER_MUSIC_DBTP, SPEECH_LUFS, measureLoudness, speechGain } from "./loudness.ts";
 import { beatOffsets, deliverySection, offBeatMs } from "./delivery.ts";
 import { MUSIC_FILE, readPlaylist } from "../music/index.ts";
 
-export { buildTimeline, formatTimecode, parseFps, parseTimecode } from "./timeline.ts";
+export { buildTimeline, formatTimecode, parseFps, parseTimecode, zoomKeys } from "./timeline.ts";
 export type { ExportMedia, Piece, Timeline, TimelineMarker } from "./timeline.ts";
 export { toFcpxml, toEventFcpxml } from "./fcpxml.ts";
 export { organizeFootage, recordingDay, ORGANIZE_FILE, type OrganizeOptions, type OrganizeResult } from "./organize.ts";
@@ -53,7 +53,7 @@ export { readSeams, SEAM_DIR, SEAM_FRAMES, type Seam } from "./seams.ts";
 export { rejectedSegments, decisionLedger, dropClassifier, rejectMarkers, DROP_KINDS } from "./review.ts";
 export type { DropKind, RejectedSegment } from "./review.ts";
 export { NOISY_AUDIO_BELOW, checkCuts, cutMargin } from "./qc.ts";
-export { TITLES_DIR, TITLE_SEC, taiwanese, heardAt, placeTitles, subtitleCues, subtitleLines, titlePieces, toSrt } from "./titles.ts";
+export { TITLES_DIR, TITLE_SEC, taiwanese, heardAt, placeTitles, subtitleCues, subtitleLines, timelineCaptions, titlePieces, toSrt } from "./titles.ts";
 export type { CutCheck } from "./qc.ts";
 export type { PreviewWarning, RenderPreviewOptions } from "./preview.ts";
 
@@ -121,12 +121,16 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
   }
   // A montage plays the song, not the clips' own sound (wind, crowd, the camera operator).
   const montage = plan.kind === "montage" && plan.music?.length ? plan.music : null;
-  // Speech at one level throughout: each clip's gain from the stretch of it the cut speaks from.
+  // Speech at one level throughout: each clip's gain from the stretch of it the cut speaks from. A clip heard without
+  // speech (a boat, the wind) is only lowered: as recorded it peaked at −0.1 dBTP in a cut held under −2.
   if (!montage)
     for (const [id, m] of media) {
-      const spoken = plan.segments.filter((s) => s.clipId === id && s.sentenceIds.length && !s.muted);
-      if (!m.audioChannels || !spoken.length) continue;
-      const gainDb = await speechGain(m.path, Math.min(...spoken.map((s) => s.start)), Math.max(...spoken.map((s) => s.end)), tools, SPEECH_LUFS, plan.music?.length ? PEAK_OVER_MUSIC_DBTP : PEAK_DBTP);
+      const heard = plan.segments.filter((s) => s.clipId === id && !s.muted);
+      const spoken = heard.filter((s) => s.sentenceIds.length);
+      const from = spoken.length ? spoken : heard;
+      if (!m.audioChannels || !from.length) continue;
+      const gain = await speechGain(m.path, Math.min(...from.map((s) => s.start)), Math.max(...from.map((s) => s.end)), tools, SPEECH_LUFS, plan.music?.length ? PEAK_OVER_MUSIC_DBTP : PEAK_DBTP);
+      const gainDb = spoken.length ? gain : Math.min(0, gain);
       if (gainDb) m.gainDb = gainDb;
     }
   const pictures = montage ? new Map([...media].map(([id, m]) => [id, { ...m, audioChannels: 0 }])) : media;
@@ -146,7 +150,16 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
       warnings.push({ code: "titles", message: `${title.file} is left off: ${(e as Error).message}` });
     }
   if (rendered.length) timeline.titles = titlePieces(rendered, timeline);
-  if (titles.length > rendered.length) warnings.push({ code: "titles", message: `${titles.length - rendered.length} of ${titles.length} titles are not rendered yet: titles.json lists what to render into ${TITLES_DIR}/; export again once they are there.` });
+  const cues = montage ? [] : subtitleCues(plan, context.transcripts, timeline, convert);
+  const unrendered = titles.filter((x) => !rendered.some((r) => r.title === x));
+  const captions = timelineCaptions(unrendered, cues, plan.captionStyle, timeline);
+  if (captions.length) timeline.captions = captions;
+  if (unrendered.length)
+    warnings.push({ code: "titles", message: `${unrendered.length} of ${titles.length} titles are in timeline.fcpxml as text your editor draws and you can change; preview.mp4, timeline.xml and timeline.otio do not have them. To use your own rendered ones, see titles.json (into ${TITLES_DIR}/, then export again).` });
+  if (plan.titleSounds) {
+    const sounds = await titleSounds(plan.titleSounds, titles, timeline, tools);
+    if (sounds.length) timeline.sounds = sounds;
+  }
   const cuts = await checkCuts(timeline, manifest, workDir);
   softenCutsInSound(timeline, cuts);
   const flagged = cuts.filter((c) => c.problem);
@@ -191,10 +204,10 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
     }
   };
   await write("timeline", timeline);
-  const cues = montage ? [] : subtitleCues(plan, context.transcripts, timeline, convert);
   for (const [file, text] of [
     ["subtitles.srt", cues.length ? toSrt(cues) : null],
     ["titles.json", titles.length ? titlesJson(titles, timeline) : null],
+    ["chapters.txt", chapterLines(chapterTimes(plan, timeline).map((c) => ({ ...c, title: convert ? convert(c.title) : c.title })), /[\u4e00-\u9fff]/.test(chaptersOf(plan)[0]?.title ?? "") ? (convert?.("开场") ?? "开场") : "Intro")],
   ] as const)
     if (text) {
       await writeFile(join(outDir, file), text);
@@ -272,6 +285,31 @@ async function musicTracks(songs: Song[], t: Timeline, tools: ToolPaths, level: 
   const sec = (x: number) => secondsToFrames(fromSecondsFloat(x), t.fps);
   for (const m of out) if (t.duration - (m.at + m.duration) <= 1n) m.fadeOut ??= [sec(END_FADE_SEC), m.duration / 2n].reduce((a, b) => (b < a ? b : a));
   return out;
+}
+
+/** Where each chapter's first shot begins on the timeline, in seconds: its chapter marker. */
+function chapterTimes(plan: CutPlan, t: Timeline): { at: number; title: string }[] {
+  const marks = t.pieces.flatMap((p) => p.markers.flatMap((m) => (m.title.startsWith("Chapter ") ? [toNumber(framesToSeconds(p.offset + m.at, t.fps))] : [])));
+  return chaptersOf(plan).map((c, i) => ({ at: marks[i] ?? 0, title: c.title }));
+}
+
+/** The plan's sound for each caption's kind, as it appears; a missing file stops the export, as a song's does. */
+async function titleSounds(sounds: TitleSounds, titles: readonly PlacedTitle[], t: Timeline, tools: ToolPaths): Promise<TimelineSound[]> {
+  const frames = (sec: number) => secondsToFrames(fromSecondsFloat(sec), t.fps);
+  const info = new Map<string, Omit<TimelineSound, "at">>();
+  for (const path of new Set([sounds.place, sounds.emphasis, sounds.reaction])) {
+    if (!path) continue;
+    if (!existsSync(path)) throw new Error(`The title sound ${path} is missing.`);
+    const { audio, durationSec } = await probeMedia(path, tools);
+    if (!audio) throw new Error(`${path} has no sound.`);
+    const whole = frames(durationSec);
+    info.set(path, { path, duration: whole > 0n ? whole : 1n, channels: Math.min(2, audio.channels), sampleRate: audio.sampleRate, gainDb: sounds.gainDb });
+  }
+  return titles.flatMap((x) => {
+    const sound = info.get(sounds[x.kind] ?? "");
+    const at = frames(x.start);
+    return sound && at < t.duration ? [{ ...sound, at, duration: sound.duration < t.duration - at ? sound.duration : t.duration - at }] : [];
+  });
 }
 
 /** A montage's songs: a moment's fade where one starts inside the song or after another, and where one ends early. */

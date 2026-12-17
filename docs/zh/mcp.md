@@ -58,7 +58,8 @@ npx skills add ouyowu/siftcut
 | `get_plan_material` | 排整片用的材料：全部小结、重录排名、长停顿、你标记的停顿（会更新 `takes.json`） |
 | `save_cut_plan` | 校验并写入 `cut_plan.json`；`checkOnly` 只校验不写入。保留的一段可以是几句话，也可以是一个起止时间：按原样播放这段画面，里面的句子和停顿都保留（vlog 用：保住一句话前后的画面，或者剪掉两句话之间失焦的那段） |
 | （`save_cut_plan` 里的）`cutaways` | 空镜：从某句保留的话开口的地方，在第二条视频轨（V2）上放一个镜头（2–4 秒），只有画面，这句话的声音照常播放。同时在这里放一个蓝色标记，并列在 `decisions.md` 的"Suggested cutaways"里；可以在剪辑软件里挪动或删掉 |
-| （`save_cut_plan` 里的）`titles`、`subtitles` | 压在保留句子上的字：地名卡（`place`）或这句话里说到的重点词（`emphasis`）。导出时列进 `titles.json`，由你渲染（见[字幕和花字](export.md#字幕和花字)）。`subtitles` 只放 whisper 听错的句子的改正文字；每句保留的话都会出字幕 |
+| （`save_cut_plan` 里的）`titles`、`subtitles` | 压在保留句子上的字：地名卡（`place`）、这句话里说到的重点词（`emphasis`）或一句短评（`reaction`）。它们写进 FCPXML，能在剪辑软件里直接改字；也可以按 `titles.json` 自己渲染（见[字幕和花字](export.md#字幕和花字)）。`subtitles` 只放 whisper 听错的句子的改正文字；每句保留的话都会出字幕 |
+| （`save_cut_plan` 里的）`zooms`、`captionStyle`、`titleSounds` | 你要热闹的台综剪法时才用：某一刻推近镜头、字幕上时间线并突出重点词、花字配你自己的音效（见[字幕和花字](export.md#字幕和花字)）。 |
 | （`save_cut_plan` 的 keep 里的）`teaser` | 开头的片花镜头（用 start–end 区间）：去掉它自己的声音，片花下面放 `music.json`（`siftcut music`）里的歌，每个切点挪到最近的拍子上，镜头轮流缓推、缓拉，镜头之间和接第一句话时都用叠化 |
 | （`save_cut_plan` 的 keep 里的）`muted` | 不带原声的镜头，可以放在成片任何位置（用 start–end 区间）：讲解之间的空镜、店的门头和商品。有 `music.json` 时，片花之后整片按顺序轮流垫着里面的歌，音量低 15 dB；有两首以上时，最后一首对齐片子结尾（片尾曲放在最后）。只有标了 `teaser` 的镜头才算片花，片花后面的 muted 镜头不算 |
 | （`save_cut_plan` 里的）`clips` | 一个素材文件夹剪成系列时，这一集用的片段。只有这些片段需要摘要、会列进“没用上”；保留的镜头和空镜都只能从里面选。单独一部片子不用填 |

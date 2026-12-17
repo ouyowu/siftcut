@@ -1,3 +1,4 @@
+import { readOutline } from "../series/index.ts";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -93,9 +94,11 @@ export async function getProject(manifestPath: string) {
   const manifest = await readManifest(manifestPath);
   const transcripts = await readTranscripts(manifest, workDir);
   const summaries = await readSummaries(manifest, transcripts, workDir);
+  const outline = await readOutline(manifest.footageDir);
   return {
     brief: await briefFor(workDir),
     cutPlanExists: existsSync(join(workDir, CUT_PLAN_FILE)),
+    ...(outline && { outline }),
     clips: manifest.clips.map((c) => ({
       id: c.id,
       file: c.relPath,

@@ -54,6 +54,7 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
   // A range keeps the sentences inside it; one that only cuts into a sentence is caught below. A muted shot (B-roll, a
   // teaser shot) keeps none.
   const quiet = (k: { teaser?: boolean; muted?: boolean }) => k.teaser || k.muted;
+  const placeOf = (k: { section?: string; hook?: boolean }) => ({ ...(k.section && { section: k.section }), ...(k.hook && { hook: true as const }) });
   const idsOf = direction.keep.map((k) =>
     k.sentenceIds.length || k.start === undefined || k.end === undefined
       ? k.sentenceIds
@@ -107,13 +108,13 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
 
     const takeRank = ids.length === 1 ? (takes.get(key(clip.id, ids[0]!))?.t.rank ?? null) : null;
     // A range plays as one piece, its pauses as they are: the director kept that picture.
-    if (range) return placed.push({ index: -1, segment: { ...newSegment(clip.id, ids, k.start!, k.end!, k.reason, k.confidence), review, takeRank, alternatives, ...(ids.length && { asShot: true as const }), ...(quiet(k) && { muted: true as const }), ...(k.teaser && { teaser: true as const }) } });
+    if (range) return placed.push({ index: -1, segment: { ...newSegment(clip.id, ids, k.start!, k.end!, k.reason, k.confidence), review, takeRank, alternatives, ...(ids.length && { asShot: true as const }), ...(quiet(k) && { muted: true as const }), ...(k.teaser && { teaser: true as const }), ...placeOf(k) } });
     let first = true;
     own.forEach((span, index) => {
       if (!k.sentenceIds.includes(span.id)) return;
       const { start, end } = paddedRange(own, index, padSec, clip.durationSec);
       const segment = newSegment(clip.id, [span.id], start, end, first ? k.reason : `${k.reason} (Continued.)`, k.confidence);
-      placed.push({ index, segment: { ...segment, review, takeRank, alternatives: first ? alternatives : [] } });
+      placed.push({ index, segment: { ...segment, review, takeRank, alternatives: first ? alternatives : [], ...placeOf(k) } });
       first = false;
     });
     return;
@@ -128,7 +129,7 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
   });
   for (const [name, list] of [["titles", direction.titles.map((t) => t.over)], ["subtitles", direction.subtitles]] as const)
     list.forEach((l, i) => {
-      if (!kept.has(key(l.clipId, l.sentenceId))) problems.push({ at: `${name}[${i}]`, message: `${l.clipId} ${l.sentenceId} is not a line the cut keeps` });
+      if (!("at" in l) && !kept.has(key(l.clipId, l.sentenceId))) problems.push({ at: `${name}[${i}]`, message: `${l.clipId} ${l.sentenceId} is not a line the cut keeps` });
     });
   for (const clip of manifest.clips) {
     if (outside(clip.id)) continue;
@@ -157,7 +158,7 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
   const keepPauses = [...direction.keepPauses.map((k): KeepPause => ({ ...k, by: "director" })), ...input.humanMarks];
   const warnings: PlanWarning[] = [];
   const assembled = assemblePlan({ placed, spans, brief, dropped, keepPauses, createdAt: input.createdAt, warnings });
-  const plan: CutPlan = { ...assembled, ...(direction.cutaways.length && { cutaways: direction.cutaways }), ...(direction.titles.length && { titles: direction.titles }), ...(direction.subtitles.length && { subtitles: direction.subtitles }), ...(direction.clips && { clips: direction.clips }) };
+  const plan: CutPlan = { ...assembled, ...(direction.cutaways.length && { cutaways: direction.cutaways }), ...(direction.titles.length && { titles: direction.titles }), ...(direction.subtitles.length && { subtitles: direction.subtitles }), ...(direction.zooms.length && { zooms: direction.zooms }), ...(direction.captionStyle && { captionStyle: direction.captionStyle }), ...(direction.titleSounds && { titleSounds: direction.titleSounds }), ...(direction.clips && { clips: direction.clips }) };
   musicUnder(plan, input.music ?? [], warnings, clips);
   teaserMovement(plan, clips);
   const target = brief.params.targetDurationSec;
