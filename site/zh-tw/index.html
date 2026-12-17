@@ -3,15 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SiftCut — 丟進幾百段素材，拿回一條可以繼續剪的初剪</title>
+<title>SiftCut — 丟進幾百段素材，拿回能接著剪的時間軸</title>
 <meta name="description" content="SiftCut 是免費、開源、在你自己電腦上執行的初剪助手，給旅行和生活 vlog 創作者用。丟進素材資料夾，拿回一條可以編輯的 DaVinci Resolve 時間軸。素材不會離開你的電腦。">
 <link rel="canonical" href="https://siftcut.app/zh-tw/">
 <link rel="alternate" hreflang="en" href="https://siftcut.app/">
 <link rel="alternate" hreflang="zh-Hant-TW" href="https://siftcut.app/zh-tw/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="SiftCut — 丟進幾百段素材，拿回一條可以繼續剪的初剪">
-<meta property="og:description" content="免費、開源。把一整個資料夾的旅行素材和一首歌交給 SiftCut，拿回一條踩在節拍上、可以編輯的時間軸。素材不會離開你的電腦。">
+<meta property="og:title" content="SiftCut — 丟進幾百段素材，拿回能接著剪的時間軸">
+<meta property="og:description" content="免費、開源。把一整個資料夾的旅行素材和一首歌交給 SiftCut，拿回一條踩在節拍上、可以編輯的時間軸。不刪原檔，也不上傳你的素材。">
 <meta property="og:url" content="https://siftcut.app/zh-tw/">
+<meta property="og:image" content="https://siftcut.app/assets/og-zh-tw.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SiftCut — 丟進幾百段素材，拿回能接著剪的時間軸。給旅行和生活 vlog 創作者的本機初剪助手。">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SiftCut — 丟進幾百段素材，拿回能接著剪的時間軸">
+<meta name="twitter:description" content="免費、開源。把一整個資料夾的旅行素材和一首歌交給 SiftCut，拿回一條踩在節拍上、可以編輯的時間軸。不刪原檔，也不上傳你的素材。">
+<meta name="twitter:image" content="https://siftcut.app/assets/og-zh-tw.jpg">
 <meta name="color-scheme" content="dark light">
 <style>
 /* ==========================================================================
@@ -199,6 +208,12 @@ nav.nav a:hover, nav.nav a:focus-visible { color: var(--fg); }
 }
 .theme-btn:hover { color: var(--fg); border-color: var(--fg); }
 .theme-btn:active { transform: scale(0.97); }
+.theme-btn.lang {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
 .nav-cta {
   display: inline-flex;
   align-items: center;
@@ -220,11 +235,7 @@ nav.nav a:hover, nav.nav a:focus-visible { color: var(--fg); }
   text-align: center;
 }
 .eyebrow {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
+  display: inline-block;
   max-width: 100%;
   padding: 6px 14px;
   border-radius: 999px;
@@ -232,14 +243,19 @@ nav.nav a:hover, nav.nav a:focus-visible { color: var(--fg); }
   border: 1px solid var(--line-strong);
   color: var(--muted);
   font-size: 13px;
+  line-height: 1.45;
   font-weight: 500;
   margin-bottom: 24px;
 }
 .eyebrow-dot {
+  display: inline-block;
   width: 6px;
   height: 6px;
   border-radius: 999px;
   background: var(--accent);
+  vertical-align: middle;
+  margin-right: 8px;
+  margin-top: -2px;
 }
 h1 {
   font-family: var(--font-serif);
@@ -360,44 +376,54 @@ h1 {
   font-size: 11.5px;
 }
 
-/* Demo Video Placeholder Frame inside Stage */
+/* Real Preview Still / Future Demo Video Slot inside Stage */
 .demo-screen {
   position: relative;
-  margin-top: 16px;
-  aspect-ratio: 16 / 7.8;
+  margin: 16px 0 0;
   border-radius: 18px;
-  border: 1px dashed rgba(255, 255, 255, 0.18);
-  background:
-    radial-gradient(60% 70% at 50% 42%, rgba(232, 106, 51, 0.14), transparent 72%),
-    linear-gradient(135deg, #17181f 0%, #111217 100%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0b0c10;
   overflow: hidden;
 }
+.demo-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #0b0c10;
+  overflow: hidden;
+}
+.demo-media img,
+.demo-media video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.demo-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  background: rgba(10, 11, 15, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: left;
+}
 .demo-badge {
+  display: inline-block;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #ffb18b;
-  margin-bottom: 10px;
+  white-space: nowrap;
 }
-.demo-screen h3 {
-  font-family: var(--font-serif);
-  font-weight: 500;
-  font-size: clamp(20px, 2.5vw, 28px);
-  margin: 0 0 8px;
-  color: #f5f2ec;
-}
-.demo-screen p {
+.demo-caption p {
   margin: 0;
-  max-width: 54ch;
-  font-size: 14px;
-  color: #a6a096;
+  flex: 1 1 280px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b8b2a8;
 }
 
 /* Interactive & Animated Multi-Track DaVinci Timeline */
@@ -972,12 +998,31 @@ footer {
   section { padding: 60px 0; }
   .steps { grid-template-columns: 1fr; }
   .stage { padding: 14px; border-radius: 20px; }
-  .demo-screen { aspect-ratio: auto; min-height: 180px; padding: 18px 14px; }
+  .demo-caption { padding: 10px 12px; }
   .nle-clips { grid-template-columns: repeat(2, 1fr); }
   .nle-clips .clip:nth-child(n+3) { display: none; }
   .bento-card, .panel, .compare-col, .oss-box { padding: 22px 18px; border-radius: 20px; }
   .theme-btn { padding: 6px 10px; font-size: 12px; }
   .nav-cta { padding: 7px 13px; font-size: 12.5px; }
+}
+@media (max-width: 400px) {
+  .wrap { padding: 0 12px; }
+  .top-inner { gap: 8px; height: 58px; }
+  .logo { font-size: 18px; gap: 6px; }
+  .logo-dot { width: 8px; height: 8px; }
+  .nav-actions { gap: 6px; }
+  .theme-btn { padding: 6px 8px; font-size: 11.5px; }
+  .nav-cta { padding: 6px 10px; font-size: 11.5px; white-space: nowrap; }
+  h1 { font-size: clamp(27px, 8vw, 36px); }
+  .eyebrow { font-size: 12px; padding: 5px 11px; }
+  .stage-bar { font-size: 11.5px; }
+  .stage-pill { font-size: 10.5px; padding: 3px 9px; }
+  .nle { padding: 12px 10px; }
+  .nle-ruler { font-size: 10px; padding-left: 28px; }
+  .nle-track { grid-template-columns: 22px 1fr; gap: 6px; }
+  .code-block { padding: 16px 14px; }
+  .code-block pre { font-size: 12px; padding-right: 58px; }
+  .copy-btn { top: 10px; right: 10px; padding: 5px 10px; font-size: 11px; }
 }
 h1 .nb { display: inline-block; }
 h2 { max-width: 20em; }
@@ -1007,10 +1052,10 @@ h2 { max-width: 20em; }
 <main>
   <!-- HERO -->
   <div class="wrap hero">
-    <div class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>開源的初剪助手 · 先支援 DaVinci Resolve</div>
-    <h1><span class="nb">丟進幾百段素材，</span><span class="nb">拿回一條</span><span class="nb">可以繼續剪的</span><span class="nb">初剪。</span></h1>
+    <div class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>給旅行和生活 vlog 創作者 · 免費開源 · 先支援 DaVinci Resolve</div>
+    <h1><span class="nb">丟進幾百段素材，</span><span class="nb">拿回能接著剪的</span><span class="nb">時間軸。</span></h1>
     <p class="hero-lede">
-      把一整個資料夾的旅行素材和一首歌交給 SiftCut。它會找出能用的鏡頭，照你走過的順序排好、踩著節拍剪，交給你一條可以編輯的時間軸。不刪任何檔案，也不上傳你的素材。
+      省下翻遍整張記憶卡、挑鏡頭排第一版的時間。把旅行素材資料夾和一首歌交給 SiftCut，它會照行程順序挑出能用的畫面、踩著節拍剪好，輸出可編輯的時間軸；不刪原檔，也不上傳素材。
     </p>
     <div class="cta-row">
       <a class="btn primary" href="https://github.com/ouyowu/siftcut">到 GitHub 取得</a>
@@ -1027,11 +1072,16 @@ h2 { max-width: 20em; }
           <span class="stage-pill">標記 38/38 · 淘汰鏡頭 164/164</span>
         </div>
 
-        <div class="demo-screen" role="img" aria-label="示範影片預留位置：200 段日本旅行素材變成一條可以編輯的 DaVinci Resolve 時間軸">
-          <span class="demo-badge">示範影片預留位置 · 16:9</span>
-          <h3>日本旅行的 200 段素材（84 分鐘、45 GB）→ DaVinci Resolve 21</h3>
-          <p>真實素材的完整示範，等配上有授權的音樂就放上來：記憶卡的原始資料夾 → 一行指令 → 踩在節拍上、帶彩色標記的時間軸，匯入 DaVinci Resolve。</p>
-        </div>
+        <figure class="demo-screen">
+          <div class="demo-media">
+            <!-- 示範影片定稿後，可直接把這行 <img> 換成 <video controls playsinline poster="../assets/demo-still.webp"> -->
+            <img src="../assets/demo-still.webp" width="1280" height="720" alt="SiftCut 實際產出的 preview.mp4 靜幀：139 段海島旅行素材剪出的海灣畫面" loading="eager" decoding="async">
+          </div>
+          <figcaption class="demo-caption">
+            <span class="demo-badge">真實 preview.mp4 靜幀 · 示範影片製作中</span>
+            <p>來自實際產出的 3 分鐘混剪（139 段海島旅行素材）。等有授權的音樂配好後，這個位置會直接換成完整示範影片（資料夾 → 指令 → 匯入 DaVinci Resolve 時間軸）。</p>
+          </figcaption>
+        </figure>
 
         <div class="nle" aria-label="時間軸示意圖，不是實際截圖">
           <span class="demo-badge" style="position:static;display:inline-block;margin:0 0 10px">示意圖 · 不是實際剪出來的</span>
@@ -1142,7 +1192,7 @@ h2 { max-width: 20em; }
             <li><strong>跟著節拍和能量走：</strong>Beat This! 找出每一拍和它的響度；安靜的段落鏡頭留久一點，激烈的段落剪得更密、正好切在拍子上。</li>
             <li><strong>短片開場有力，長片用歌單：</strong>60 秒的短片從歌最響的一段開始（通常是副歌或 drop），不從慢慢的前奏開始；10 分鐘的 vlog 連續放好幾首歌，每首新歌開始的地方用溶接帶過，並加上章節標記。</li>
             <li><strong>聰明的直式構圖：</strong>把橫式素材剪成 9:16 或方形時，DETR 會跟著主體（人、寵物或一盤菜）；主體太寬時，改成整個畫面放在柔和的模糊背景上。</li>
-            <li><strong>乾淨的剪接：</strong>直接切在拍子上，換地點或安靜的段落用短溶接帶過；同一段畫面不會出現兩次，還有別的鏡頭可用時，長得像的鏡頭分開放；很長又穩的場景最多取兩段不同的畫面（素材不夠時，寧可把片子剪短，也不重複同一個鏡頭，並告訴你）。也可以用 <code>siftcut find "dancers in costume"</code> 搜尋鏡頭。</li>
+            <li><strong>乾淨的剪接：</strong>直接切在拍子上，換地點或安靜的段落用短溶接帶過；同一段畫面不會出現兩次，還有別的鏡頭可用時，長得像的鏡頭分開放；很長又穩的場景最多取兩段不同的畫面（素材不夠時，寧可把片子剪短，也不重複同一個鏡頭，並告訴你）。也可以用 <code>pnpm siftcut find ~/Footage/trip "dancers in costume"</code> 搜尋鏡頭。</li>
           </ul>
         </article>
 
@@ -1154,7 +1204,7 @@ h2 { max-width: 20em; }
           <ul class="feat-list">
             <li><strong>在本機轉錄英文和中文：</strong>在你的電腦上跑 whisper.cpp（中文口語用較大的模型，比較準）。</li>
             <li><strong>絕不切在字中間：</strong>每一刀都落在量到的說話停頓上，說話聽起來自然。</li>
-            <li><strong>AI 導演可選，也可以只用規則：</strong>讓你自己的 AI 用戶端（例如 Claude Code）讀逐字稿和小張的縮圖總表，安排 B-roll、做開場預告，也能精準修改（「開頭換成第二次講的」）而不用整支重剪；或是完全離線，用規則跑 <code>siftcut plan</code>。</li>
+            <li><strong>AI 導演可選，也可以只用規則：</strong>讓你自己的 AI 用戶端（例如 Claude Code）讀逐字稿和小張的縮圖總表，安排 B-roll、做開場預告，也能精準修改（「開頭換成第二次講的」）而不用整支重剪；或是完全離線，用規則跑 <code>pnpm siftcut plan</code>。</li>
             <li><strong>音量平衡和輕微推近：</strong>人聲統一到 −16 LUFS，底下的音樂再壓低 15 dB；同一段素材連續剪接時，畫面會輕微放大 12%，讓跳接不那麼突兀。</li>
             <li><strong>可以編輯的字幕和標題：</strong>產生 <code>subtitles.srt</code>（可轉成繁體中文、台灣用語），以及地名卡和重點字的清單。SiftCut 絕不把字燒進畫面，標題樣式在你的剪輯軟體裡設定。</li>
           </ul>
@@ -1171,6 +1221,7 @@ h2 { max-width: 20em; }
             <li><strong>專門的淘汰鏡頭時間軸：</strong>每段沒用上的素材都放在自己的時間軸上，附上沒用的原因，錯過的好鏡頭幾秒就能救回來。</li>
             <li><strong>彩色的 DaVinci 標記和 <code>decisions.md</code>：</strong><code>timeline-markers.edl</code> 把分顏色的剪接理由直接放到 Resolve 時間軸上；<code>decisions.md</code> 裡有一份值得再看一次的地方的清單。</li>
             <li><strong>交件前自我檢查：</strong>在你開始收尾前，先報告切點和節拍差多少、整體響度和真峰值。</li>
+            <li><strong>對帳你留用了多少：</strong>剪完片之後，把 DaVinci Resolve 或 Final Cut Pro 匯出的成片 FCPXML 交給 <code>pnpm siftcut compare &lt;資料夾&gt; finished.fcpxml</code>，就能和初剪比對：哪些鏡頭留著、哪些刪掉了、中間換成了什麼，全在本機完成，不會改動任何檔案。</li>
           </ul>
         </article>
 
@@ -1230,14 +1281,14 @@ h2 { max-width: 20em; }
             在本機使用時，唯一的連網是第一次執行時從 <code>huggingface.co</code> 下載開放模型，只下載一次（whisper 148 MB / 547 MB、CLIP 約 150 MB、DETR 約 43 MB、Beat This! 10 MB）。
           </p>
           <div class="callout-box">
-            <strong>選用 AI 導演時的例外，說清楚：</strong>如果你接上一個 AI 用戶端（例如 Claude Code）來安排 B-roll 和節奏，它會讀你的文字逐字稿和小張的縮圖總表，並送到你選的 AI 服務商。能看影片的 AI 用戶端（例如 Gemini CLI）可能會打開 540p 的小審片副本；<strong>原始檔案絕不會送出。</strong>連文字和縮圖都不想上雲？用 <code>siftcut plan</code> 在本機依規則剪。
+            <strong>選用 AI 導演時的例外，說清楚：</strong>如果你接上一個 AI 用戶端（例如 Claude Code）來安排 B-roll 和節奏，它會讀你的文字逐字稿和小張的縮圖總表，並送到你選的 AI 服務商。能看影片的 AI 用戶端（例如 Gemini CLI）可能會打開 540p 的小審片副本；<strong>原始檔案絕不會送出。</strong>連文字和縮圖都不想上雲？用 <code>pnpm siftcut plan</code> 在本機依規則剪。
           </div>
         </div>
 
         <!-- Honest Status Table -->
         <div class="panel reveal" id="status">
           <h3>現況：早期（老實的帳本）</h3>
-          <p>每個流程步驟都能跑，約 750 個自動測試都通過；但目前的真實測試只用了維護者自己的旅行素材。哪些驗證過、哪些還沒：</p>
+          <p>每個流程步驟都能跑，也在合成素材上通過自動測試；但目前的真實測試都用維護者自己的旅行素材。哪些驗證過、哪些還沒：</p>
           <div class="tbl-wrap">
             <table class="status-tbl">
               <thead>
@@ -1264,9 +1315,14 @@ h2 { max-width: 20em; }
                   <td>200 段的日本素材，在測試用的 Mac 上：<code>scan</code> 23.5 分鐘，中文 <code>transcribe</code> 16 分鐘。Apple M5 Pro 上 50 段 4K 素材（7.25 GB、16.5 分鐘）：<code>scan</code> 到 <code>export</code> 共 5 分 42 秒。其他機器還沒測。</td>
                 </tr>
                 <tr>
-                  <td><strong>Premiere Pro 和 Final Cut Pro</strong><br><code>timeline.xml</code> / <code>.fcpxml</code></td>
+                  <td><strong>Final Cut Pro 13</strong><br><code>timeline.fcpxml</code></td>
+                  <td><span class="pill pill-warn">已匯入（部分檢查）</span></td>
+                  <td>匯入過 139 段海島旅行素材的 3 分鐘混剪、10 分鐘口播，以及整理好的事件（<code>organize</code>），沒看到警告；片段、溶接、標記、關鍵影格和關鍵字在它再匯出的 XML 裡都對得上。靜音鏡頭原本會放出相機現場聲，現改寫成 −96 dB，七段素材測試裡 Final Cut 有保留。還沒人在裡面看過畫面或聽過聲音，HLG / Log 色彩也沒檢查。</td>
+                </tr>
+                <tr>
+                  <td><strong>Premiere Pro</strong><br><code>timeline.xml</code></td>
                   <td><span class="pill pill-warn">還沒在軟體裡試過</span></td>
-                  <td>匯出的檔案格式正確（XML 匯入 Resolve 時 0 段離線；OTIO 時間誤差 ≤ 1 格），但還沒在 Premiere 或 Final Cut 裡打開過。含中文、空格和符號的路徑在每種格式裡都寫得正確。</td>
+                  <td>還沒在 Premiere Pro 裡匯入過（匯出的 Premiere XML 在 Resolve 裡 0 段離線，OTIO 時間誤差 ≤ 1 格）。含中文、空格和符號（<code>&amp; % &lt;&gt; # '</code>）的路徑在每種格式裡都寫得正確（已檢查，還沒匯入測試）。</td>
                 </tr>
                 <tr>
                   <td><strong>畫面標記（CLIP）</strong></td>
@@ -1274,19 +1330,19 @@ h2 { max-width: 20em; }
                   <td>日本素材抽 50 格畫面，最高分的標記對了 35 格：食物、房間、街道、夜景、動物都對；遊樂場、玩具、招牌會落到最接近的標記。「不能用」分數（實驗性）標了 10 格，其實沒有一格真的不能用，所以它只會降低鏡頭被選中的機會，不會因為一個標記就把素材丟掉。</td>
                 </tr>
                 <tr>
-                  <td><strong>審片頁面</strong><br><code>siftcut review</code></td>
+                  <td><strong>審片頁面</strong><br><code>pnpm siftcut review</code></td>
                   <td><span class="pill pill-ok">實測</span></td>
-                  <td>在一集 10 分鐘的片子上（225 句、74 段素材），頁面上的每個修改、復原和匯出都寫進了 <code>cut_plan.json</code>；給瀏覽器用的 540p 副本花了 11 分鐘、221 MB。播放還沒人工檢查過。</td>
+                  <td>在一集 10 分鐘的片子上（225 句、74 段素材），頁面上的保留、剔除、移動、換次、停頓、復原和匯出都寫進了 <code>cut_plan.json</code>；給瀏覽器用的 540p 副本花了 11 分鐘、221 MB。在真實瀏覽器裡連續切換 7 段播放都正常；聲音和手機寬度排版還沒檢查。</td>
                 </tr>
                 <tr>
-                  <td><strong>挑選最好的一次</strong><br><code>siftcut takes</code></td>
+                  <td><strong>挑選最好的一次</strong><br><code>pnpm siftcut takes</code></td>
                   <td><span class="pill pill-warn">實驗性</span></td>
                   <td>在 25 組自然重複的句子上試過：有 5 組把一口氣說了兩遍的句子排第一。刻意重拍的情況還沒測。</td>
                 </tr>
                 <tr>
                   <td><strong>Resolve 裡的色彩（LUT、CDL）、npm 和圖形介面</strong></td>
                   <td><span class="pill pill-warn">還沒驗證</span></td>
-                  <td>還沒在真實素材上測過，或還沒做。目前只能從原始碼安裝（還沒有 npm 套件或 Mac App）。</td>
+                  <td>CDL 還沒在 Resolve 裡匯入測過。目前只能從原始碼安裝（還沒有 npm 套件或 Mac App）。</td>
                 </tr>
               </tbody>
             </table>
@@ -1301,26 +1357,27 @@ h2 { max-width: 20em; }
     <div class="wrap">
       <div class="reveal">
         <p class="sec-kicker">從原始碼安裝</p>
-        <h2>四行指令就能跑起來。</h2>
-        <p class="sec-intro">需要 Node.js 20 以上、pnpm、ffmpeg，語音還需要 whisper.cpp。SiftCut 還沒上架 npm，請從 GitHub 複製下來直接執行。</p>
+        <h2>從原始碼裝起來就能跑。</h2>
+        <p class="sec-intro">SiftCut 還沒上架 npm，目前直接從原始碼執行。在有 Homebrew 的 Mac 上，打開終端機依序貼上這幾行（<code>whisper-cpp</code> 只有語音才需要；Linux 請自行安裝 Node.js 20 以上、pnpm 和 ffmpeg）：</p>
       </div>
 
       <div class="code-block reveal">
         <button class="copy-btn" type="button" data-copy="cmd-install">複製</button>
-        <pre id="cmd-install">brew install node ffmpeg whisper-cpp
-git clone https://github.com/ouyowu/siftcut &amp;&amp; cd siftcut
+        <pre id="cmd-install">brew install git node pnpm ffmpeg whisper-cpp
+git clone https://github.com/ouyowu/siftcut
+cd siftcut
 pnpm install
 pnpm siftcut doctor</pre>
       </div>
 
-      <p class="hero-meta" style="margin:0 0 12px;text-align:left">把整個旅行資料夾剪成跟著一首歌節拍走的片子（9:16 直式、60 秒）：</p>
+      <p class="hero-meta" style="margin:0 0 12px;text-align:left">在 <code>siftcut</code> 資料夾內，所有指令都用 <code>pnpm siftcut …</code>（把整個旅行資料夾踩著一首歌剪 60 秒；直式加 <code>--aspect 9:16</code>，中文訊息加 <code>--lang zh</code>）：</p>
       <div class="code-block reveal">
         <button class="copy-btn" type="button" data-copy="cmd-run">複製</button>
-        <pre id="cmd-run">pnpm siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60 --aspect 9:16</pre>
+        <pre id="cmd-run">pnpm siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</pre>
       </div>
 
       <p class="hero-meta" style="text-align:left">
-        完整教學、AI 導演（MCP）的設定和所有指令選項，都在 <a href="https://github.com/ouyowu/siftcut#readme" style="text-decoration:underline;color:var(--fg)">GitHub 上的 README</a>（英文）。
+        <code>pnpm</code> 提示略過 build scripts 不用理會。第一次跑混剪會從 <code>huggingface.co</code> 下載約 210 MB 模型（不顯示進度條）。選用的 <code>siftcut</code> 指令別名、<code>SIFTCUT_HOME</code>、AI 導演（MCP）設定和完整選項，都在 <a href="https://github.com/ouyowu/siftcut#readme" style="text-decoration:underline;color:var(--fg)">GitHub 上的 README</a>（英文）。
       </p>
     </div>
   </section>
@@ -1357,11 +1414,11 @@ pnpm siftcut doctor</pre>
         </details>
         <details class="faq reveal">
           <summary>可以搭配 Premiere Pro 或 Final Cut Pro 用嗎？</summary>
-          <p>SiftCut 會匯出給 Premiere Pro 的 <code>timeline.xml</code>、給 Final Cut Pro 和 DaVinci Resolve 的 <code>timeline.fcpxml</code>，以及 <code>timeline.otio</code>。不過目前真實素材的匯入只在 DaVinci Resolve 21 驗證過；Premiere Pro 和 Final Cut Pro 只檢查過檔案格式，還沒在那兩個軟體裡打開過。</p>
+          <p>SiftCut 會匯出給 DaVinci Resolve 和 Final Cut Pro 的 <code>timeline.fcpxml</code>、給 Premiere Pro 的 <code>timeline.xml</code>，以及 <code>timeline.otio</code>。DaVinci Resolve 21 已經在真實旅行素材上驗證過（包含透過 <code>timeline-markers.edl</code> 匯入的彩色標記）。Final Cut Pro 13 匯入過 3 分鐘混剪、10 分鐘口播和整理好的事件，片段、溶接、標記、關鍵影格和關鍵字在它再匯出的 XML 裡都對得上，但還沒人在裡面看過畫面、聽過聲音，也沒檢查過 HLG / Log 色彩。Premiere Pro 只檢查過檔案格式（也在 Resolve 裡測試過匯入），還沒在 Premiere 裡面打開過。</p>
         </details>
         <details class="faq reveal">
           <summary>SiftCut 需要連網嗎？</summary>
-          <p>只有第一次執行時要連網，從 <code>huggingface.co</code> 下載本機模型。之後掃描、轉錄、找節拍和依規則的初剪（<code>siftcut plan</code> / <code>siftcut go</code>）都在你的電腦上跑。如果你選用外部的 AI 用戶端當 AI 導演，它會把文字逐字稿和小張的縮圖總表送到你的 AI 服務商；能看影片的用戶端也可能打開 540p 的小審片副本。原始檔案絕不會送出。</p>
+          <p>只有第一次執行時要連網，從 <code>huggingface.co</code> 下載本機模型。之後掃描、轉錄、找節拍和依規則的初剪（<code>pnpm siftcut plan</code> / <code>pnpm siftcut go</code>）都在你的電腦上跑。如果你選用外部的 AI 用戶端當 AI 導演，它會把文字逐字稿和小張的縮圖總表送到你的 AI 服務商；能看影片的用戶端也可能打開 540p 的小審片副本。原始檔案絕不會送出。</p>
         </details>
         <details class="faq reveal">
           <summary>需要什麼樣的電腦？</summary>

@@ -10,8 +10,17 @@
 <link rel="alternate" hreflang="zh-Hant-TW" href="https://siftcut.app/zh-tw/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="SiftCut — Hundreds of clips in. An editable rough cut out.">
-<meta property="og:description" content="Free and open source. Hand SiftCut a folder of raw trip footage and a song — get back a beat-synced, editable timeline. Your footage never leaves your computer.">
+<meta property="og:description" content="Free and open source. Point SiftCut at your travel footage folder and a song — get a beat-synced, editable timeline without deleting or uploading your files.">
 <meta property="og:url" content="https://siftcut.app/">
+<meta property="og:image" content="https://siftcut.app/assets/og-en.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SiftCut — Hundreds of clips in. An editable rough cut out. Local-first rough-cut assistant for travel and daily vloggers.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SiftCut — Hundreds of clips in. An editable rough cut out.">
+<meta name="twitter:description" content="Free and open source. Point SiftCut at your travel footage folder and a song — get a beat-synced, editable timeline without deleting or uploading your files.">
+<meta name="twitter:image" content="https://siftcut.app/assets/og-en.jpg">
 <meta name="color-scheme" content="dark light">
 <style>
 /* ==========================================================================
@@ -199,6 +208,12 @@ nav.nav a:hover, nav.nav a:focus-visible { color: var(--fg); }
 }
 .theme-btn:hover { color: var(--fg); border-color: var(--fg); }
 .theme-btn:active { transform: scale(0.97); }
+.theme-btn.lang {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
 .nav-cta {
   display: inline-flex;
   align-items: center;
@@ -220,11 +235,7 @@ nav.nav a:hover, nav.nav a:focus-visible { color: var(--fg); }
   text-align: center;
 }
 .eyebrow {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
+  display: inline-block;
   max-width: 100%;
   padding: 6px 14px;
   border-radius: 999px;
@@ -232,14 +243,19 @@ nav.nav a:hover, nav.nav a:focus-visible { color: var(--fg); }
   border: 1px solid var(--line-strong);
   color: var(--muted);
   font-size: 13px;
+  line-height: 1.45;
   font-weight: 500;
   margin-bottom: 24px;
 }
 .eyebrow-dot {
+  display: inline-block;
   width: 6px;
   height: 6px;
   border-radius: 999px;
   background: var(--accent);
+  vertical-align: middle;
+  margin-right: 8px;
+  margin-top: -2px;
 }
 h1 {
   font-family: var(--font-serif);
@@ -360,44 +376,54 @@ h1 {
   font-size: 11.5px;
 }
 
-/* Demo Video Placeholder Frame inside Stage */
+/* Real Preview Still / Future Demo Video Slot inside Stage */
 .demo-screen {
   position: relative;
-  margin-top: 16px;
-  aspect-ratio: 16 / 7.8;
+  margin: 16px 0 0;
   border-radius: 18px;
-  border: 1px dashed rgba(255, 255, 255, 0.18);
-  background:
-    radial-gradient(60% 70% at 50% 42%, rgba(232, 106, 51, 0.14), transparent 72%),
-    linear-gradient(135deg, #17181f 0%, #111217 100%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0b0c10;
   overflow: hidden;
 }
+.demo-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #0b0c10;
+  overflow: hidden;
+}
+.demo-media img,
+.demo-media video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.demo-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  background: rgba(10, 11, 15, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: left;
+}
 .demo-badge {
+  display: inline-block;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #ffb18b;
-  margin-bottom: 10px;
+  white-space: nowrap;
 }
-.demo-screen h3 {
-  font-family: var(--font-serif);
-  font-weight: 500;
-  font-size: clamp(20px, 2.5vw, 28px);
-  margin: 0 0 8px;
-  color: #f5f2ec;
-}
-.demo-screen p {
+.demo-caption p {
   margin: 0;
-  max-width: 54ch;
-  font-size: 14px;
-  color: #a6a096;
+  flex: 1 1 280px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b8b2a8;
 }
 
 /* Interactive & Animated Multi-Track DaVinci Timeline */
@@ -972,12 +998,31 @@ footer {
   section { padding: 60px 0; }
   .steps { grid-template-columns: 1fr; }
   .stage { padding: 14px; border-radius: 20px; }
-  .demo-screen { aspect-ratio: auto; min-height: 180px; padding: 18px 14px; }
+  .demo-caption { padding: 10px 12px; }
   .nle-clips { grid-template-columns: repeat(2, 1fr); }
   .nle-clips .clip:nth-child(n+3) { display: none; }
   .bento-card, .panel, .compare-col, .oss-box { padding: 22px 18px; border-radius: 20px; }
   .theme-btn { padding: 6px 10px; font-size: 12px; }
   .nav-cta { padding: 7px 13px; font-size: 12.5px; }
+}
+@media (max-width: 400px) {
+  .wrap { padding: 0 12px; }
+  .top-inner { gap: 8px; height: 58px; }
+  .logo { font-size: 18px; gap: 6px; }
+  .logo-dot { width: 8px; height: 8px; }
+  .nav-actions { gap: 6px; }
+  .theme-btn { padding: 6px 8px; font-size: 11.5px; }
+  .nav-cta { padding: 6px 10px; font-size: 11.5px; white-space: nowrap; }
+  h1 { font-size: clamp(28px, 8.2vw, 36px); }
+  .eyebrow { font-size: 12px; padding: 5px 11px; }
+  .stage-bar { font-size: 11.5px; }
+  .stage-pill { font-size: 10.5px; padding: 3px 9px; }
+  .nle { padding: 12px 10px; }
+  .nle-ruler { font-size: 10px; padding-left: 28px; }
+  .nle-track { grid-template-columns: 22px 1fr; gap: 6px; }
+  .code-block { padding: 16px 14px; }
+  .code-block pre { font-size: 12px; padding-right: 58px; }
+  .copy-btn { top: 10px; right: 10px; padding: 5px 10px; font-size: 11px; }
 }
 </style>
 <script>document.documentElement.classList.add('js');</script>
@@ -1005,10 +1050,10 @@ footer {
 <main>
   <!-- HERO -->
   <div class="wrap hero">
-    <div class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Open-source rough-cut assistant · DaVinci Resolve first</div>
+    <div class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>For travel &amp; daily vloggers · Free, open source · DaVinci Resolve first</div>
     <h1>Hundreds of clips in. An editable rough cut out.</h1>
     <p class="hero-lede">
-      Hand SiftCut a folder of raw travel footage and a song. It finds the usable shots, arranges them in the order you lived the trip, cuts on the beat, and hands you an editable timeline — without deleting a file or uploading your footage.
+      Skip scrubbing through a whole trip’s SD card just to build version one. Point SiftCut at your footage folder and a song — it picks usable shots in trip order, cuts on the beat, and exports an editable timeline without deleting or uploading your files.
     </p>
     <div class="cta-row">
       <a class="btn primary" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a>
@@ -1025,11 +1070,16 @@ footer {
           <span class="stage-pill">38/38 markers · 164/164 rejects</span>
         </div>
 
-        <div class="demo-screen" role="img" aria-label="Demo video placeholder showing 200 Japan trip clips turned into an editable DaVinci Resolve timeline">
-          <span class="demo-badge">Demo video placeholder · 16:9</span>
-          <h3>200 clips of a Japan trip (84 min, 45 GB) → DaVinci Resolve 21</h3>
-          <p>Real-footage walkthrough coming once licensed music is cut in: raw SD card folder → one terminal command → beat-synced timeline with color-coded markers, imported into DaVinci Resolve.</p>
-        </div>
+        <figure class="demo-screen">
+          <div class="demo-media">
+            <!-- Ready to swap directly to <video controls playsinline poster="assets/demo-still.webp"> once the walkthrough video is finalized -->
+            <img src="assets/demo-still.webp" width="1280" height="720" alt="Real frame from SiftCut preview.mp4: a clear turquoise island bay from a 139-clip travel montage" loading="eager" decoding="async">
+          </div>
+          <figcaption class="demo-caption">
+            <span class="demo-badge">Real preview.mp4 still · Demo video coming</span>
+            <p>Frame from a real 3-minute montage (139-clip island trip). Full walkthrough video — folder → command → imported DaVinci Resolve timeline — will drop into this slot once licensed music is cut in.</p>
+          </figcaption>
+        </figure>
 
         <div class="nle" aria-label="Illustration of a timeline, not a screenshot">
           <span class="demo-badge" style="position:static;display:inline-block;margin:0 0 10px">Illustration · not a real cut</span>
@@ -1140,7 +1190,7 @@ footer {
             <li><strong>True beat &amp; energy pacing:</strong> Beat This! maps every beat and its loudness — quiet passages hold longer shots, while energetic drops cut tighter right on the beat.</li>
             <li><strong>Strong openings for shorts &amp; playlists for long vlogs:</strong> 60-second reels start on the song’s loudest stretch (usually the chorus or drop) instead of a slow intro; 10-minute vlogs play several songs back to back, with a dissolve where each new song begins and chapter markers.</li>
             <li><strong>Smart vertical reframing:</strong> When cutting landscape footage to 9:16 or square, DETR tracks the main subject (a person, pet, or plate of food) — or switches cleanly to full frame over a soft blurred backdrop if the subject is too wide.</li>
-            <li><strong>Clean cuts:</strong> Hard cuts land on beats, short dissolves bridge location shifts or quiet sections, and no stretch of footage is shown twice and look-alikes are kept apart while other shots fit; a long, steady scene can show two different stretches (when the footage runs out, the cut is made shorter rather than repeating a shot, and you are told). You can also search shots with <code>siftcut find "dancers in costume"</code>.</li>
+            <li><strong>Clean cuts:</strong> Hard cuts land on beats, short dissolves bridge location shifts or quiet sections, and no stretch of footage is shown twice and look-alikes are kept apart while other shots fit; a long, steady scene can show two different stretches (when the footage runs out, the cut is made shorter rather than repeating a shot, and you are told). You can also search shots with <code>pnpm siftcut find ~/Footage/trip "dancers in costume"</code>.</li>
           </ul>
         </article>
 
@@ -1152,7 +1202,7 @@ footer {
           <ul class="feat-list">
             <li><strong>Local English &amp; Mandarin transcription:</strong> Runs whisper.cpp on your machine (using the larger model for accurate conversational Mandarin).</li>
             <li><strong>Never cuts mid-word:</strong> Every cut lands on a measured speech pause so voices breathe naturally.</li>
-            <li><strong>Optional AI Director or pure rules:</strong> Let your own AI client (such as Claude Code) read transcripts and small thumbnail contact sheets to weave B-roll, build an opening teaser, and handle surgical edits (“swap the intro to take two”) without re-cutting the whole film — or run <code>siftcut plan</code> completely offline with rules.</li>
+            <li><strong>Optional AI Director or pure rules:</strong> Let your own AI client (such as Claude Code) read transcripts and small thumbnail contact sheets to weave B-roll, build an opening teaser, and handle surgical edits (“swap the intro to take two”) without re-cutting the whole film — or run <code>pnpm siftcut plan</code> completely offline with rules.</li>
             <li><strong>Balanced audio &amp; subtle punch-ins:</strong> Speech normalizes to −16 LUFS with music ducked 15 dB beneath it, and consecutive cuts from the same clip add a subtle 12% punch-in to soften jump cuts.</li>
             <li><strong>Editable subtitle &amp; callout handoff:</strong> Generates <code>subtitles.srt</code> (including Traditional Chinese / Taiwan wording) plus location-card and emphasis lists. SiftCut never burns text onto pixels — you style titles in your NLE.</li>
           </ul>
@@ -1169,6 +1219,7 @@ footer {
             <li><strong>A dedicated rejects timeline:</strong> Every unused clip sits neatly on its own timeline with the exact reason it was left out — rescue any missed gem in seconds.</li>
             <li><strong>Color-coded DaVinci markers &amp; <code>decisions.md</code>:</strong> <code>timeline-markers.edl</code> brings color-coded cut reasons straight onto your Resolve timeline, while <code>decisions.md</code> includes a list of spots worth double-checking.</li>
             <li><strong>Pre-delivery self-check:</strong> Reports beat-alignment offsets, overall loudness, and true peaks before you start finishing.</li>
+            <li><strong>See how much you kept:</strong> Once the film is finished, run <code>pnpm siftcut compare &lt;folder&gt; finished.fcpxml</code> to reconcile your finished DaVinci Resolve or Final Cut Pro FCPXML against the rough cut — it reports which shots stayed, which were removed, and what replaced them, locally without changing either file.</li>
           </ul>
         </article>
 
@@ -1228,14 +1279,14 @@ footer {
             The only network activity during local use is a one-time download of the open models from <code>huggingface.co</code> on first run (whisper 148 MB / 547 MB, CLIP ~150 MB, DETR ~43 MB, Beat This! 10 MB).
           </p>
           <div class="callout-box">
-            <strong>Clear exception for the optional AI Director:</strong> If you choose to connect an AI client (such as Claude Code) to direct B-roll and pacing, that client reads your text transcripts and small thumbnail contact sheets and sends them to your chosen AI provider. An AI client that can watch video (e.g. Gemini CLI) may open the small 540p review copies; <strong>your original files are never sent.</strong> Prefer to keep even text and thumbnails off-cloud? Run <code>siftcut plan</code> for rule-based local cutting.
+            <strong>Clear exception for the optional AI Director:</strong> If you choose to connect an AI client (such as Claude Code) to direct B-roll and pacing, that client reads your text transcripts and small thumbnail contact sheets and sends them to your chosen AI provider. An AI client that can watch video (e.g. Gemini CLI) may open the small 540p review copies; <strong>your original files are never sent.</strong> Prefer to keep even text and thumbnails off-cloud? Run <code>pnpm siftcut plan</code> for rule-based local cutting.
           </div>
         </div>
 
         <!-- Honest Status Table -->
         <div class="panel reveal" id="status">
           <h3>Status: early (honest ledger)</h3>
-          <p>Every pipeline stage runs and ~750 automated tests pass, but real-world testing so far is on one maintainer’s travel footage. Here is what is proven vs. not yet verified:</p>
+          <p>Every pipeline stage runs and automated tests pass on generated footage, while real-world testing so far is on the maintainer’s own travel shoots. Here is what is proven vs. not yet verified:</p>
           <div class="tbl-wrap">
             <table class="status-tbl">
               <thead>
@@ -1262,9 +1313,14 @@ footer {
                   <td>The 200-clip Japan shoot: 23.5 min <code>scan</code> and 16 min Mandarin <code>transcribe</code> on the test Mac. 50 4K clips (7.25 GB, 16.5 min) on an Apple M5 Pro: <code>scan</code> to <code>export</code> in 5 min 42 s. Not measured on other machines yet.</td>
                 </tr>
                 <tr>
-                  <td><strong>Premiere Pro &amp; Final Cut Pro</strong><br><code>timeline.xml</code> / <code>.fcpxml</code></td>
+                  <td><strong>Final Cut Pro 13</strong><br><code>timeline.fcpxml</code></td>
+                  <td><span class="pill pill-warn">Imported (partial)</span></td>
+                  <td>Imported a 3-minute montage of a 139-clip island trip, a 10-minute talking cut, and the sorted event (<code>organize</code>) with no warning seen; clips, dissolves, markers, keyframes, and keywords match in the XML it exports again. Muted shots played their camera sound and are now written at −96 dB, which Final Cut kept in a seven-clip test. Nobody has listened to it there; picture and HLG / log colours have not been checked.</td>
+                </tr>
+                <tr>
+                  <td><strong>Premiere Pro</strong><br><code>timeline.xml</code></td>
                   <td><span class="pill pill-warn">Not tried in app</span></td>
-                  <td>Exports valid format files (XML imported with 0 offline clips in Resolve; OTIO timing within ≤ 1 frame), but not yet opened inside Premiere or Final Cut. Paths with Chinese, spaces and symbols are written correctly in every format.</td>
+                  <td>Not yet imported into Premiere Pro (the Premiere XML imports into Resolve with 0 offline clips, and OTIO timing is within ≤ 1 frame). Paths with Chinese, spaces, and symbols (<code>&amp; % &lt;&gt; # '</code>) are written correctly in every format (checked, not imported).</td>
                 </tr>
                 <tr>
                   <td><strong>Image labels (CLIP)</strong></td>
@@ -1272,19 +1328,19 @@ footer {
                   <td>On 50 frames from the Japan trip the top tag fit 35: food, rooms, streets, night and animals right; arcades, toys and signs fall back to the nearest tag. The “unusable” score (Experimental) flagged 10, none really unusable, so it only lowers a shot’s chances — clips are never dropped because of a tag.</td>
                 </tr>
                 <tr>
-                  <td><strong>Review page</strong><br><code>siftcut review</code></td>
+                  <td><strong>Review page</strong><br><code>pnpm siftcut review</code></td>
                   <td><span class="pill pill-ok">Measured</span></td>
-                  <td>On a 10-minute episode (225 lines, 74 clips), every edit, undo and export from the page wrote <code>cut_plan.json</code>; the 540p browser copies took 11 minutes and 221 MB. Playback not yet checked by hand.</td>
+                  <td>On a 10-minute episode (225 lines, 74 clips), keep, leave out, move, swap take, pauses, undo, and export all wrote <code>cut_plan.json</code>; the 540p browser copies took 11 minutes and 221 MB. Playback works in a real browser (seven changes of clip in a row); its sound and phone-width layout have not been checked.</td>
                 </tr>
                 <tr>
-                  <td><strong>Picking the best take</strong><br><code>siftcut takes</code></td>
+                  <td><strong>Picking the best take</strong><br><code>pnpm siftcut takes</code></td>
                   <td><span class="pill pill-warn">Experimental</span></td>
                   <td>Tried on 25 natural repeats: in 5, a line said twice in one breath was ranked first. Deliberate retakes not yet tested.</td>
                 </tr>
                 <tr>
                   <td><strong>Colour in Resolve (LUTs, CDL), npm &amp; GUI</strong></td>
                   <td><span class="pill pill-warn">Not yet verified</span></td>
-                  <td>Not yet tested on real shoots or not built yet. Source install only for now (no npm package or Mac app yet).</td>
+                  <td>CDL has not yet been imported into Resolve. Source install only for now (no npm package or Mac app yet).</td>
                 </tr>
               </tbody>
             </table>
@@ -1299,26 +1355,27 @@ footer {
     <div class="wrap">
       <div class="reveal">
         <p class="sec-kicker">Install from source</p>
-        <h2>Up and running in four commands.</h2>
-        <p class="sec-intro">Requires Node.js 20+, pnpm, ffmpeg, and whisper.cpp for speech. SiftCut is not published on npm yet — clone from GitHub and run it directly.</p>
+        <h2>Up and running from source.</h2>
+        <p class="sec-intro">SiftCut is not on npm yet, so it runs from its source. On macOS with Homebrew, paste these lines in Terminal (<code>whisper-cpp</code> is only needed for speech; on Linux install Node.js 20+, pnpm, and ffmpeg your own way):</p>
       </div>
 
       <div class="code-block reveal">
         <button class="copy-btn" type="button" data-copy="cmd-install">Copy</button>
-        <pre id="cmd-install">brew install node ffmpeg whisper-cpp
-git clone https://github.com/ouyowu/siftcut &amp;&amp; cd siftcut
+        <pre id="cmd-install">brew install git node pnpm ffmpeg whisper-cpp
+git clone https://github.com/ouyowu/siftcut
+cd siftcut
 pnpm install
 pnpm siftcut doctor</pre>
       </div>
 
-      <p class="hero-meta" style="margin:0 0 12px;text-align:left">Cut a full trip folder to the beat of a song (9:16 vertical, 60 seconds):</p>
+      <p class="hero-meta" style="margin:0 0 12px;text-align:left">Inside the <code>siftcut</code> folder, run commands with <code>pnpm siftcut …</code> (cut a trip folder to a song; add <code>--aspect 9:16</code> for vertical or <code>--lang zh</code> for Chinese):</p>
       <div class="code-block reveal">
         <button class="copy-btn" type="button" data-copy="cmd-run">Copy</button>
-        <pre id="cmd-run">pnpm siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60 --aspect 9:16</pre>
+        <pre id="cmd-run">pnpm siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</pre>
       </div>
 
       <p class="hero-meta" style="text-align:left">
-        Full walkthrough, AI Director (MCP) setup, and every CLI option live in the <a href="https://github.com/ouyowu/siftcut#readme" style="text-decoration:underline;color:var(--fg)">GitHub README</a>.
+        <code>pnpm</code> warns about ignored build scripts — leave them as-is. First run downloads ~210 MB of models for a montage from <code>huggingface.co</code> (no progress bar is shown). Optional <code>siftcut</code> shell alias, <code>SIFTCUT_HOME</code>, AI Director (MCP) setup, and every option live in the <a href="https://github.com/ouyowu/siftcut#readme" style="text-decoration:underline;color:var(--fg)">GitHub README</a>.
       </p>
     </div>
   </section>
@@ -1355,11 +1412,11 @@ pnpm siftcut doctor</pre>
         </details>
         <details class="faq reveal">
           <summary>Does it work with Premiere Pro or Final Cut Pro?</summary>
-          <p>SiftCut exports <code>timeline.xml</code> for Premiere Pro, <code>timeline.fcpxml</code> for Final Cut Pro and DaVinci Resolve, and <code>timeline.otio</code>. However, real-footage import has only been verified in DaVinci Resolve 21 so far; Premiere Pro and Final Cut Pro have been format-checked but not yet opened inside those apps.</p>
+          <p>SiftCut exports <code>timeline.fcpxml</code> for DaVinci Resolve and Final Cut Pro, <code>timeline.xml</code> for Premiere Pro, and <code>timeline.otio</code>. DaVinci Resolve 21 has been verified on real travel shoots (including color-coded markers via <code>timeline-markers.edl</code>). Final Cut Pro 13 has imported a 3-minute montage, a 10-minute talking cut, and the sorted event with clips, dissolves, markers, keyframes, and keywords matching in its re-exported XML — though nobody has watched picture, listened to sound, or checked HLG / log colours there yet. Premiere Pro has been format-checked (and imports into Resolve), but has not been opened inside Premiere yet.</p>
         </details>
         <details class="faq reveal">
           <summary>Does SiftCut need an internet connection?</summary>
-          <p>Only once on first run to download the local models from <code>huggingface.co</code>. After that, scanning, transcription, beat detection, and rule-based rough cuts (<code>siftcut plan</code> / <code>siftcut go</code>) run on your computer. If you opt into an external AI client as your AI Director, that client sends text transcripts and small thumbnail contact sheets to your AI provider; one that can watch video may also open the small 540p review copies. Your original files are never sent.</p>
+          <p>Only once on first run to download the local models from <code>huggingface.co</code>. After that, scanning, transcription, beat detection, and rule-based rough cuts (<code>pnpm siftcut plan</code> / <code>pnpm siftcut go</code>) run on your computer. If you opt into an external AI client as your AI Director, that client sends text transcripts and small thumbnail contact sheets to your AI provider; one that can watch video may also open the small 540p review copies. Your original files are never sent.</p>
         </details>
         <details class="faq reveal">
           <summary>What computer do I need?</summary>
