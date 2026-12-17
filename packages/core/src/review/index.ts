@@ -3,7 +3,7 @@ import { mkdir, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { noopProgress, type ProgressHandler } from "../events.ts";
 import { BALANCE_FILE, readBalance } from "../color/index.ts";
-import { colorPlanFor, exportMedia } from "../export/index.ts";
+import { colorPlanFor, exportMedia, mediaPath } from "../export/index.ts";
 import { lutWriter, type PreviewWarning } from "../export/preview.ts";
 import { CUT_PLAN_FILE, checkCutPlan } from "../plan/index.ts";
 import type { CutPlan } from "../plan/schema.ts";
@@ -57,7 +57,9 @@ export async function makeReviewCopies(manifestPath: string, o: ReviewCopiesOpti
   await mkdir(lutDir, { recursive: true });
   const lutWarnings: PreviewWarning[] = [];
   const warnings: string[] = [];
-  const color = await colorPlanFor(manifestPath, workDir, wanted, { tools: o.tools, onProgress: o.onProgress });
+  // color.json never holds rejected clips: asked for one, it was detected anew at every start.
+  const graded = new Set(clips.filter((c) => c.status !== "rejected").map((c) => c.id));
+  const color = await colorPlanFor(manifestPath, workDir, graded, { tools: o.tools, onProgress: o.onProgress });
   const balance = existsSync(join(workDir, BALANCE_FILE)) ? await readBalance(join(workDir, BALANCE_FILE)) : null;
   const lutFor = lutWriter({ color, tmpDir: lutDir, workDir, balance }, lutWarnings);
   const files = new Map<string, string>();
@@ -66,9 +68,11 @@ export async function makeReviewCopies(manifestPath: string, o: ReviewCopiesOpti
   await mapLimit(clips, 2, async (clip) => {
     const out = reviewCopyPath(workDir, clip.id);
     try {
-      const m = await exportMedia(clip, workDir, tools);
-      const fresh = existsSync(out) && (await stat(out)).mtimeMs >= (await stat(m.path)).mtimeMs;
+      // Compared before the clip is probed: 74 copies already made took 10–17 s of ffprobe (REPORT-REVIEW-BROWSER).
+      const source = mediaPath(clip, workDir);
+      const fresh = existsSync(out) && existsSync(source) && (await stat(out)).mtimeMs >= (await stat(source)).mtimeMs;
       if (!fresh) {
+        const m = await exportMedia(clip, workDir, tools);
         const short = Math.min(SHORT_SIDE, m.width, m.height) & ~1;
         const lut = await lutFor(clip.id);
         const video = [

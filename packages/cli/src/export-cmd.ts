@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { exportCutPlan, organizeFootage, resolveManifestPath, time, type ExportFormat, type ProgressEvent } from "@siftcut/core";
+import { compareWithFinished, exportCutPlan, organizeFootage, resolveManifestPath, retentionLines, time, type ExportFormat, type ProgressEvent } from "@siftcut/core";
 
 /** `--plan <file>`: as given, else in the work folder (where cut_plan.json is), so a plan's bare name works anywhere. */
 export const planFile = (manifest: string, plan: string) => (existsSync(resolve(plan)) ? resolve(plan) : join(dirname(resolveManifestPath(manifest)), plan));
@@ -25,8 +25,9 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   for (const f of files) console.log(f);
   if (files.some((f) => f.endsWith("timeline.xml") || f.endsWith("timeline.fcpxml")))
     console.log(
-      "Only DaVinci Resolve has been tried with these files. Premiere Pro (timeline.xml) and Final Cut Pro (timeline.fcpxml) have not: " +
-        "if you import them there, please say how it went (https://github.com/ouyowu/siftcut/issues, \"Editor import report\").",
+      "DaVinci Resolve and Final Cut Pro (timeline.fcpxml) import these files; Premiere Pro (timeline.xml) has not been tried: " +
+        "if you import it there, please say how it went (https://github.com/ouyowu/siftcut/issues, \"Editor import report\"). " +
+        "Once the film is finished, `siftcut compare` shows how much of this cut you kept.",
     );
 }
 
@@ -41,4 +42,12 @@ export async function organizeCommand(manifest: string, opts: { lang?: string })
       ? `${r.clips} 个片段；拒绝 ${min(r.rejectedSec)}，个人收藏 ${min(r.favoriteSec)}（成片用到的部分）。在 Final Cut Pro 里：文件 → 导入 → XML…\n${r.file}`
       : `${r.clips} clips; rejected ${min(r.rejectedSec)}, favourite ${min(r.favoriteSec)} (what the cut uses). In Final Cut Pro: File → Import → XML…\n${r.file}`,
   );
+}
+
+export async function compareCommand(manifest: string, finished: string, opts: { plan?: string }) {
+  const { comparison: c, files } = await compareWithFinished(manifest, resolve(finished), { planPath: opts.plan && planFile(manifest, opts.plan) });
+  for (const l of retentionLines(c)) console.log(l);
+  console.log(`${c.added.length} added, ${c.moved} moved`);
+  if (c.unread.length) console.log(`warning ${c.unread.length} compound, multicam or synced clips were not read; what is inside them counts as gone`);
+  for (const f of files) console.log(f);
 }

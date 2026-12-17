@@ -83,7 +83,7 @@ export function toFcpxml(t: Timeline): string {
   };
 
   // A montage's songs: audio-only assets, each connected (lane -1) below the shot playing when it starts, as Final Cut
-  // Pro stores music under a storyline. Import into Resolve and Final Cut is not tested yet.
+  // Pro stores music under a storyline.
   const songAssets = new Map<string, string>();
   const songs = (t.music ?? []).map((m) => {
     if (!songAssets.has(m.path)) {
@@ -100,10 +100,22 @@ export function toFcpxml(t: Timeline): string {
     return { id: songAssets.get(m.path)!, m, host };
   });
 
+  const within = (p: Piece) => (v: Piece) => v.offset >= p.offset && v.offset < p.offset + p.duration;
+  /**
+   * Where a piece starts in its file. Final Cut Pro rounds it to the timeline's frames but leaves what is connected to
+   * the piece where it was: under a 60 fps clip in a 25 fps cut a song began 1/300 s late and the sequence ended off
+   * its frames (Final Cut Pro 13.0.1, 2026-12-17). So a piece with something connected starts on such a frame already.
+   */
+  const startOf = (p: Piece): Rational => {
+    const start = sourceStart(p);
+    if (!songs.some((x) => x.host === p) && ![...(t.overlays ?? []), ...(t.titles ?? [])].some(within(p))) return start;
+    return framesToSeconds(secondsToFrames(start, t.fps), t.fps);
+  };
+
   const clip = (p: Piece, lane?: number, host?: Piece): string => {
     const { media: m } = p;
     const asset = assetOf(m);
-    const start = sourceStart(p);
+    const start = lane ? sourceStart(p) : startOf(p);
     const fade = { duration: time(p.fade, t.fps) };
     const children: string[] = [];
     if (!sameRate(m.fps, t.fps)) {
@@ -151,9 +163,9 @@ export function toFcpxml(t: Timeline): string {
       children.push(element("asset-clip", { ref: song.id, lane: -1, offset, name: basename(song.m.path, extname(song.m.path)), start: time(song.m.start, t.fps), duration: time(song.m.duration, t.fps), audioRole: "music" }, songVolume(song.m, t)));
     }
     // B-roll, connected above (lane 1) the piece playing where it starts, in that piece's own time like the songs.
-    if (!lane) for (const v of (t.overlays ?? []).filter((v) => v.offset >= p.offset && v.offset < p.offset + p.duration)) children.push(clip(v, 1, p));
+    if (!lane) for (const v of (t.overlays ?? []).filter(within(p))) children.push(clip(v, 1, p));
     // Titles above the B-roll (lane 2), placed the same way.
-    if (!lane) for (const v of (t.titles ?? []).filter((v) => v.offset >= p.offset && v.offset < p.offset + p.duration)) children.push(clip(v, 2, p));
+    if (!lane) for (const v of (t.titles ?? []).filter(within(p))) children.push(clip(v, 2, p));
     for (const mk of p.markers) {
       children.push(
         element("marker", {
@@ -171,11 +183,14 @@ export function toFcpxml(t: Timeline): string {
       {
         ref: asset.id,
         name: basename(m.path, extname(m.path)),
-        ...(lane && host ? { lane, offset: toFcpxmlTime(add(sourceStart(host), framesToSeconds(p.offset - host.offset, t.fps))) } : { offset: time(p.offset, t.fps) }),
+        ...(lane && host ? { lane, offset: toFcpxmlTime(add(startOf(host), framesToSeconds(p.offset - host.offset, t.fps))) } : { offset: time(p.offset, t.fps) }),
         start: toFcpxmlTime(start),
         duration: time(p.duration, t.fps),
         format: asset.format,
         tcFormat: m.dropFrame ? "DF" : "NDF",
+        // A clip the cut plays without its own sound. The asset's missing hasAudio is not enough: an importer
+        // that goes by the file (OpenChatCut) played the camera sound over the music.
+        srcEnable: m.audioChannels ? null : "video",
         audioRole: m.audioChannels ? "dialogue" : null,
       },
       children,

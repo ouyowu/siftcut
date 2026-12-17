@@ -201,7 +201,7 @@ function next() {
 const tick = () => { if (current && !video.paused && video.currentTime >= current[2]) next(); requestAnimationFrame(tick); };
 requestAnimationFrame(tick);
 function stop(msg) { queue = []; current = null; playingCut = false; video.pause(); $("play").textContent = "▶ Play cut"; $("playing").textContent = msg || "Paused."; }
-function playLine(l) { stop(""); for (const p of l.parts) cue(l.clipId, p.start, p.end, l.key); next(); }
+function playLine(l) { stop(""); for (const p of l.parts) cue(l.clipId, p.start, p.end, l.key); $("playing").textContent = "Playing this line."; next(); }
 function playCut() {
   if (playingCut) return stop();
   stop("");
@@ -221,7 +221,12 @@ function select(i) {
   document.querySelector("li.sel")?.scrollIntoView({ block: "nearest" });
 }
 const selected = () => items()[index()];
-function toggle() { const l = selected(); if (l) edit({ op: l.state === "drop" ? "keep" : "drop", key: l.key }, l.state === "drop" ? "Back in the cut." : "Left out. It stays in this list, and on the rejects timeline."); }
+function toggle() {
+  const l = selected();
+  if (!l) return;
+  const elsewhere = !l.sentenceIds.length && items().some((i) => i !== l && i.clipId === l.clipId && i.state !== "drop");
+  edit({ op: l.state === "drop" ? "keep" : "drop", key: l.key }, l.state === "drop" ? "Back in the cut." : elsewhere ? "Taken out here. The clip still plays elsewhere in the cut." : "Left out. It stays in this list, and on the rejects timeline.");
+}
 /** Moves the selected kept line one kept line up (-1) or down (1): it plays after the kept line before its new place. */
 function move(dir) {
   const l = selected();
@@ -235,7 +240,15 @@ function move(dir) {
   edit({ op: "move", key: l.key, after }, dir < 0 ? "Moved up." : "Moved down.");
 }
 function nextReview() { const all = items(), n = all.length; for (let k = 1; k <= n; k++) { const i = (index() + k) % n; if (all[i].state === "review") return select(i); } say("Nothing left to check."); }
-function nextTake() { const l = selected(); if (!l?.takes.length) return say("This line was recorded once."); edit({ op: "take", key: l.key, take: 1 }, "Another take is in the cut now; the one before is listed to swap back."); }
+/** Swaps in a take and stays on it: it has another key than the line before. */
+async function useTake(l, j, msg) {
+  const t = l.takes[j];
+  if (!(await load("/api/edit", { op: "take", key: l.key, take: j }))) return;
+  const i = items().findIndex((x) => x.state !== "drop" && x.clipId === t.clipId && x.sentenceIds.join() === t.sentenceIds.join());
+  if (i >= 0) select(i);
+  say(msg);
+}
+function nextTake() { const l = selected(); if (!l?.takes.length) return say("This line was recorded once."); useTake(l, 1, "Another take is in the cut now; the one before is listed to swap back."); }
 
 $("list").addEventListener("click", (e) => {
   const li = e.target.closest("li[data-key]");
@@ -258,10 +271,10 @@ $("list").addEventListener("click", (e) => {
   if ("ok" in b.dataset) return edit({ op: "ok", key }, "Checked.");
   if (b.dataset.move) { sel = key; return move(Number(b.dataset.move)); }
   if (b.dataset.pause) { const p = l.pauses[Number(b.dataset.pause)]; return edit({ op: "pause", clipId: l.clipId, time: (p.start + p.end) / 2, keepSec: Number(b.dataset.keep) }, `That pause now keeps ${Number(b.dataset.keep).toFixed(2)} s.`); }
-  if (b.dataset.take) return edit({ op: "take", key, take: Number(b.dataset.take) }, "That take is in the cut now.");
+  if (b.dataset.take) return useTake(l, Number(b.dataset.take), "That take is in the cut now.");
   if (b.dataset.play) { const t = l.takes[Number(b.dataset.play)]; stop(""); cue(t.clipId, t.start, t.end, key); next(); }
 });
-$("strip").addEventListener("click", (e) => { const k = e.target.dataset?.key; if (k) { sel = k; render(); } });
+$("strip").addEventListener("click", (e) => { const k = e.target.dataset?.key; if (k) select(items().findIndex((i) => i.key === k)); });
 $("undo").onclick = async () => { if (await load("/api/undo", {})) say("Undone."); };
 $("next").onclick = nextReview;
 $("play").onclick = playCut;

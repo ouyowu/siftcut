@@ -6,20 +6,28 @@ SiftCut itself calls no AI model. The AI client you use (for example Claude Code
 ## Install (Claude Code)
 
 ```sh
-claude mcp add --scope user siftcut -- siftcut --mcp
+claude mcp add --scope user siftcut -- <repo>/node_modules/.bin/tsx <repo>/packages/cli/src/index.ts --mcp
 ```
 
-This needs SiftCut installed (`npm install -g siftcut`); from source, use `<repo>/node_modules/.bin/tsx <repo>/packages/cli/src/index.ts --mcp` after the `--`, with `<repo>` the full path to the repository. `--scope user` makes it work in every folder. After installing, restart Claude Code and type `/mcp` to check that it is connected. After updating SiftCut, reconnect it with `/mcp` (or restart): a running server keeps the old tools. Other MCP clients use the same start command (stdio).
+SiftCut is not on npm yet, so it runs from source: clone the repository, run `pnpm install` in it, and put its full path in place of `<repo>`. `--scope user` makes it work in every folder. After installing, restart Claude Code and type `/mcp` to check that it is connected. After updating SiftCut, reconnect it with `/mcp` (or restart): a running server keeps the old tools. Other MCP clients use the same start command (stdio).
+
+## Install the montage skill (any client that reads skills)
+
+```sh
+npx skills add ouyowu/siftcut
+```
+
+This adds `siftcut-vlog`: the steps for a music montage (scan → tag → music → montage → export), run with the
+`siftcut` command line, without the MCP server. SiftCut itself must be installed.
 
 ## Install (Gemini CLI, Antigravity)
 
-Both read the same JSON entry. Use the full path that `which siftcut` prints, because apps started from the Dock don't
-see your shell's `PATH`:
+Both read the same JSON entry. Put the repository's full path in place of `<repo>` (`~` is not expanded):
 
 ```json
 {
   "mcpServers": {
-    "siftcut": { "command": "/opt/homebrew/bin/siftcut", "args": ["--mcp"] }
+    "siftcut": { "command": "<repo>/node_modules/.bin/tsx", "args": ["<repo>/packages/cli/src/index.ts", "--mcp"] }
   }
 }
 ```

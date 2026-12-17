@@ -20,9 +20,10 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 | Montage cut to music (`go --music`) | a Japan trip: 200 clips, 84 min, 45 GB | imported into DaVinci Resolve 21: cuts on the beat, dissolves and song in place |
 | Talking vlog with B-roll, teaser and music bed (AI director) | two 10-minute episodes of the same trip | imported into Resolve: clips, B-roll, titles, fades |
 | Shot search and tags (`tag`, `find`): **Beta** | 50 frames sampled from the Japan trip, judged by eye | top tag fits 35 of 50: food, rooms, streets, night, animals right; arcades, toys, expo booths, signs fall back to the nearest tag. The "unusable" score (**Experimental**) flagged 10 of them, none really unusable, so it only lowers a shot's chances |
-| Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback has not been checked by hand in a browser |
+| Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback works in a real browser (seven changes of clip in a row); its sound and phone-width layout have not been checked |
 | Talking-head takes and retakes: **Experimental** | 25 lines said twice in the Japan trip (no deliberate retakes) | a line repeated in one breath ("咖啡咖啡") ranks above the clean one in 5 of 25; untested on real retakes |
-| Premiere Pro, Final Cut Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve). Paths with Chinese, spaces, `&`, `%`, `<>`, `#`, `'` are written correctly in every format (checked, not imported) |
+| Final Cut Pro 13 | a 3-minute montage of a 139-clip island trip, a 10-minute talking cut, the sorted event (`organize`) | imported with no warning seen; clips, dissolves, markers, keyframes and keywords match in the XML it exports again. Muted shots played their camera sound; now written as picture only, not confirmed there yet. Picture and HLG / log colours not checked |
+| Premiere Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve). Paths with Chinese, spaces, `&`, `%`, `<>`, `#`, `'` are written correctly in every format (checked, not imported) |
 | Markers (why each piece is there) | the Japan montage, Resolve 21 | not read from FCPXML; `timeline-markers.edl` brings all of them, in their colours, with notes |
 
 Speech: English and Mandarin (other whisper languages untested). macOS is the main platform; Linux works.
@@ -203,6 +204,16 @@ video (e.g. Gemini CLI) may also open the small 540p review copies. With a hoste
 provider. Gemini CLI and Antigravity work too: see the AI director doc. Use `siftcut plan` below to keep everything on your computer. See
 [`docs/mcp.md`](docs/mcp.md).
 
+For a music montage, the steps are also packaged as an agent skill (Claude Code, Codex, Antigravity and other clients
+that read skills):
+
+```sh
+npx skills add ouyowu/siftcut
+```
+
+It installs `siftcut-vlog`, the instructions your AI client follows (scan → tag → music → montage → export). SiftCut
+itself must be installed as above.
+
 **Without AI:**
 
 ```sh
@@ -242,6 +253,15 @@ Writes to the `export/` folder: the timelines, the `rejects` timelines, `decisio
 Then read the "To review" list at the top of `decisions.md`. Details and what to check on first import:
 [`docs/export.md`](docs/export.md).
 
+When the film is finished, see how much of the rough cut you kept (export your timeline as FCPXML from Final Cut Pro
+or DaVinci Resolve; nothing is changed or sent anywhere):
+
+```bash
+siftcut compare ~/Footage/tripod-video finished.fcpxml
+```
+
+See [`docs/compare.md`](docs/compare.md).
+
 ### Optional: colour
 
 ```sh
@@ -259,7 +279,7 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
 - Not a multitrack editor: one camera, one video track for the cut (plus B-roll and titles above it). Finishing happens
   in your editor.
 - Shot tags only steer the choice (see Status); check the cut.
-- A montage is never longer than its footage can fill without showing a shot twice: asked for more, it is cut shorter and says so (33 clips, 18 minutes of footage, filled about 2 minutes of a 10-minute ask). Each scene is one shot, used once.
+- A montage is never longer than its footage can fill without showing a shot twice: asked for more, it is cut shorter and says so (33 clips, 18 minutes of footage, asked for 10 minutes: 2 minutes 33 seconds). A long, steady scene can show two different stretches. Very shaky seconds are cut off, but what a shot shows is not judged: look through the cut and swap what doesn't belong.
 - Log footage whose files do not say which log it is (DJI Pocket 3 files all say Rec.709, even when they look flat) gets no LUT until you name the format: `export` says which clips, once per camera.
 - Speed: on the Japan trip above (200 clips, 84 minutes) on the test Mac, `scan` took 23.5 minutes and Mandarin
   `transcribe` 16 minutes. On an Apple M5 Pro, 50 4K clips (7.25 GB, 16.5 minutes) went from `scan` to `export` in
@@ -268,7 +288,7 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
 ## Docs
 
 [Shooting](docs/shooting.md) · [edit presets](docs/presets.md) · [AI director](docs/mcp.md) ·
-[review page](docs/review.md) · [export](docs/export.md) · [colour](docs/color.md). 中文版：[`docs/zh/`](docs/zh/).
+[review page](docs/review.md) · [export](docs/export.md) · [compare with the finished film](docs/compare.md) · [colour](docs/color.md). 中文版：[`docs/zh/`](docs/zh/).
 
 ## Development
 

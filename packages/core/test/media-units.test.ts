@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PEAK_DBTP, measureLoudness, speechGain } from "../src/export/loudness.ts";
+import { PEAK_DBTP, PEAK_OVER_MUSIC_DBTP, SPEECH_LUFS, measureLoudness, speechGain } from "../src/export/loudness.ts";
 import { localRecordingTime, resolveCreationTime } from "../src/media/creation-time.ts";
 import { checkTools } from "../src/tools.ts";
 import { discoverMedia, makeClipIds, naturalCompare } from "../src/media/discover.ts";
@@ -253,6 +253,9 @@ describe("speech level", () => {
         const gain = await speechGain(file, 0, 6, tools);
         expect(gain + truePeak, `${name}: gain ${gain} on a ${truePeak} dBTP peak`).toBeLessThanOrEqual(PEAK_DBTP + 1e-9);
         if (name === "near.wav") expect(gain).toBeLessThan(0);
+        // Lower where a song plays under it: the two peaks add up (EP2: −1.0 and −20.8 dBTP made −0.6).
+        const over = await speechGain(file, 0, 6, tools, SPEECH_LUFS, PEAK_OVER_MUSIC_DBTP);
+        expect(20 * Math.log10(10 ** ((over + truePeak) / 20) + 10 ** (-20.8 / 20))).toBeLessThanOrEqual(PEAK_DBTP);
       }
     } finally {
       await rm(dir, { recursive: true, force: true });

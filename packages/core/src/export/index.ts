@@ -38,7 +38,7 @@ export function softenCutsInSound(timeline: Timeline, cuts: CutCheck[]): void {
 import { writeSeams, seamSection, SEAM_DIR } from "./seams.ts";
 import { chapterMarkers, clock, cutawayLead, cutawayMarkers, decisionLedger, rejectMarkers, rejectedSegments, type RejectedSegment } from "./review.ts";
 import { END_FADE_SEC, buildTimeline, parseFps, parseTimecode, type ExportMedia, type Timeline, type TimelineMusic } from "./timeline.ts";
-import { MUSIC_LUFS, PEAK_DBTP, measureLoudness, speechGain } from "./loudness.ts";
+import { MUSIC_LUFS, PEAK_DBTP, PEAK_OVER_MUSIC_DBTP, SPEECH_LUFS, measureLoudness, speechGain } from "./loudness.ts";
 import { beatOffsets, deliverySection, offBeatMs } from "./delivery.ts";
 import { MUSIC_FILE, readPlaylist } from "../music/index.ts";
 
@@ -126,7 +126,7 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
     for (const [id, m] of media) {
       const spoken = plan.segments.filter((s) => s.clipId === id && s.sentenceIds.length && !s.muted);
       if (!m.audioChannels || !spoken.length) continue;
-      const gainDb = await speechGain(m.path, Math.min(...spoken.map((s) => s.start)), Math.max(...spoken.map((s) => s.end)), tools);
+      const gainDb = await speechGain(m.path, Math.min(...spoken.map((s) => s.start)), Math.max(...spoken.map((s) => s.end)), tools, SPEECH_LUFS, plan.music?.length ? PEAK_OVER_MUSIC_DBTP : PEAK_DBTP);
       if (gainDb) m.gainDb = gainDb;
     }
   const pictures = montage ? new Map([...media].map(([id, m]) => [id, { ...m, audioChannels: 0 }])) : media;
@@ -314,8 +314,11 @@ export async function colorPlanFor(manifestPath: string, workDir: string, used: 
   return (await detectColor(manifestPath, { tools: o.tools, onProgress: o.onProgress })).plan;
 }
 
+/** The file a clip is played from: its constant-frame-rate proxy, else the original. */
+export const mediaPath = (clip: Clip, workDir: string) => (clip.proxy ? join(workDir, clip.proxy.file) : clip.file);
+
 export async function exportMedia(clip: Clip, workDir: string, tools: ToolPaths): Promise<ExportMedia> {
-  const path = clip.proxy ? join(workDir, clip.proxy.file) : clip.file;
+  const path = mediaPath(clip, workDir);
   if (!existsSync(path)) throw new Error(`${path} is missing. If the footage moved, run \`siftcut scan\` again.`);
   return mediaOf(path, clip.id, tools);
 }

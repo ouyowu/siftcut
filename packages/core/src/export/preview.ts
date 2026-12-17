@@ -195,11 +195,18 @@ export async function renderPreview(t: Timeline, o: RenderPreviewOptions): Promi
     });
     const filtered = fades.length > 0 || overlays.length > 0 || titles.length > 0;
     if (songs.length) {
+      // The next piece carrying on in the same song (the teaser's, going on under the talk): no fades there, as in the
+      // timeline; 10 ms against a click. They made a dip of 0.3 s on either side (REPORT-EP2-PEAK).
+      const goesOn = (a?: (typeof songs)[number], b?: (typeof songs)[number]) => {
+        if (!a || !b || a.path !== b.path || a.at + a.duration !== b.at) return false;
+        const off = a.start + a.duration - b.start;
+        return off >= -1n && off <= 1n;
+      };
       songs.forEach((m, k) => {
         const d = seconds(m.duration);
         const last = k === songs.length - 1;
-        const fade = m.fadeOut ? seconds(m.fadeOut) : last ? Math.min(1, d / 2) : Math.min(0.3, d / 4);
-        const fadeIn = m.fadeIn ? seconds(m.fadeIn) : k > 0 || m.start > 0n ? 0.3 : 0;
+        const fade = m.fadeOut ? seconds(m.fadeOut) : last ? Math.min(1, d / 2) : goesOn(m, songs[k + 1]) ? 0.01 : Math.min(0.3, d / 4);
+        const fadeIn = m.fadeIn ? seconds(m.fadeIn) : goesOn(songs[k - 1], m) ? 0.01 : k > 0 || m.start > 0n ? 0.3 : 0;
         const delay = Math.round(seconds(m.at) * 1000);
         graph.push(
           `[${pictureInputs + k}:a:0]aresample=${AUDIO_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=end=${d.toFixed(6)}${m.gainDb ? `,volume=${m.gainDb}dB` : ""}` +

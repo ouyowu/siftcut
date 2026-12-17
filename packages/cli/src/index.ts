@@ -2,7 +2,7 @@
 import { Command } from "commander";
 import { VERSION, checkTools, defaultModelsDir, resolveManifestPath, resolveToolPaths, siftcutHome } from "@siftcut/core";
 import { scanCommand } from "./scan-cmd.ts";
-import { exportCommand, organizeCommand } from "./export-cmd.ts";
+import { compareCommand, exportCommand, organizeCommand } from "./export-cmd.ts";
 import { reviewCommand } from "./review-cmd.ts";
 import { goCommand } from "./go-cmd.ts";
 import { serveMcp } from "./mcp.ts";
@@ -202,6 +202,14 @@ program
   .option("--lang <code>", "keywords in en | zh", "en")
   .description("every clip in one Final Cut Pro event (organize.fcpxml): keywords for what each scene shows, shot size, speech and day; unusable stretches rejected, what the cut uses as favourites")
   .action(organizeCommand);
+
+program
+  .command("compare")
+  .argument("<manifest>", "manifest.json, its work folder, or the footage folder", (v: string) => resolveManifestPath(v))
+  .argument("<finished>", "the finished timeline as FCPXML, exported from Final Cut Pro or DaVinci Resolve")
+  .option("--plan <file>", "the rough cut it was made from, if not cut_plan.json")
+  .description("how much of the rough cut stayed in the film you made of it, what you took out and what you put in its place")
+  .action(compareCommand);
 
 program
   .command("review")

@@ -104,7 +104,9 @@ export function applyEdit(input: CutPlan, ctx: PlanContext, edit: ReviewEdit): C
   if (edit.op === "drop") {
     if (!unit) throw new Error("That line is already left out.");
     splice(unit.first, unit.last - unit.first + 1, []);
-    plan.dropped.push({ clipId: item!.clipId, sentenceIds: item!.sentenceIds, reason: edit.reason ?? "Left out in review." });
+    // Without sentences it would leave out the whole clip, which may still play elsewhere in the cut.
+    if (item!.sentenceIds.length || !placed.some((p) => p.segment.clipId === item!.clipId))
+      plan.dropped.push({ clipId: item!.clipId, sentenceIds: item!.sentenceIds, reason: edit.reason ?? "Left out in review." });
   } else if (edit.op === "keep") {
     if (item!.state !== "drop") throw new Error("That line is already in the cut.");
     const index = plan.dropped.findIndex((d) => d.clipId === item!.clipId && d.sentenceIds.join() === item!.sentenceIds.join() && d.reason === item!.reason);
@@ -166,6 +168,8 @@ export function applyEdit(input: CutPlan, ctx: PlanContext, edit: ReviewEdit): C
   // The director's B-roll suggestions stay; one over a line that is left out now is listed as such at export.
   // What an edit does not make again stays: the B-roll, the episode's clips, the music (laid again over the new length).
   const next: CutPlan = { ...plan, ...assembled };
+  // A line that now comes first has nothing to dissolve from.
+  delete next.segments[0]?.transition;
   relayMusic(next);
   const problems = validateCutPlan(next, ctx).filter((p) => p.code !== "missing_alternatives");
   if (problems.length) throw new Error(`That change would break the plan: ${problems.map((p) => `${p.at}: ${p.message}`).join("; ")}`);

@@ -37,7 +37,7 @@
       <project name="法会 montage">
         <sequence format="r1" duration="57057/5000s" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
           <spine>
-            <asset-clip ref="r5" name="clip #1 100%" offset="0s" start="1001/500s" duration="1001/400s" format="r4" tcFormat="NDF">
+            <asset-clip ref="r5" name="clip #1 100%" offset="0s" start="1001/500s" duration="1001/400s" format="r4" tcFormat="NDF" srcEnable="video">
               <conform-rate scaleEnabled="0" srcFrameRate="23.98"/>
               <adjust-conform type="fill"/>
               <adjust-transform position="35.556 0"/>
@@ -45,7 +45,7 @@
               <marker start="1001/500s" duration="1001/30000s" value="Keep (0.80): On the beat." note="film"/>
               <marker start="61061/30000s" duration="1001/30000s" value="Chapter 1 · 2026-11-20 09:00" note="The shoot moves on here: another day, place or time of day."/>
             </asset-clip>
-            <asset-clip ref="r7" name="DJI_0001" offset="1001/400s" start="108197089/30000s" duration="21021/10000s" format="r6" tcFormat="NDF">
+            <asset-clip ref="r7" name="DJI_0001" offset="1001/400s" start="108197089/30000s" duration="21021/10000s" format="r6" tcFormat="NDF" srcEnable="video">
               <adjust-conform type="fill"/>
               <adjust-transform scale="1.03 1.03">
                 <param name="scale" value="1.03 1.03">
@@ -60,24 +60,24 @@
             <transition name="Cross Dissolve" offset="11011/2500s" duration="1001/2500s">
               <filter-video ref="r8" name="Cross Dissolve"/>
             </transition>
-            <asset-clip ref="r10" name="IMG_1403" offset="23023/5000s" start="6s" duration="11011/5000s" format="r9" tcFormat="NDF">
+            <asset-clip ref="r10" name="IMG_1403" offset="23023/5000s" start="3003/500s" duration="11011/5000s" format="r9" tcFormat="NDF" srcEnable="video">
               <conform-rate scaleEnabled="0" srcFrameRate="60"/>
               <adjust-conform type="fill"/>
               <adjust-transform position="35.556 0"/>
-              <asset-clip ref="r3" lane="-1" offset="71011/10000s" name="二" start="0s" duration="57057/10000s" audioRole="music">
+              <asset-clip ref="r3" lane="-1" offset="71071/10000s" name="二" start="0s" duration="57057/10000s" audioRole="music">
                 <adjust-volume amount="-6dB"/>
               </asset-clip>
-              <marker start="6s" duration="1001/30000s" value="Keep (0.80): On the beat." note="phone"/>
-              <marker start="181001/30000s" duration="1001/30000s" value="Chapter 2 · 2026-11-21 14:05" note="The shoot moves on here: another day, place or time of day."/>
+              <marker start="3003/500s" duration="1001/30000s" value="Keep (0.80): On the beat." note="phone"/>
+              <marker start="181181/30000s" duration="1001/30000s" value="Chapter 2 · 2026-11-21 14:05" note="The shoot moves on here: another day, place or time of day."/>
             </asset-clip>
-            <asset-clip ref="r12" name="vertical" offset="17017/2500s" start="1001/500s" duration="1001/500s" format="r11" tcFormat="NDF">
+            <asset-clip ref="r12" name="vertical" offset="17017/2500s" start="1001/500s" duration="1001/500s" format="r11" tcFormat="NDF" srcEnable="video">
               <conform-rate scaleEnabled="0" srcFrameRate="59.94"/>
               <marker start="1001/500s" duration="1001/30000s" value="Keep (0.80): On the beat." note="vertical"/>
             </asset-clip>
             <transition name="Cross Dissolve" offset="43043/5000s" duration="1001/2500s">
               <filter-video ref="r8" name="Cross Dissolve"/>
             </transition>
-            <asset-clip ref="r14" name="drop" offset="11011/1250s" start="2256254/625s" duration="13013/5000s" format="r13" tcFormat="DF">
+            <asset-clip ref="r14" name="drop" offset="11011/1250s" start="2256254/625s" duration="13013/5000s" format="r13" tcFormat="DF" srcEnable="video">
               <adjust-conform type="fill"/>
               <adjust-transform position="-44.444 0"/>
               <marker start="2256254/625s" duration="1001/30000s" value="Keep (0.80): On the beat." note="drop"/>

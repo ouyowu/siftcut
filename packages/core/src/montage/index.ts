@@ -50,7 +50,16 @@ export const PER_MOMENT = 4;
 const FRAMING_RANK: Record<string, number> = { wide: 0, medium: 1, close: 2 };
 export const MAX_SHOT_SEC = 5;
 const LOOKS_ALIKE = 0.85;
+/**
+ * A long shot may show again later in its moment: MAX_STRETCHES in all, MIN_STRETCH_GAP_SEC apart, never right after
+ * itself. Without limits set-small's 10 minutes were 77 % such stretches: up to 16 of one clip, 85 jump cuts, 53 of
+ * them skipping under 0.3 s, which plays like dropped frames (REPORT-STRETCH). What this leaves unfilled is cut off.
+ */
+export const MAX_STRETCHES = 2;
+export const MIN_STRETCH_GAP_SEC = 5;
 const DOUBT = 0.5;
+/** A second with this much shake (% of the frame per 1/30 s) is a camera swung about, everything blurred (REPORT-STRETCH-2). */
+export const SWINGING = 1.5;
 const LOUD = 0.66;
 const QUIET = 0.33;
 
@@ -68,7 +77,8 @@ export interface Shot {
   shake?: number;
   /** Recording order. */
   order: [number, number];
-  /** Inside a stretch scan measured nearly black (why): used only when no other shot fits. */
+  /** Nearly black as scan measured it, or the camera swinging (why): used only when
+   * no other shot fits, and the cut is shortened rather than filled with it. */
   flagged?: string;
   /** Its middle lies in a stretch `tag` found unusable (why): picked only over clearly weaker shots. */
   doubtful?: string;
@@ -108,18 +118,35 @@ export function steadiest(perSecond: readonly number[], shot: { start: number; e
   return best.at;
 }
 
+/**
+ * Where each of several stretches of one shot starts: in order, evenly spaced, MIN_STRETCH_GAP_SEC apart where the shot
+ * is long enough, none overlapping. The space is never
+ * under 0: stretches that fill the shot to the millisecond fell back to its middle, all on the same picture.
+ */
+export function stretchStarts(shot: { start: number; end: number }, lengths: number[]): number[] {
+  const free = Math.max(0, shot.end - shot.start - lengths.reduce((a, x) => a + x, 0));
+  const inner = lengths.length - 1;
+  const gap = inner ? Math.max(free / (inner + 2), Math.min(MIN_STRETCH_GAP_SEC, free / inner)) : 0;
+  const edge = (free - gap * inner) / 2;
+  return lengths.map((_, k) => shot.start + edge + gap * k + lengths.slice(0, k).reduce((a, x) => a + x, 0));
+}
+
 /** Usable shots of every clip, in recording order. */
 export function montageShots(content: Content | null, clips: Clip[]): Shot[] {
   const shots: Shot[] = [];
   clips.forEach((clip, order) => {
     if (unusableClip(clip)) return;
     const tagged = content?.clips.find((c) => c.clipId === clip.id);
-    // Nearly black stretches scan measured (a black room between two thumbnails).
-    const bad = (clip.measures.video?.dark ?? []).map((d) => ({ ...d, why: "dark" }));
+    const perSecond = clip.measures.video?.shake ?? [];
+    // Nearly black stretches scan measured (a black room between two thumbnails), and seconds in which the camera swings.
+    const bad = [
+      ...(clip.measures.video?.dark ?? []).map((d) => ({ ...d, why: "nearly black" })),
+      ...perSecond.flatMap((x, i) => (x > SWINGING ? [{ start: i, end: i + 1, why: "the camera swings" }] : [])),
+    ];
     const quality = (clip.quality.sharpness ?? 1) * (clip.quality.exposure ?? 1);
     const scenes = clip.scenes.length ? clip.scenes : [{ start: 0, end: clip.durationSec, frames: [] }];
     for (const scene of scenes) {
-      // The scene split at the dark stretches; those parts are flagged.
+      // The scene split at those stretches; those parts are flagged.
       let parts: { start: number; end: number; flagged?: string }[] = [{ start: scene.start, end: scene.end }];
       for (const u of bad)
         parts = parts.flatMap((p) =>
@@ -132,7 +159,7 @@ export function montageShots(content: Content | null, clips: Clip[]): Shot[] {
         const look = frames.length ? unit(frames.map((f) => decodeEmbedding(f.embedding)).reduce((a, v) => a.map((x, k) => x + v[k]!))) : null;
         const mid = (p.start + p.end) / 2;
         const doubt = tagged?.unusable.find((u) => u.start <= mid && mid < u.end);
-        const shake = shakeOf(clip.measures.video?.shake ?? [], p.start, p.end);
+        const shake = shakeOf(perSecond, p.start, p.end);
         shots.push({
           clipId: clip.id, start: r3(p.start), end: r3(p.end), score: r3(quality * steadiness(shake)), ...(shake !== null && { shake }),
           framing: most(frames.map((f) => f.framing.id)), tag: most(frames.map((f) => f.tags[0]?.id ?? "")),
@@ -194,6 +221,15 @@ export function beatSlots(music: Pick<Music, "beats" | "durationSec">, length: n
     before.inner.push(last.start, ...last.inner);
     before.end = last.end;
     out.pop();
+  } else if (before && last && last.end - last.start < MIN_SLOT_SEC) {
+    // Too long together: the cut between them moves to an earlier beat, so the last shot does not flash by (0.9 s where
+    // set-small's first song ends).
+    const at = before.inner.filter((t) => t - before.start >= MIN_SLOT_SEC && last.end - t >= MIN_SLOT_SEC).at(-1);
+    if (at !== undefined) {
+      last.inner = [...before.inner.filter((t) => t > at), before.end, ...last.inner];
+      before.inner = before.inner.filter((t) => t < at);
+      last.start = before.end = at;
+    }
   }
   return out;
 }
@@ -211,7 +247,7 @@ export interface Slot {
 /**
  * Fills every slot with a shot, so the picture never drifts from the song: the slots go in runs to moments of the shoot
  * in recording order (see the top of this file). A slot its moment cannot fill takes the nearest unused shot in the
- * shoot that fits; else it is split at a beat; as a last resort a shot is used again (and says so).
+ * shoot that fits; else another stretch of a long, steady shot of its moment (MAX_STRETCHES); else it is split at a beat; as a last resort a shot is used again (and says so).
  */
 export function pickShots(shots: Shot[], slots: Slot[]): { shot: Shot; slot: Slot; why: string }[] {
   const picks: { shot: Shot; slot: Slot; why: string }[] = [];
@@ -235,18 +271,31 @@ export function pickShots(shots: Shot[], slots: Slot[]): { shot: Shot; slot: Slo
   const runs: Shot[][][] = Array.from({ length: count }, () => []);
   candidates.reduce((at, m, i) => (runs[Math.min(count - 1, Math.floor(((at + weights[i]! / 2) / sum) * count))]!.push(m), at + weights[i]!), 0);
   const chosen = runs.flatMap((r) => r.sort((a, b) => strength(b) - strength(a)).slice(0, 1));
-  // As many slots each, no more than a moment has shots (the rest go to the others).
+  // As many slots each, no more than a moment has shots; then no more than its shots' length gives as stretches (the rest
+  // go to the others). Sharing the rest equally, whatever footage a moment had, sent small moments to other days for
+  // shots (set-small at 10 min: 151 of 204 shots under a chapter title of another time).
   const sizes = chosen.map(() => 0);
+  const mean = slots.reduce((a, s) => a + len(s), 0) / slots.length;
+  // Steady, certain shots only: more of a misfire or a swinging camera is no help.
+  const steady = (s: Shot) => !s.flagged && !s.doubtful && (s.shake ?? 0) < SHAKY;
+  const stretchesIn = chosen.map((m) => usable(m).reduce((a, s) => a + (steady(s) && len(s) >= 2 * mean + MIN_STRETCH_GAP_SEC ? MAX_STRETCHES : 1), 0));
   for (let k = 0; k < slots.length; k++) {
-    const open = sizes.map((n, j) => j).filter((j) => sizes[j]! < usable(chosen[j]!).length);
+    const under = (most: (j: number) => number) => sizes.map((n, j) => j).filter((j) => sizes[j]! < most(j));
+    const whole = under((j) => usable(chosen[j]!).length);
+    const open = whole.length ? whole : under((j) => stretchesIn[j]!);
     const j = (open.length ? open : sizes.map((n, j) => j)).sort((a, b) => sizes[a]! - sizes[b]! || a - b)[0];
     if (j !== undefined) sizes[j]!++;
   }
   const describe = (s: Shot, first = false) =>
-    `${first ? "Opens a moment of the shoot: " : ""}${s.tag ? `${s.tag}, ` : ""}${s.framing ?? "shot"}; quality ${s.score.toFixed(2)}.${s.flagged ? " Scan measured this stretch nearly black; no other shot fitted: check it." : s.doubtful ? ` The local model thought it may be unusable (${s.doubtful}): check it.` : ""}`;
+    `${first ? "Opens a moment of the shoot: " : ""}${s.tag ? `${s.tag}, ` : ""}${s.framing ?? "shot"}; quality ${s.score.toFixed(2)}.${s.flagged ? ` Scan measured: ${s.flagged}; no other shot fitted: check it.` : s.doubtful ? ` The local model thought it may be unusable (${s.doubtful}): check it.` : ""}`;
   const used = new Set<Shot>();
   const uses = new Map<Shot, number>();
-  const queue: { slot: Slot; near: number; shot?: Shot; why?: string }[] = [];
+  // Seconds of each shot the picks take; what is left can be another stretch (set-small: 34 of its 50 scenes were
+  // over 10 s, and a scene giving one 2–5 s shot made 18 minutes of footage fill 2 minutes).
+  const booked = new Map<Shot, number>();
+  const shown = new Map<Shot, number>();
+  const room = (s: Shot) => len(s) - (booked.get(s) ?? 0) - MIN_STRETCH_GAP_SEC * ((shown.get(s) ?? 1) - 1);
+  const queue: { slot: Slot; near: number; moment?: number; until?: number; shot?: Shot; why?: string }[] = [];
   let k = 0;
   chosen.forEach((m, j) => {
     const block = slots.slice(k, (k += sizes[j]!));
@@ -263,16 +312,22 @@ export function pickShots(shots: Shot[], slots: Slot[]): { shot: Shot; slot: Slo
       }
     // The widest first, then in recording order.
     const rank = (s: Shot) => FRAMING_RANK[s.framing ?? ""] ?? 1;
-    const opener = taken.filter((s) => !s.doubtful).sort((a, b) => rank(a) - rank(b) || byTime(a, b))[0];
+    // Not a later scene of a clip that also gives an earlier one: that clip would run backwards.
+    const later = (s: Shot) => taken.some((t) => t.clipId === s.clipId && t.start < s.start);
+    const opener = taken.filter((s) => !s.doubtful && !later(s)).sort((a, b) => rank(a) - rank(b) || byTime(a, b))[0];
     const left = [...(opener ? [opener] : []), ...taken.filter((s) => s !== opener).sort(byTime)];
     block.forEach((slot, b) => {
       const i = left.findIndex((s) => fits(s, slot));
       const shot = i >= 0 ? left.splice(i, 1)[0] : undefined;
-      if (shot) used.add(shot);
-      queue.push({ slot, near: index.get(m[0]!)!, ...(shot && { shot, why: describe(shot, b === 0) }) });
+      if (shot) {
+        used.add(shot);
+        shown.set(shot, 1);
+        booked.set(shot, len(slot)); // counted now: a stretch taken before its turn must leave this room
+      }
+      queue.push({ slot, near: index.get(m[0]!)!, moment: m[0]!.moment, until: chosen[j + 1]?.[0]!.moment, ...(shot && { shot, why: describe(shot, b === 0) }) });
     });
   });
-  for (const slot of slots.slice(k)) queue.push({ slot, near: index.get(chosen.at(-1)?.[0] ?? shots[0]!)! });
+  for (const slot of slots.slice(k)) queue.push({ slot, near: index.get(chosen.at(-1)?.[0] ?? shots[0]!)!, moment: chosen.at(-1)?.[0]!.moment });
   while (queue.length) {
     const q = queue.shift()!;
     if (q.shot) {
@@ -284,19 +339,27 @@ export function pickShots(shots: Shot[], slots: Slot[]): { shot: Shot; slot: Slo
     const free = shots.filter((s) => fits(s, q.slot) && !used.has(s) && (picks.length || !s.doubtful));
     // The nearest in the shoot, not the clip just shown; nearly black shots only after all others.
     const best = (xs: Shot[]) => xs.filter((s) => !prev || s.clipId !== prev.clipId).sort(near)[0] ?? xs.sort(near)[0];
-    const pick = best(free.filter((s) => !s.flagged)) ?? (picks.length ? best(free.filter((s) => s.flagged)) : undefined);
+    // Unused shots that keep the cut in trip order (its moment up to the next chosen one) first, then another stretch of
+    // a long shot of its moment, and only then shots from elsewhere (set-small: unused shots from the last day came in
+    // early, and the chapters went back and forth); a nearly black shot last.
+    const fresh = free.filter((s) => !s.flagged);
+    const next = queue[0]?.shot;
+    const spare = shots.filter((s) => used.has(s) && steady(s) && shown.get(s)! < MAX_STRETCHES && s.clipId !== prev?.clipId && s.clipId !== next?.clipId && room(s) >= len(q.slot) + MIN_STRETCH_GAP_SEC - 0.001);
+    const between = (s: Shot) => q.moment === undefined || ((s.moment ?? 0) >= q.moment && (q.until === undefined || (s.moment ?? 0) < q.until));
+    const here = (s: Shot) => s.moment === q.moment;
+    const [kind, pick] = ([["new", best(fresh.filter(between))], ["more", best(spare.filter(here))], ["new", best(fresh)], ["new", picks.length ? best(free.filter((s) => s.flagged)) : undefined]] as const).find(([, s]) => s) ?? [];
     if (pick) {
       used.add(pick);
-      picks.push({ shot: pick, slot: q.slot, why: describe(pick) });
+      shown.set(pick, (shown.get(pick) ?? 0) + 1);
+      booked.set(pick, (booked.get(pick) ?? 0) + len(q.slot));
+      picks.push({ shot: pick, slot: q.slot, why: kind === "new" ? describe(pick) : `${pick.tag ? `${pick.tag}, ` : ""}${pick.framing ?? "shot"}; another stretch of a long shot already in the cut, none of it shown before.` });
       continue;
     }
-    // Split while an unused shot fits one beat of it, or no shot fits it whole: once they are all used, splitting only
-    // makes the same shots flash by a beat at a time (set-small, 10 min: 774 shots, median 0.62 s, one used 69 times).
-    const ts = [q.slot.start, ...(q.slot.inner ?? []), q.slot.end];
-    const beat = Math.min(...ts.slice(1).map((t, i) => t - ts[i]!));
-    if (q.slot.inner?.length && (shots.some((s) => !used.has(s) && !s.flagged && len(s) >= beat - 0.001) || !shots.some((s) => fits(s, q.slot)))) {
+    // Split only when no shot fits it whole: splitting to use up short shots made them flash by a beat at a time
+    // (set-small, 10 min: 774 shots, median 0.62 s; then 0.9 s of a tunnel between two rooms). createMontage shortens.
+    if (q.slot.inner?.length && !shots.some((s) => fits(s, q.slot))) {
       const at = q.slot.inner[Math.floor(q.slot.inner.length / 2)]!;
-      queue.unshift({ slot: { ...q.slot, end: at, inner: q.slot.inner.filter((t) => t < at) }, near: q.near }, { slot: { ...q.slot, start: at, inner: q.slot.inner.filter((t) => t > at) }, near: q.near });
+      queue.unshift({ ...q, slot: { ...q.slot, end: at, inner: q.slot.inner.filter((t) => t < at) } }, { ...q, slot: { ...q.slot, start: at, inner: q.slot.inner.filter((t) => t > at) } });
       continue;
     }
     // The shot used least often, then the nearest; not the clip just shown.
@@ -306,6 +369,19 @@ export function pickShots(shots: Shot[], slots: Slot[]): { shot: Shot; slot: Slo
     if (again) uses.set(again, (uses.get(again) ?? 0) + 1);
     if (again) picks.push({ shot: again, slot: q.slot, why: `${again.tag ? `${again.tag}, ` : ""}${again.framing ?? "shot"}; used again: no other shot is long enough.` });
   }
+  // A shot taken from another moment trades places with later ones until the cut follows the trip again, and the shots of
+  // one clip until it runs forward, where both have the footage for the other's slot.
+  const trades = (p: (typeof picks)[number], to: (typeof picks)[number]) =>
+    !p.why.includes("used again") && room(p.shot) + len(p.slot) >= len(to.slot) - 0.001 && (to !== picks[0] || !(p.shot.doubtful || p.shot.flagged));
+  for (let i = 0; i < picks.length; i++)
+    for (let j = i + 1; j < picks.length; j++) {
+      const [a, b] = [picks[i]!, picks[j]!];
+      const backwards = (a.shot.moment ?? 0) > (b.shot.moment ?? 0) || (a.shot.clipId === b.shot.clipId && a.shot.start > b.shot.start);
+      if (!backwards || !trades(a, b) || !trades(b, a)) continue;
+      booked.set(a.shot, booked.get(a.shot)! - len(a.slot) + len(b.slot));
+      booked.set(b.shot, booked.get(b.shot)! - len(b.slot) + len(a.slot));
+      [picks[i], picks[j]] = [{ ...b, slot: a.slot }, { ...a, slot: b.slot }];
+    }
   return picks;
 }
 
@@ -367,7 +443,8 @@ export function planTransitions(
       : gap >= NEW_PLACE_MIN && (!o.chapters || o.chapters.has(i)) ? `new place or time (${gap >= 90 ? `${(gap / 60).toFixed(1)} h` : `${Math.round(gap)} min`} later)`
       : (prev.slot.energy ?? 1) < QUIET && (p.slot.energy ?? 1) < QUIET ? "quiet passage of the song"
       : null;
-    if (!why) return null;
+    // Not into itself: a slow pan over its own frames a moment later is a double image.
+    if (!why || prev.shot.clipId === p.shot.clipId) return null;
     const bpm = typeof o.bpm === "number" ? o.bpm : o.bpm(i);
     const sec = r3(Math.min(DISSOLVE_MAX_SEC, 60 / bpm, (a.end - a.start) / 3, (b.end - b.start) / 3));
     const fits = prev.shot.end - a.end >= sec / 2 - 0.0005 && b.start - p.shot.start >= sec / 2 - 0.0005;
@@ -392,8 +469,11 @@ export function chapterStarts(
   const t = clipIds.map((id) => recorded(id));
   if (t[0] === null || t[0] === undefined) return [];
   const at = lengths.reduce<number[]>((a, l) => [...a, a.at(-1)! + l], [0]);
+  // Only where everything before was recorded earlier and everything after later, or a title names a time its shots
+  // are not from (set-small: one shot of the last day, shown early, gave its date to the 140 shots of other days after it).
+  const known = (xs: (number | null)[]) => xs.filter((x): x is number => x !== null);
   const gaps = t
-    .map((x, i) => ({ i, gap: i > 0 && x !== null && t[i - 1] !== null ? Math.abs(x - t[i - 1]!) : 0 }))
+    .map((x, i) => ({ i, gap: i > 0 && x !== null ? Math.min(...known(t.slice(i))) - Math.max(...known(t.slice(0, i))) : 0 }))
     .filter((g) => g.gap >= NEW_PLACE_MIN * 60_000)
     .sort((a, b) => b.gap - a.gap);
   const starts = [0];
@@ -402,7 +482,11 @@ export function chapterStarts(
     const after = Math.min(clipIds.length, ...starts.filter((s) => s > i));
     if (at[i]! - at[before]! >= MIN_CHAPTER_SEC && at[after]! - at[i]! >= MIN_CHAPTER_SEC) starts.push(i);
   }
-  return starts.sort((a, b) => a - b).map((i) => ({ segment: i, title: title(clipIds[i]!) ?? new Date(t[i]!).toISOString().slice(0, 16).replace("T", " ") }));
+  // Titled by the earliest of its shots: the first one shown is the widest, not the first recorded.
+  return starts.sort((a, b) => a - b).map((i, k) => {
+    const first = t.reduce<number>((a, x, n) => (n >= i && n < (starts[k + 1] ?? t.length) && x !== null && x < t[a]! ? n : a), i);
+    return { segment: i, title: title(clipIds[first]!) ?? new Date(t[first]!).toISOString().slice(0, 16).replace("T", " ") };
+  });
 }
 
 export interface MontageOptions {
@@ -459,22 +543,33 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
   // Shorter rather than the same shots again (the maintainer's choice, 2026-12-16: set-small, 33 clips cut to 10 min,
   // showed 158 of 207 shots twice or more, and its chapters jumped back and forth between days). Each try asks for as
   // long as the shots shown once filled.
-  const again = (p: typeof picks) => p.filter((x) => x.why.includes("used again"));
+  const again = (p: typeof picks) => p.filter((x) => x.why.includes("used again") || x.shot.flagged);
   const asked = picks.reduce((s, p) => s + p.slot.end - p.slot.start, 0);
-  for (let tries = 0; tries < 8 && again(picks).length; tries++) {
-    const once = picks.reduce((s, p) => s + (again([p]).length ? 0 : p.slot.end - p.slot.start), 0);
-    if (once < MIN_SHOT_SEC * 2) break;
-    const shorter = playlistSlots(playlist, once);
-    const tried = pickShots(shots, shorter.slots);
-    if (!tried.length || again(tried).length >= again(picks).length) break;
+  for (let tries = 0, ask = asked, now = picks; tries < 40 && again(picks).length; tries++) {
+    const once = now.reduce((s, p) => s + (again([p]).length ? 0 : p.slot.end - p.slot.start), 0);
+    // A shorter cut can need a shot again where a longer one did not (other slots), so it goes on, not stopping there.
+    ask = Math.min(once, ask - MIN_SLOT_SEC);
+    if (ask < MIN_SHOT_SEC * 2) break;
+    const shorter = playlistSlots(playlist, ask);
+    now = pickShots(shots, shorter.slots);
+    if (!now.length) break;
+    if (again(now).length >= again(picks).length) continue;
     ({ songs, slots } = shorter);
-    picks = tried;
+    picks = now;
   }
   const shortened = picks.reduce((s, p) => s + p.slot.end - p.slot.start, 0) < asked - 1;
   const shakes = new Map(clips.map((c) => [c.id, c.measures.video?.shake ?? []]));
-  const segments: CutPlan["segments"] = picks.map(({ shot, slot, why }) => {
+  // A shot taken more than once (not "used again") shows its stretches in cut order, evenly spaced, none overlapping.
+  const once = picks.map((p, i) => (p.why.includes("used again") ? -1 : i)).filter((i) => i >= 0);
+  const stretches = new Map<Shot, number[]>();
+  for (const i of once) stretches.set(picks[i]!.shot, [...(stretches.get(picks[i]!.shot) ?? []), i]);
+  const segments: CutPlan["segments"] = picks.map(({ shot, slot, why }, i) => {
     const d = slot.end - slot.start;
-    const start = steadiest(shakes.get(shot.clipId) ?? [], shot, d);
+    const mine = stretches.get(shot) ?? [];
+    const k = mine.indexOf(i);
+    const start = mine.length > 1 && k >= 0
+      ? stretchStarts(shot, mine.map((j) => picks[j]!.slot.end - picks[j]!.slot.start))[k]!
+      : steadiest(shakes.get(shot.clipId) ?? [], shot, d);
     return { clipId: shot.clipId, sentenceIds: [], start: r3(start), end: r3(start + d), reason: why, confidence: 0.7, takeRank: null, alternatives: [], review: false };
   });
   const local = (clipId: string) => {
@@ -516,7 +611,7 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
   }
   if (shortened) {
     const cut = picks.reduce((s, p) => s + p.slot.end - p.slot.start, 0);
-    warnings.push(`The usable footage fills about ${cut.toFixed(0)} s without showing a shot twice, so the cut is that long, not ${o.length ? `the ${o.length} s asked for` : `the ${asked.toFixed(0)} s of music`}: add footage for a longer cut.`);
+    warnings.push(`The usable footage fills about ${cut.toFixed(0)} s without showing a shot twice or a bad one, so the cut is that long, not ${o.length ? `the ${o.length} s asked for` : `the ${asked.toFixed(0)} s of music`}: add footage for a longer cut.`);
   } else if (songs.length < playlist.length) warnings.push(`${playlist.length - songs.length} of the ${playlist.length} songs did not fit the length asked for.`);
   const repeats = picks.filter((p) => p.why.includes("used again")).length;
   if (repeats) warnings.push(`${repeats} shot${repeats === 1 ? " is" : "s are"} used more than once: the usable footage is short for this length. Use --length, or a shorter song.`);
@@ -531,10 +626,11 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
     .filter((c) => !used.has(c.id))
     .map((c) => {
       const why = unusableClip(c);
-      const allBad = !why && !!c.measures.video?.dark.length && !shots.some((s) => s.clipId === c.id && !s.flagged);
+      const own = shots.filter((s) => s.clipId === c.id);
+      const allBad = !why && own.length > 0 && own.every((s) => s.flagged);
       return {
         clipId: c.id, sentenceIds: [],
-        reason: why ?? (allBad ? "Nearly black throughout." : "Not picked: other shots fit the song better."),
+        reason: why ?? (allBad ? `Scan measured: ${[...new Set(own.map((s) => s.flagged))].join(", ")} throughout.` : "Not picked: other shots fit the song better."),
         ...((why || allBad) && { badFootage: true }),
       };
     });

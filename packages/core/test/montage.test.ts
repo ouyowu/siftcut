@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ALL_LABELS, tagContent, type ClipModel, type Content } from "../src/content/index.ts";
 import { exportCutPlan } from "../src/export/index.ts";
 import type { Manifest } from "../src/manifest/schema.ts";
-import { MAX_SHOT_SEC, MIN_SLOT_SEC, PER_MOMENT, beatSlots, chapterStarts, createMontage, pickShots, planTransitions, playlistSlots, songSection, steadiest, steadiness, type Shot } from "../src/montage/index.ts";
+import { MAX_SHOT_SEC, MAX_STRETCHES, MIN_SLOT_SEC, PER_MOMENT, beatSlots, chapterStarts, createMontage, montageShots, pickShots, planTransitions, playlistSlots, songSection, steadiest, steadiness, stretchStarts, type Shot } from "../src/montage/index.ts";
 import { clampCenter, placeWindow, windowWidth } from "../src/content/reframe.ts";
 import { setMusic, type Music } from "../src/music/index.ts";
 import { checkCutPlan, readCutPlan } from "../src/plan/index.ts";
@@ -49,6 +49,12 @@ describe("beat slots", () => {
     const flat = beatSlots({ beats: beatsAt(100, 30, () => 0.5), durationSec: 30 }, 30);
     expect(new Set(flat.slice(0, -1).map((s) => Math.round((s.end - s.start) / 0.6)))).toEqual(new Set([4]));
   });
+
+  it("do not end on a flash: a last slot too short to stand and too long to join takes beats from the one before", () => {
+    const slots = beatSlots({ beats: beatsAt(100, 20, (t) => (t < 10.3 ? 0.1 : 0.9)), durationSec: 20 }, 10.2);
+    expect(slots.map((s) => [s.start, s.end])).toEqual([[0, 4.8], [4.8, 7.8], [7.8, 10.2]]);
+    for (const s of slots) expect(s.end - s.start).toBeGreaterThanOrEqual(MIN_SLOT_SEC);
+      });
 
   it("stay between the shortest and longest shot, whatever the tempo", () => {
     for (const bpm of [60, 180]) {
@@ -139,6 +145,12 @@ describe("long videos: a playlist", () => {
     at.d = at.c! + 30 * 60_000;
     expect(chapterStarts(["a", "b", "c", "d"], (id) => at[id] ?? null, [20, 20, 10, 20]).map((c) => c.segment)).toEqual([0, 2]);
     expect(chapterStarts(["a", "b", "c", "d"], (id) => at[id] ?? null, [10, 10, 10, 10]).map((c) => c.segment)).toEqual([0]);
+    // A chapter starts only where all before is earlier and all after later: one late shot shown early gives its date to
+    // nothing (set-small: 140 shots of other days stood under it).
+    expect(chapterStarts(["a", "c", "a", "c"], (id) => at[id] ?? null, [40, 20, 40, 40]).map((c) => c.segment)).toEqual([0]);
+    expect(chapterStarts(["a", "c", "a", "b", "c"], (id) => at[id] ?? null, [40, 40, 40, 40, 40]).map((c) => c.segment)).toEqual([0]);
+    // Titled by its earliest shot, not the first one shown.
+    expect(chapterStarts(["b", "a", "d", "c"], (id) => at[id] ?? null)).toEqual([{ segment: 0, title: "2026-11-20 09:00" }, { segment: 2, title: "2026-11-21 14:05" }]);
   });
 });
 
@@ -171,6 +183,8 @@ describe("transitions", () => {
     expect(fast[1]).toMatchObject({ sec: 0.333 });
     const short = planTransitions([quiet("a", shot("a", 0, 10)), quiet("b", shot("b", 0, 10))], [{ start: 4, end: 4.6 }, { start: 4, end: 6 }], { bpm: 60 });
     expect(short[1]).toMatchObject({ sec: 0.2 });
+    // Nor into the same clip: a double image of it.
+    expect(planTransitions([quiet("a", shot("a", 0, 10)), quiet("a", shot("a", 0, 10))], [{ start: 1, end: 3 }, { start: 5, end: 7 }], { bpm: 120 })[1]).toBeNull();
     // The next shot is used from its very first frame: nothing to dissolve with.
     expect(planTransitions([quiet("a", shot("a", 0, 10)), quiet("b", shot("b", 4, 10))], [{ start: 4, end: 6 }, { start: 4, end: 6 }], { bpm: 120 })[1]).toBeNull();
   });
@@ -206,11 +220,11 @@ describe("picking shots", () => {
   });
 
   it("uses nearly black stretches last and never to open; tag's doubts lose to comparable shots, never open", () => {
-    const b = shot("b", 1, 0.5, "close"), bad = shot("c", 2, 0.95, "close", { flagged: "dark" });
+    const b = shot("b", 1, 0.5, "close", { end: 2 }), bad = shot("c", 2, 0.95, "close", { flagged: "nearly black" }); // no second stretch in b
     expect(ids(pickShots([bad, b], slots(1)))).toEqual(["b"]);
     const more = pickShots([b, bad], slots(2));
     expect(ids(more)).toEqual(["b", "c"]);
-    expect(more[1]!.why).toMatch(/Scan measured this stretch nearly black; no other shot fitted: check it\./);
+    expect(more[1]!.why).toMatch(/Scan measured: nearly black; no other shot fitted: check it\./);
     const doubted = shot("d", 1, 1, "wide", { doubtful: "wall" });
     expect(ids(pickShots([doubted, shot("c", 2, 0.8, "close"), shot("e", 3, 0.7, "close")], slots(2)))).toEqual(["c", "e"]);
     const picks = pickShots([doubted, shot("c", 2, 0.3, "close")], slots(2));
@@ -222,8 +236,10 @@ describe("picking shots", () => {
     const long = shot("long", 0, 0.5, "wide", { end: 2 });
     const short = (id: string, order: number) => shot(id, order, 0.5, "medium", { end: 1 });
     // A 4 s slot and only 1 s shots: it is split at its inner beats until they fit.
-    const picks = pickShots([long, short("a", 1), short("b", 2), short("c", 3), short("d", 4)], [{ start: 0, end: 2 }, { start: 2, end: 6, inner: [3, 4, 5] }]);
-    expect(picks.map((p) => [p.slot.start, p.slot.end])).toEqual([[0, 2], [2, 3], [3, 4], [4, 5], [5, 6]]);
+    const picks = pickShots([short("a", 1), short("b", 2), short("c", 3), short("d", 4)], [{ start: 2, end: 6, inner: [3, 4, 5] }]);
+    expect(picks.map((p) => [p.slot.start, p.slot.end])).toEqual([[2, 3], [3, 4], [4, 5], [5, 6]]);
+    // Not split to use up a short shot where a whole one fits: that flashed by (createMontage cuts shorter instead).
+    expect(pickShots([long, short("a", 1)], [{ start: 0, end: 2, inner: [1] }, { start: 2, end: 4, inner: [3] }]).map((p) => p.slot.end - p.slot.start)).toEqual([2, 2]);
     // No inner beats and no unused shot: one is used again, and says so.
     const again = pickShots([long, short("a", 1)], [{ start: 0, end: 2 }, { start: 2, end: 3 }, { start: 3, end: 4 }]);
     expect(ids(again)).toEqual(["long", "a", "long"]);
@@ -232,6 +248,45 @@ describe("picking shots", () => {
     const whole = pickShots([long, shot("b", 1, 0.5, "medium", { end: 2 })], [0, 2, 4, 6, 8].map((t) => ({ start: t, end: t + 2, inner: [t + 1] })));
     expect(whole.map((p) => p.slot.end - p.slot.start)).toEqual([2, 2, 2, 2, 2]);
     expect(ids(whole)).toEqual(["long", "b", "long", "b", "long"]);
+    // A long shot left with footage no pick has taken gives another stretch before anything is split or used again.
+    const scene = shot("scene", 0, 0.5, "wide", { end: 10 });
+    const stretch = pickShots([scene, shot("b", 1, 0.5, "medium", { end: 2 })], [0, 2, 4].map((t) => ({ start: t, end: t + 2, inner: [t + 1] })));
+    expect(ids(stretch)).toEqual(["scene", "b", "scene"]);
+    expect(stretch.map((p) => p.slot.end - p.slot.start)).toEqual([2, 2, 2]);
+    expect(stretch.filter((p) => /another stretch/.test(p.why))).toHaveLength(1);
+    expect(stretch.filter((p) => /used again/.test(p.why))).toEqual([]);
+  });
+
+  it("gives a moment as many slots as its footage fills, so the cut keeps the order of the trip", () => {
+    // Little footage on the first and last day, long shots in between: those fill what the others cannot.
+    const trip = [
+      shot("a1", 0, 0.5, "wide", { moment: 0 }), shot("a2", 1, 0.5, "medium", { moment: 0 }),
+      ...Array.from({ length: 4 }, (_, i) => shot(`b${i}`, 2 + i, 0.5, "wide", { moment: 1, end: 40 })),
+      shot("c1", 6, 0.5, "wide", { moment: 2 }), shot("c2", 7, 0.5, "medium", { moment: 2 }),
+    ];
+    const picks = pickShots(trip, slots(12));
+    expect(picks).toHaveLength(12);
+    const moments = picks.map((p) => p.shot.moment!);
+    expect(moments).toEqual([...moments].sort((a, b) => a - b));
+    expect(new Set(moments).size).toBe(3);
+    expect(picks.filter((p) => /used again/.test(p.why))).toEqual([]);
+    // A long shot twice at most, never right after itself.
+    for (const s of trip) expect(picks.filter((p) => p.shot === s).length).toBeLessThanOrEqual(MAX_STRETCHES);
+    picks.slice(1).forEach((p, i) => expect(p.shot).not.toBe(picks[i]!.shot));
+    // Asked for more, it says so rather than cut one shot into ever more pieces; a swinging camera is not shown twice.
+    expect(pickShots(trip, slots(20)).filter((p) => /used again/.test(p.why)).length).toBeGreaterThan(0);
+    expect(pickShots([shot("x", 0, 0.5, "wide", { end: 40, shake: 0.5 }), shot("y", 1, 0.5, "wide", { end: 2 })], slots(3)).some((p) => /another stretch/.test(p.why))).toBe(false);
+  });
+
+  it("runs a clip forward: a later scene of it neither opens nor plays before an earlier one", () => {
+    const clip = [0, 10, 20].map((t, i) => shot("a", 0, 0.9 - i * 0.1, i === 2 ? "wide" : "close", { start: t, end: t + 4, order: [0, t] }));
+    expect(pickShots(clip, slots(3)).map((p) => p.shot.start)).toEqual([0, 10, 20]);
+  });
+
+  it("spaces the stretches of one shot without overlap, also when they fill it exactly", () => {
+    expect(stretchStarts({ start: 10, end: 44 }, [2, 2])).toEqual([20, 32]);
+    expect(stretchStarts({ start: 10, end: 20 }, [2, 2])).toEqual([10.5, 17.5]); // 5 s apart before it is even
+    expect(stretchStarts({ start: 0, end: 5.999 }, [2, 2, 2])).toEqual([0, 2, 4]);
   });
 });
 
@@ -431,7 +486,22 @@ describe("siftcut montage", () => {
     expect(short.plan.totalDurationSec).toBeLessThan(600);
     expect(short.warnings.filter((w) => /fills about \d+ s without showing a shot twice/.test(w))).toHaveLength(1);
     expect(short.warnings.filter((w) => /used more than once|usable shots fit|did not fit/.test(w))).toEqual([]);
+    // Stretches of one shot never overlap.
+    for (const id of new Set(short.plan.segments.map((s) => s.clipId))) {
+      const sorted = short.plan.segments.filter((s) => s.clipId === id).sort((x, y) => x.start - y.start);
+      sorted.slice(1).forEach((s, i) => expect(s.start).toBeGreaterThanOrEqual(sorted[i]!.end - 0.001));
+    }
   }, 180_000);
+
+  it("holds back shots in which the camera swings, however they are cut", () => {
+    const clip = manifest.clips.find((c) => c.status === "candidate" && c.video && c.scenes.length === 1 && c.durationSec >= 4)!;
+    const shaking = (perSecond: number[]) => montageShots(null, [{ ...clip, measures: { ...clip.measures, video: { ...clip.measures.video!, dark: [], shake: perSecond } } }]);
+    const secs = Math.ceil(clip.durationSec);
+    expect(shaking(Array(secs).fill(1.8)).every((s) => s.flagged === "the camera swings")).toBe(true);
+    // One second of it: the rest of the shot stays, without that second.
+    const parts = shaking(Array.from({ length: secs }, (_, i) => (i === 1 ? 3.5 : 0.1)));
+    expect(parts.map((s) => [s.start, s.flagged ?? null])).toEqual([[0, null], [1, "the camera swings"], [2, null]]);
+  }, 20_000);
 
   it("lets the director see the whole montage and swap shots, each keeping its slot's length", async () => {
     const reframer = { place: async () => ({ x: 0.5, why: "follows the main subject" }) };

@@ -53,12 +53,12 @@
                   <fadeOut type="linear" duration="1001/24000s"/>
                 </param>
               </adjust-volume>
-              <asset-clip ref="r4" name="place-大阪" lane="2" offset="13013/4000s" start="0s" duration="1001/400s" format="r3" tcFormat="NDF">
+              <asset-clip ref="r4" name="place-大阪" lane="2" offset="13013/4000s" start="0s" duration="1001/400s" format="r3" tcFormat="NDF" srcEnable="video">
                 <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
               </asset-clip>
               <marker start="1001/800s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="film s1"/>
             </asset-clip>
-            <asset-clip ref="r5" name="drop" offset="37037/12000s" start="2251249/625s" duration="73073/12000s" format="r3" tcFormat="DF" audioRole="dialogue">
+            <asset-clip ref="r5" name="drop" offset="37037/12000s" start="43224181/12000s" duration="73073/12000s" format="r3" tcFormat="DF" audioRole="dialogue">
               <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
               <adjust-volume amount="0dB">
                 <param name="amount" value="0dB">
@@ -66,11 +66,11 @@
                   <fadeOut type="linear" duration="1001/24000s"/>
                 </param>
               </adjust-volume>
-              <asset-clip ref="r6" name="emphasis-好吃" lane="2" offset="216204989/60000s" start="0s" duration="47047/24000s" format="r3" tcFormat="NDF">
+              <asset-clip ref="r6" name="emphasis-好吃" lane="2" offset="21620599/6000s" start="0s" duration="47047/24000s" format="r3" tcFormat="NDF" srcEnable="video">
                 <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
               </asset-clip>
-              <marker start="2251249/625s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="drop s1"/>
-              <marker start="18025007/5000s" duration="1001/24000s" value="REVIEW (0.40): Best of 2: complete &amp; fluent. &quot;Too close&quot; &lt;to call&gt; second line" completed="0" note="drop s2. Other takes: ndf s4 at 3.10–5.25s (score 0.87)"/>
+              <marker start="43224181/12000s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="drop s1"/>
+              <marker start="43260217/12000s" duration="1001/24000s" value="REVIEW (0.40): Best of 2: complete &amp; fluent. &quot;Too close&quot; &lt;to call&gt; second line" completed="0" note="drop s2. Other takes: ndf s4 at 3.10–5.25s (score 0.87)"/>
             </asset-clip>
             <asset-clip ref="r5" name="drop" offset="11011/1200s" start="18045027/5000s" duration="3003/2000s" format="r3" tcFormat="DF" audioRole="dialogue">
               <conform-rate scaleEnabled="0" srcFrameRate="29.97"/>
@@ -103,7 +103,7 @@
               </adjust-volume>
               <marker start="67/15s" duration="1001/24000s" value="Keep (0.80): The only take of this line." note="phone s1"/>
             </asset-clip>
-            <asset-clip ref="r12" name="silent" offset="27027/1600s" start="0s" duration="239239/24000s" format="r11" tcFormat="NDF">
+            <asset-clip ref="r12" name="silent" offset="27027/1600s" start="0s" duration="239239/24000s" format="r11" tcFormat="NDF" srcEnable="video">
               <conform-rate scaleEnabled="0" srcFrameRate="25"/>
               <marker start="0s" duration="1001/24000s" value="REVIEW (0.30): No speech: the whole clip is kept to choose from." completed="0" note="pal"/>
             </asset-clip>

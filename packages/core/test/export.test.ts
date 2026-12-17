@@ -219,7 +219,11 @@ describe.each(COMBINATIONS)("timeline is consistent: $name", (c) => {
       const [offset, start, duration] = [time(a.offset!), time(a.start!), time(a.duration!)];
       expect(cmp(offset, next)).toBe(0);
       expect(isWhole(offset, t.fps) && isWhole(duration, t.fps)).toBe(true);
-      expect(isWhole(start, formats.get(asset.format!)!)).toBe(true);
+      // On the file's frames; on the timeline's when something is connected to it: Final Cut Pro rounds the start there
+      // but not what is connected, which then sat off the frames (a song 1/300 s late, the sequence as much too long).
+      const connected = [...body.matchAll(/<asset-clip [^>]* lane="[^>]*>/g)].map((m) => attributes(m[0]));
+      expect(isWhole(start, connected.length ? t.fps : formats.get(asset.format!)!)).toBe(true);
+      for (const x of connected) expect(isWhole(time(x.offset!), t.fps)).toBe(true);
       const [assetStart, assetDuration] = [toNumber(time(asset.start!)), toNumber(time(asset.duration!))];
       expect(toNumber(start)).toBeGreaterThanOrEqual(assetStart);
       expect(toNumber(start) + toNumber(duration)).toBeLessThanOrEqual(assetStart + assetDuration + 1e-9);
@@ -647,6 +651,12 @@ describe("exportCutPlan on generated footage", () => {
     // The second one also fades with the cut's end, as the preview does.
     expect(t.music!.map((m) => [m.fadeIn ?? 0n, m.fadeOut ?? 0n])).toEqual([[0n, second], [second, second]]);
     const fcpxml = readFileSync(files.find((f) => f.endsWith(".fcpxml") && !f.includes("rejects"))!, "utf8");
+    // Where the next piece carries on in the same song, the preview does not dip (EP2: 0.3 s down and up again).
+    const on: CutPlan = { ...plan, music: [{ ...bed, gainDb: -3, file: song, start: 0, at: 0, length: half }, { ...bed, gainDb: -3, file: song, start: half, at: half, length: rest }] };
+    await writeFile(planPath, JSON.stringify({ ...on, segments: on.segments.map((s) => ({ ...s, muted: true, start: s.start, end: s.end })) }));
+    const carried = await exportCutPlan(manifestPath, { planPath });
+    const level = (from: number) => Number(/mean_volume: (-?[\d.]+) dB/.exec(spawnSync("ffmpeg", ["-v", "info", "-ss", from.toFixed(3), "-t", "0.1", "-i", carried.files.find((f) => f.endsWith("preview.mp4"))!, "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"], { encoding: "utf8" }).stderr)![1]);
+    expect(Math.abs(level(half - 0.05) - level(half - 1))).toBeLessThan(2);
     // As volume keyframes in the songs' own time: up from silence at the second song's start, down at the first's end.
     expect(fcpxml.match(/<keyframe time="[^"]+" value="-96dB" curve="linear"\/>/g)).toHaveLength(3);
   });

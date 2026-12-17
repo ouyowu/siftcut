@@ -131,6 +131,20 @@ describe("review edits", () => {
     expect(order(back)).toEqual(order(plan));
   });
 
+  it("takes out one of several places a clip without speech plays, and lists it as left out with the last", () => {
+    const silent = setup({ a: { sentences: [A] }, v: { sentences: [] } });
+    const one = { ...buildCutPlan(silent).plan };
+    const view2 = { ...one.segments[0]!, clipId: "v", sentenceIds: [], start: 0, end: 2, alternatives: [], asShot: true as const };
+    one.segments = [view2, one.segments[0]!, { ...view2, start: 3, end: 5 }];
+    one.dropped = one.dropped.filter((d) => d.clipId !== "v");
+    const keys = (p: CutPlan) => reviewModel(p, silent).items.filter((i) => i.clipId === "v" && i.state !== "drop").map((i) => i.key);
+    const first = edit(one, silent, { op: "drop", key: keys(one)[0]! });
+    expect(first.segments.map((s) => s.clipId)).toEqual(["a", "v"]);
+    expect(first.dropped.some((d) => d.clipId === "v")).toBe(false);
+    const none = edit(first, silent, { op: "drop", key: keys(first)[0]! });
+    expect(none.dropped.filter((d) => d.clipId === "v")).toHaveLength(1);
+  });
+
   it("moves a line, and back", () => {
     const first = edit(plan, ctx, { op: "move", key: "a#s7", after: null });
     expect(order(first)).toEqual(["a:s7", "a:s1", "b:s1", "b:s2", "b:s2"]);
@@ -138,6 +152,13 @@ describe("review edits", () => {
     expect(first.pauses).toContainEqual({ clipId: "b", start: 3, end: 4, keptSec: 0.45 });
     expect(order(edit(first, ctx, { op: "move", key: "a#s7", after: "b#s1" }))).toEqual(order(plan));
     expect(() => applyEdit(plan, ctx, { op: "move", key: "a#s7", after: "a#s3" })).toThrow(/after a line that is in the cut/);
+    // The next line dissolved in from the one moved or left out: now first, it starts with a cut.
+    const dissolving = structuredClone(plan);
+    dissolving.segments[1]!.transition = { type: "dissolve", sec: 0.3 };
+    const down = edit(dissolving, ctx, { op: "move", key: "a#s1", after: "b#s1" });
+    expect(order(down).slice(0, 2)).toEqual(["b:s1", "a:s1"]);
+    expect(down.segments[0]!.transition).toBeUndefined();
+    expect(edit(dissolving, ctx, { op: "drop", key: "a#s1" }).segments[0]!.transition).toBeUndefined();
   });
 
   it("keeps more or less of one pause, which the next plan keeps too", () => {
@@ -211,7 +232,9 @@ describe("review on generated footage", () => {
     }
     const times = (f: Map<string, string>) => Object.fromEntries([...f].map(([id, path]) => [id, statSync(path).mtimeMs]));
     const before = times(files);
-    expect(times((await makeReviewCopies(manifestPath)).files)).toEqual(before);
+    // Made already: not even probed again; some of its clips are rejected, which color.json leaves out.
+    expect(context.manifest.clips.some((c) => shown.has(c.id) && c.status === "rejected")).toBe(true);
+    expect(times((await makeReviewCopies(manifestPath, { tools: { ffprobe: "false" } })).files)).toEqual(before);
   }, 120_000);
 
   it("saves an edit as a valid plan that exports", async () => {

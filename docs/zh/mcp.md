@@ -6,19 +6,28 @@ SiftCut 自己不调用任何大模型：你在用的 AI 客户端（例如 Clau
 ## 安装（Claude Code）
 
 ```sh
-claude mcp add --scope user siftcut -- siftcut --mcp
+claude mcp add --scope user siftcut -- <仓库>/node_modules/.bin/tsx <仓库>/packages/cli/src/index.ts --mcp
 ```
 
-这要先装好 SiftCut（`npm install -g siftcut`）；用源码时，把 `--` 后面换成 `<仓库>/node_modules/.bin/tsx <仓库>/packages/cli/src/index.ts --mcp`，`<仓库>` 换成完整路径。`--scope user` 让它在所有文件夹里都能用。装好后重开 Claude Code，输入 `/mcp` 查看是否连上。更新 SiftCut 后要用 `/mcp` 重连（或重开）：正在运行的服务还是旧的工具。其他支持 MCP 的客户端，用同一条启动命令（stdio）。
+SiftCut 还没上 npm，要从源码运行：克隆仓库，在里面跑 `pnpm install`，再把 `<仓库>` 换成它的完整路径。`--scope user` 让它在所有文件夹里都能用。装好后重开 Claude Code，输入 `/mcp` 查看是否连上。更新 SiftCut 后要用 `/mcp` 重连（或重开）：正在运行的服务还是旧的工具。其他支持 MCP 的客户端，用同一条启动命令（stdio）。
+
+## 安装混剪 skill（任何能读 skill 的客户端）
+
+```sh
+npx skills add ouyowu/siftcut
+```
+
+装上的是 `siftcut-vlog`：音乐混剪的步骤（scan → tag → music → montage → export），用 `siftcut` 命令行跑，不需要 MCP
+服务。SiftCut 本身要先装好。
 
 ## 安装（Gemini CLI、Antigravity）
 
-两者读同样的 JSON 配置。命令要写 `which siftcut` 打印出的完整路径，因为从程序坞打开的应用看不到终端里的 `PATH`：
+两者读同样的 JSON 配置。把 `<仓库>` 换成仓库的完整路径（不能写 `~`）：
 
 ```json
 {
   "mcpServers": {
-    "siftcut": { "command": "/opt/homebrew/bin/siftcut", "args": ["--mcp"] }
+    "siftcut": { "command": "<仓库>/node_modules/.bin/tsx", "args": ["<仓库>/packages/cli/src/index.ts", "--mcp"] }
   }
 }
 ```

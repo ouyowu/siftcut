@@ -26,4 +26,4 @@ Every change first goes through the same checks as `plan --check`, then is writt
 ## Not there yet
 
 - Dragging cuts: cuts are already placed on pauses automatically, so the first version has no manual fine-tuning.
-- The page has only been tested on this machine with the generated test footage. **It has not been used on a real project yet.** On a long project, making the review copies the first time takes a few minutes.
+- Played and edited in a real browser on one real project (a 10-minute episode: 225 lines, 74 clips). The sound and phone-width layout have not been checked. On a long project, making the review copies the first time takes a few minutes.

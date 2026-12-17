@@ -32,3 +32,4 @@ export * as color from "./color/index.ts";
 export * from "./content/index.ts";
 export * from "./music/index.ts";
 export * from "./montage/index.ts";
+export * from "./compare/index.ts";
