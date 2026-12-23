@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { checkSiftcutHome, defaultModelsDir } from "../paths.ts";
-import { run } from "../util/exec.ts";
+import { download } from "../util/download.ts";
 
 /**
  * Beats in two steps. Beat This! (Foscarin, Schlüter, Widmer, ISMIR 2024; JKU Linz, MIT licence), its small0
@@ -45,7 +45,7 @@ export async function ensureBeatModel(o: { modelsDir?: string; download?: boolea
   const tmp = `${file}.${process.pid}.part`;
   o.log?.(`Downloading the beat model (10 MB) to ${dir} ...`);
   try {
-    await run("curl", ["-fL", "--retry", "3", "--silent", "--show-error", "-o", tmp, BEAT_MODEL.url]);
+    await download(BEAT_MODEL.url, tmp);
     const sum = createHash("sha256").update(await readFile(tmp)).digest("hex");
     if (sum !== BEAT_MODEL.sha256) throw new Error(`checksum ${sum}, expected ${BEAT_MODEL.sha256}`);
     await rename(tmp, file);

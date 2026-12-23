@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { checkSiftcutHome, defaultModelsDir } from "../paths.ts";
-import { run } from "../util/exec.ts";
+import { download } from "../util/download.ts";
 
 export const MODEL_BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
 
@@ -29,7 +29,7 @@ export async function ensureModel(nameOrPath: string, opts: { modelsDir?: string
   const tmp = `${file}.${process.pid}.part`;
   opts.log?.(`Downloading whisper model ${nameOrPath} to ${dir} ...`);
   try {
-    await run("curl", ["-fL", "--retry", "3", "--silent", "--show-error", "-o", tmp, `${MODEL_BASE_URL}/ggml-${nameOrPath}.bin`]);
+    await download(`${MODEL_BASE_URL}/ggml-${nameOrPath}.bin`, tmp);
     await rename(tmp, file);
   } catch (e) {
     await rm(tmp, { force: true });

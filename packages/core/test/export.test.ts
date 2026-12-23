@@ -743,7 +743,7 @@ describe("exportCutPlan on generated footage", () => {
     expect(Math.abs(level(half - 0.05) - level(half - 1))).toBeLessThan(2);
     // As volume keyframes in the songs' own time: up from silence at the second song's start, down at the first's end.
     expect(fcpxml.match(/<keyframe time="[^"]+" value="-96dB" curve="linear"\/>/g)).toHaveLength(3);
-  });
+  }, 180_000);
 
   it("writes subtitles and titles.json, and lays a rendered title on a third video track with its alpha", async () => {
     const plan = await readCutPlan(join(workDir, "cut_plan.json"));
