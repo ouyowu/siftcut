@@ -54,7 +54,7 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
   // A range keeps the sentences inside it; one that only cuts into a sentence is caught below. A muted shot (B-roll, a
   // teaser shot) keeps none.
   const quiet = (k: { teaser?: boolean; muted?: boolean }) => k.teaser || k.muted;
-  const placeOf = (k: { section?: string; hook?: boolean }) => ({ ...(k.section && { section: k.section }), ...(k.hook && { hook: true as const }) });
+  const placeOf = (k: { section?: string; hook?: boolean; lessons?: string[] }) => ({ ...(k.lessons?.length && { lessons: k.lessons }), ...(k.section && { section: k.section }), ...(k.hook && { hook: true as const }) });
   const idsOf = direction.keep.map((k) =>
     k.sentenceIds.length || k.start === undefined || k.end === undefined
       ? k.sentenceIds

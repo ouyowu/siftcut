@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CONTENT_FILE, labelName, readContent, type Content } from "../content/index.ts";
+import { checkLessonIds, lessonsFor } from "../lessons/index.ts";
 import { buildContactSheet } from "../media/vision.ts";
 import { montageShots } from "../montage/index.ts";
 import { CUT_PLAN_FILE, loadContext, readCutPlan, sortClips } from "../plan/index.ts";
@@ -71,6 +72,8 @@ export async function getMontage(manifestPath: string, o: { tools?: Partial<Tool
   return {
     totalDurationSec: plan.totalDurationSec,
     aspect: plan.params.aspect,
+    /** What the user agreed to after earlier montages (`siftcut lessons`). */
+    lessons: await lessonsFor("montage"),
     songs: plan.music?.map((m) => ({ file: m.file, bpm: m.bpm, at: m.at, length: m.length ?? null })) ?? [],
     chapters: plan.chapters ?? [],
     shots: shots.map(({ thumb, ...s }) => s),
@@ -87,6 +90,8 @@ export interface ShotChange {
   /** Seconds in the clip where the new shot starts; it lasts as long as the slot. */
   start: number;
   reason: string;
+  /** Ids of the lessons it follows. */
+  lessons?: string[];
 }
 
 /**
@@ -96,7 +101,7 @@ export interface ShotChange {
 export async function replaceShots(manifestPath: string, changes: ShotChange[], o: { checkOnly?: boolean } = {}) {
   const plan = structuredClone(await montagePlan(manifestPath));
   const ctx = await loadContext(manifestPath);
-  const problems: { at: string; message: string }[] = [];
+  const problems: { at: string; message: string }[] = await checkLessonIds("montage", changes.map((c, i) => ({ at: `changes[${i}].lessons`, ids: c.lessons ?? [] })));
   const notes: string[] = [];
   changes.forEach((c, i) => {
     const seg = plan.segments[c.index];
@@ -106,9 +111,9 @@ export async function replaceShots(manifestPath: string, changes: ShotChange[], 
     const d = seg.end - seg.start;
     if (c.start + d > clip.durationSec + 0.001)
       return problems.push({ at: `changes[${i}]`, message: `${c.clipId} is ${clip.durationSec} s long: a ${r3(d)} s shot must start by ${r3(clip.durationSec - d)} s` });
-    const { frameX, fit, ...rest } = seg;
+    const { frameX, fit, lessons: _old, ...rest } = seg;
     if (frameX !== undefined || fit) notes.push(`shot ${c.index}: the ${plan.params.aspect} frame sits in the middle of the new shot; move it in the editor if the subject is off-centre.`);
-    plan.segments[c.index] = { ...rest, clipId: c.clipId, start: r3(c.start), end: r3(c.start + d), reason: `Chosen by the director: ${c.reason.trim()}`, confidence: 0.8 };
+    plan.segments[c.index] = { ...rest, clipId: c.clipId, start: r3(c.start), end: r3(c.start + d), reason: `Chosen by the director: ${c.reason.trim()}`, confidence: 0.8, ...(c.lessons?.length && { lessons: c.lessons }) };
   });
   if (problems.length) return { problems, notes, saved: false };
   // Dissolves the new shots have no footage for become hard cuts.

@@ -7,7 +7,7 @@ import { BALANCE_FILE, COLOR_PLAN_FILE, detectColor, readBalance, readColorPlan,
 import { noopProgress, type ProgressHandler } from "../events.ts";
 import type { Clip } from "../manifest/schema.ts";
 import { probeMedia } from "../media/probe.ts";
-import { CUT_PLAN_FILE, checkCutPlan, type CutPlan, type PlanProblem, type Song, type TitleSounds } from "../plan/index.ts";
+import { CUT_PLAN_FILE, type CutPlan, type PlanProblem, type Song, type TitleSounds } from "../plan/index.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 import { framesToSeconds, fromSecondsFloat, mul, parseRational, secondsToFrames, toNumber } from "../time/rational.ts";
 import { resolveToolPaths, type ToolPaths } from "../tools.ts";
@@ -41,6 +41,10 @@ import { END_FADE_SEC, buildTimeline, parseFps, parseTimecode, type ExportMedia,
 import { MUSIC_LUFS, PEAK_DBTP, PEAK_OVER_MUSIC_DBTP, SPEECH_LUFS, measureLoudness, speechGain } from "./loudness.ts";
 import { beatOffsets, deliverySection, offBeatMs } from "./delivery.ts";
 import { MUSIC_FILE, readPlaylist } from "../music/index.ts";
+import { CONTENT_FILE, readContent } from "../content/index.ts";
+import { invalidMessage, preflightCutPlan, preflightSection, writePreflight, type PreflightReport } from "./preflight.ts";
+import { framingFinder, selfCheck, selfCheckSection } from "./selfcheck.ts";
+import { VERIFY_FILE, layoutOf, verifyPreview, verifySection, type VerifyResult } from "./verify.ts";
 
 export { buildTimeline, formatTimecode, parseFps, parseTimecode, zoomKeys } from "./timeline.ts";
 export type { ExportMedia, Piece, Timeline, TimelineMarker } from "./timeline.ts";
@@ -56,14 +60,15 @@ export { NOISY_AUDIO_BELOW, checkCuts, cutMargin } from "./qc.ts";
 export { TITLES_DIR, TITLE_SEC, taiwanese, heardAt, placeTitles, subtitleCues, subtitleLines, timelineCaptions, titlePieces, toSrt } from "./titles.ts";
 export type { CutCheck } from "./qc.ts";
 export type { PreviewWarning, RenderPreviewOptions } from "./preview.ts";
+export { PREFLIGHT_FILE, LANDING_SEC, beatLandings, preflight, preflightCutPlan, writePreflight, PreflightSchema } from "./preflight.ts";
+export type { PreflightItem, PreflightReport, PreflightResult } from "./preflight.ts";
+export { LONG_HOLD_SEC, SAME_RUN, framingFinder, selfCheck, selfCheckSection, type SelfCheck } from "./selfcheck.ts";
+export { VERIFY_FILE, VERIFY_NOTE, layoutOf, verifyLines, verifyPreview, verifyTiles, type CutLayout, type VerifyResult, type VerifyTile } from "./verify.ts";
 
 export const EXPORT_DIR = "export";
 /** xml: Final Cut Pro 7 XML, for Premiere Pro. */
 export type ExportFormat = "fcpxml" | "otio" | "xml";
 const WRITERS: Record<ExportFormat, (t: Timeline) => string> = { fcpxml: toFcpxml, otio: toOtio, xml: toXmeml };
-
-/** Worth a warning, but the timeline still plays what the plan says: bookkeeping, and half sentences (cut at a pause). */
-const WARN_ONLY: ReadonlySet<PlanProblem["code"]> = new Set(["partial_sentence", "wrong_total", "unaccounted", "kept_and_dropped", "missing_alternatives"]);
 
 export interface ExportOptions {
   /** Another plan for the same footage, exported to its own folder (export/<file name>/). Default: cut_plan.json. */
@@ -74,6 +79,8 @@ export interface ExportOptions {
   formats?: ExportFormat[];
   /** Render preview.mp4. Default true. */
   preview?: boolean;
+  /** After the preview: check that it decodes and write verify-stills.jpg, a sheet of stills from its key places. */
+  verifyStills?: boolean;
   /** Subtitles and titles in Traditional Chinese with Taiwan's words (converted from simplified by OpenCC). */
   taiwan?: boolean;
   tools?: Partial<ToolPaths>;
@@ -81,7 +88,7 @@ export interface ExportOptions {
 }
 
 export interface ExportWarning {
-  code: PlanProblem["code"] | PreviewWarning["code"] | "vfr" | "rejects" | "cut_check" | "off_beat" | "true_peak" | "titles" | "music_repeats";
+  code: PlanProblem["code"] | PreviewWarning["code"] | "vfr" | "rejects" | "cut_check" | "off_beat" | "true_peak" | "titles" | "music_repeats" | "verify";
   message: string;
 }
 
@@ -89,9 +96,13 @@ export interface ExportResult {
   timeline: Timeline;
   /** The dropped material, or null when nothing was dropped. */
   rejects: Timeline | null;
-  /** Everything written, in order: timelines, rejects timelines, decisions.md, the colour balance as CDL (when balanced), then the preview. */
+  /** Everything written, in order: preflight.json, timelines, rejects timelines, decisions.md, the colour balance as CDL (when balanced), then the preview. */
   files: string[];
   warnings: ExportWarning[];
+  /** The check before anything was written (preflight.json): pass, or a draft with its gaps. An invalid plan throws. */
+  preflight: PreflightReport;
+  /** With `verifyStills`, and a preview. */
+  verify?: VerifyResult;
 }
 
 /**
@@ -105,11 +116,14 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
   const warnings: ExportWarning[] = [];
   const fps = o.fps === undefined ? undefined : parseFps(o.fps);
 
-  const { plan, problems, context } = await checkCutPlan(manifestPath, o.planPath);
-  const at = (p: PlanProblem) => `${p.at}: ${p.message}`;
-  const blocking = problems.filter((p) => !WARN_ONLY.has(p.code));
-  if (blocking.length) throw new Error(`${basename(o.planPath ?? CUT_PLAN_FILE)} cannot be exported (check it with \`siftcut plan --check\`):\n${blocking.map((p) => `  ${at(p)}`).join("\n")}`);
-  for (const p of problems) warnings.push({ code: p.code, message: at(p) });
+  // Before anything else is written: is every piece of the plan bound? The answer goes beside the timelines.
+  const outDir = exportDir(manifestPath, o.planPath);
+  const { report: bound, checked } = await preflightCutPlan(manifestPath, o.planPath);
+  await mkdir(outDir, { recursive: true });
+  const preflightFile = await writePreflight(outDir, bound);
+  if (!checked || bound.status === "invalid") throw new Error(checked ? invalidMessage(bound) : bound.invalid[0]!.message);
+  const { plan, problems, context } = checked;
+  for (const p of problems) warnings.push({ code: p.code, message: `${p.at}: ${p.message}` });
 
   const manifest = await readManifest(manifestPath);
   const used = new Set([...plan.segments.map((s) => s.clipId), ...(plan.cutaways ?? []).map((c) => c.clipId)]);
@@ -185,9 +199,7 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
     ? buildTimeline({ segments: rejectSegs.map((r) => r.segment), params: plan.params }, media, { name: `${basename(manifest.footageDir)} rejects`, fps: timeline.fps, markerFor: rejectMarkers(rejectSegs) })
     : null;
 
-  const outDir = o.planPath ? join(workDir, EXPORT_DIR, basename(o.planPath, extname(o.planPath))) : join(workDir, EXPORT_DIR);
-  await mkdir(outDir, { recursive: true });
-  const files: string[] = [];
+  const files: string[] = [preflightFile];
   const formats = o.formats ?? (Object.keys(WRITERS) as ExportFormat[]);
   const write = async (name: string, t: Timeline) => {
     for (const format of formats) {
@@ -247,9 +259,24 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
   if (off.length) warnings.push({ code: "off_beat", message: `${off.length} of ${beats.length} cuts meant for the beat are off it; see "Delivery check" in decisions.md.` });
   if (loudness && loudness.truePeak > PEAK_DBTP) warnings.push({ code: "true_peak", message: `The preview peaks at ${loudness.truePeak.toFixed(1)} dBTP, over ${PEAK_DBTP}: it may clip.` });
   await appendFile(ledger, ["", ...deliverySection(timeline, beats, loudness, clock)].join("\n"));
+  // Things to look at, counted on the timeline: nothing is changed because of them.
+  const content = existsSync(join(workDir, CONTENT_FILE)) ? await readContent(join(workDir, CONTENT_FILE)) : null;
+  const self = selfCheck(timeline, { framingOf: framingFinder(manifest.clips, shots, content), beats, seams });
+  await appendFile(ledger, ["", ...selfCheckSection(self, name, clock), ...preflightSection(bound)].join("\n"));
+  let verify: VerifyResult | undefined;
+  if (o.verifyStills && (o.preview ?? true)) {
+    verify = await verifyPreview(join(outDir, "preview.mp4"), layoutOf(timeline), join(outDir, VERIFY_FILE), tools, loudness);
+    await appendFile(ledger, verifySection(verify, clock).join("\n"));
+    if (verify.file) files.push(verify.file);
+    if (!verify.ok) warnings.push({ code: "verify", message: `preview.mp4 did not check out (${verify.decodeErrors.length} decoding complaints, ${verify.frames} frames for the timeline's ${verify.expectedFrames}); see "Verify stills" in decisions.md.` });
+  }
   emit({ type: "stage", stage: "done", message: outDir });
-  return { timeline, rejects, files, warnings };
+  return { timeline, rejects, files, warnings, preflight: bound, ...(verify && { verify }) };
 }
+
+/** Where a plan's export goes: export/, or export/<its file name>/ for a plan other than cut_plan.json. */
+export const exportDir = (manifestPath: string, planPath?: string) =>
+  planPath ? join(manifestDir(manifestPath), EXPORT_DIR, basename(planPath, extname(planPath))) : join(manifestDir(manifestPath), EXPORT_DIR);
 
 /** Chapter markers first, then the B-roll suggestions, after a segment's own marker. */
 const bothMarkers =

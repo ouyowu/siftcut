@@ -36,4 +36,18 @@ A high number does not say the cut is good: weak shots also stay when there was 
 - A change of speed is read from the file's time map, checked on made-up files only.
 - Resolve turns the fade at the end into a shorter last shot and a gap, so that shot reads as shortened.
 - If you moved or renamed the footage, files are found by name; a name that two files share is not matched.
-- SiftCut does not learn from the result yet.
+
+## Lessons
+
+After a comparison, ask your AI director (`siftcut --mcp`) what to learn from the film. It proposes at most three rules, one sentence each, from what you changed more than once. Only the ones you say yes to are saved, in `lessons.json` in `$SIFTCUT_HOME` (else `~/.cache/siftcut/`), and the director gets them on your next film of the same kind.
+
+```bash
+siftcut lessons                # the rules, and whether the shots they chose stayed
+siftcut lessons --retire L3    # stop using one
+```
+
+- Rules are kept apart by kind of film (montage, review, vlog …), at most 20 for each.
+- The director notes in `cut_plan.json` which rule chose a shot. The next `compare` counts how many of those shots stayed, next to all the others, and `siftcut lessons` points out rules whose shots you take out more often. That is a hint, not proof: shots differ in more than the rule.
+- Shots you change before the export are not counted, as the plan then no longer has them.
+- Only the AI director reads the rules. `siftcut montage` on its own does not.
+- SiftCut cannot check that you said yes: it relies on the AI client, which has to quote your words, and they are kept with the rule.

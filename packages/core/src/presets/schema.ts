@@ -88,12 +88,24 @@ export type Preset = z.infer<typeof PresetSchema>;
 export const AnswersSchema = z.record(z.string(), z.string());
 export type Answers = z.infer<typeof AnswersSchema>;
 
+/** How a finished film is cut (presets/rhythm.ts); a montage takes its shot lengths from `shotSec`. */
+export const FilmRhythmSchema = z.object({
+  shots: z.number().int(),
+  dissolves: z.number().int(),
+  shotSec: z.object({ p25: z.number(), median: z.number(), p75: z.number() }),
+  /** Against the film's own music: the share of cuts on a beat, and what chance alone would give. For information. */
+  beats: z.object({ bpm: z.number(), onBeat: z.number(), chance: z.number(), cutToMusic: z.boolean(), perShot: z.number() }).nullable(),
+});
+export type FilmRhythm = z.infer<typeof FilmRhythmSchema>;
+
 /** What `brief --like` measured in a film the user already cut (presets/like.ts). */
 export const FilmPacingSchema = z.object({
   file: z.string(),
   durationSec: z.number(),
   pauses: z.object({ count: z.number().int(), medianSec: z.number(), p90Sec: z.number() }).nullable(),
   shots: z.object({ count: z.number().int(), medianSec: z.number() }).nullable(),
+  /** Absent in briefs written before 2026-12-23. */
+  rhythm: FilmRhythmSchema.nullish(),
   notes: z.array(z.string()),
 });
 export type FilmPacing = z.infer<typeof FilmPacingSchema>;

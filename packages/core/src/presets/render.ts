@@ -110,6 +110,7 @@ function likeBlock(film: FilmPacing): string | null {
   const parts = [
     film.pauses && `keeps pauses between lines of about ${film.pauses.medianSec.toFixed(2)} s, rarely longer than ${film.pauses.p90Sec.toFixed(2)} s`,
     film.shots && `changes the picture about every ${film.shots.medianSec.toFixed(1)} s`,
+    film.rhythm && `holds half its shots between ${film.rhythm.shotSec.p25.toFixed(1)} and ${film.rhythm.shotSec.p75.toFixed(1)} s`,
   ].filter(Boolean);
   return parts.length ? `The user's own finished film ${parts.join(" and ")}. Cut to that rhythm.` : null;
 }

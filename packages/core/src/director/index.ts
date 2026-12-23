@@ -1,3 +1,4 @@
+import { checkLessonIds, lessonsFor } from "../lessons/index.ts";
 import { readOutline } from "../series/index.ts";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -95,8 +96,11 @@ export async function getProject(manifestPath: string) {
   const transcripts = await readTranscripts(manifest, workDir);
   const summaries = await readSummaries(manifest, transcripts, workDir);
   const outline = await readOutline(manifest.footageDir);
+  const brief = await briefFor(workDir);
   return {
-    brief: await briefFor(workDir),
+    brief,
+    /** What the user agreed to after earlier films of this kind (`siftcut lessons`). */
+    lessons: await lessonsFor(brief.presetId),
     cutPlanExists: existsSync(join(workDir, CUT_PLAN_FILE)),
     ...(outline && { outline }),
     clips: manifest.clips.map((c) => ({
@@ -227,6 +231,7 @@ export async function getPlanMaterial(manifestPath: string) {
   const textOf = (clipId: string, ids: string[]) => (ctx.transcripts.get(clipId)?.sentences ?? []).filter((s) => ids.includes(s.id)).map((s) => s.text).join(" ");
   return {
     brief,
+    lessons: await lessonsFor(brief.presetId),
     missingSummaries: candidates.filter((c) => !summaries.has(c.id)).map((c) => c.id),
     clips: candidates.flatMap((c) => {
       const s = summaries.get(c.id);
@@ -279,9 +284,12 @@ export async function saveDirection(manifestPath: string, direction: Direction, 
   if (exists && !o.checkOnly && !o.replace) throw new Error(`${CUT_PLAN_FILE} already exists and may have been edited by hand. Ask the user before replacing it.`);
   const old = await currentPlan(workDir);
   const ctx = await loadContext(manifestPath);
+  const brief = await briefFor(workDir);
+  const unknown = await checkLessonIds(brief.presetId, direction.keep.map((k, i) => ({ at: `keep[${i}].lessons`, ids: k.lessons ?? [] })));
+  if (unknown.length) return { plan: null, problems: unknown, warnings: [], planPath: null, backupPath: null };
   const result = compileDirection(direction, {
     ...ctx,
-    brief: await briefFor(workDir),
+    brief,
     summaries: await readSummaries(ctx.manifest, ctx.transcripts, workDir),
     humanMarks: old?.keepPauses.filter((k) => !k.by) ?? [],
     music: existsSync(join(workDir, MUSIC_FILE)) ? await readPlaylist(join(workDir, MUSIC_FILE)) : [],

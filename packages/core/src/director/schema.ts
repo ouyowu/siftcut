@@ -69,6 +69,7 @@ export const DirectionSchema = z.strictObject({
         reason: Reason,
         section: z.string().optional().describe("In an episode of a series (get_project has its outline): the title of the section this plays in. Sections play in the outline's order, each finished before the next."),
         hook: z.boolean().optional().describe("In an episode: one of the opening shots before the first section (10–15 s in all), from any section."),
+        lessons: z.array(z.string()).optional().describe("Ids of the lessons (get_project) this choice follows. Only those that decided it."),
         confidence: z.number().min(0).max(1).describe("Below 0.6 is marked for review."),
         review: z.boolean().optional().describe("Mark it for review whatever the confidence."),
         teaser: z

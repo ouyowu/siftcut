@@ -20,9 +20,11 @@ siftcut export     <footage folder>
 | `rejects.fcpxml` / `.otio` / `.xml` | **Everything that was cut**, on a timeline of its own. See below |
 | `decisions.md` | The edit log: for every clip and every sentence, whether it was kept or cut, why, and where it sits in the rough cut |
 | `seams/` | Every cut of `preview.mp4` as pictures, one row per cut, ten cuts a sheet: frames 5 and 1 before the cut, then the cut and 4 after. `decisions.md` ("Seams") lists jump cuts and stretches used twice. Look for jumps in colour, exposure, framing or movement |
+| `preflight.json` | The check before anything else is written: is every piece of the plan bound to a file, a valid range, a reason and a beat or pause? `pass`, `draft` (with its gaps) or `invalid`. See "Preflight" below |
+| `verify-stills.jpg` | Only with `--verify-stills`: one sheet of stills from the preview's key places. See "Verify stills" below |
 | `color-balance.ccc` / `.edl` | Only after `siftcut color balance`: the balance as ASC CDL for grading yourself (see [color.md](color.md)) |
 
-Options: `--fps 29.97` (by default, the frame rate that covers the most running time in the cut), `--format fcpxml|otio|xml|all`, `--no-preview`, `--taiwan` (subtitles and titles in Traditional Chinese, Taiwan usage), `--plan <file>` (exports another cut plan into `export/<file name>/` without overwriting the default export; `plan --check --plan <file>` checks it first).
+Options: `--fps 29.97` (by default, the frame rate that covers the most running time in the cut), `--format fcpxml|otio|xml|all`, `--no-preview`, `--verify-stills` (after the preview: check it and write `verify-stills.jpg`), `--taiwan` (subtitles and titles in Traditional Chinese, Taiwan usage), `--plan <file>` (exports another cut plan into `export/<file name>/` without overwriting the default export; `plan --check --plan <file>` checks it first).
 
 After you change `cut_plan.json`, just run `export` again. Problems that would break the timeline (for example a cut inside a sentence, or a cut past the end of the clip) stop the export. Bookkeeping problems, such as a total duration that was not updated, only give a warning. To check first, use `plan --check`.
 
@@ -93,6 +95,41 @@ Only pieces with speech are checked. Cutting in sound is normal for B-roll, ambi
 After the preview, the "Delivery check" section of `decisions.md` measures the cut as it was laid out and rendered:
 - **Cuts on the beat**: every cut of a montage, and of a talking cut's teaser, against the nearest beat of the song where the timeline plays it. Each cut and the song's start are rounded to whole frames, so up to a frame (33 ms at 30 fps) is normal; cuts further off are listed with their place in the cut, and the export warns.
 - **Loudness**: the preview's integrated loudness (EBU R128), loudness range and true peak. Over −1 dBTP the export warns: it may clip. The preview's sound is AAC, so these are close to, not exactly, what your editor will measure. Streaming sites turn films louder than about −14 LUFS down; YouTube does not turn quieter ones up. Set the final level in your editor.
+
+## Preflight: is every piece bound? (exit codes 0 / 2 / 1)
+
+Before any timeline is written, `export` checks that every piece the plan keeps is bound to something real, and answers in three ways. The answer is the command's exit code, so a script or an AI client can act on it, and it is written to `preflight.json` (with every finding as `code`, `at`, `message`) and summed up under "Preflight" in `decisions.md`:
+
+| Exit code | Status | Meaning |
+|---|---|---|
+| `0` | `pass` | Every piece is bound: its file is there, its range is inside the clip, it has a reason, and its cut lands where the plan's rules put it (a sentence's end or a measured pause; a beat, for a montage or a teaser) |
+| `2` | `draft` | The timelines **are written**, but gaps are still open, each one listed. Nothing is made up to close them |
+| `1` | `invalid` | The plan cannot be laid out. Only `preflight.json` is written |
+
+What makes a plan **invalid**: it cannot be read; a cut inside a sentence or past the end of a clip; a clip, sentence or section the footage or the episode's outline does not have (see [series.md](series.md)); a footage file, song or title sound that is no longer there; nothing kept.
+
+What makes it a **draft**: a sentence or clip that is neither kept nor dropped, a total that was not updated, a line's other takes missing; a reason that only holds the place of one (`TODO`, `?`, `待补`); a song without beats in `music.json`, or a cut more than 60 ms from its beat; a montage SiftCut cut more than a tenth (and more than 5 s) shorter than asked for, because the footage shown once fills no more. Segments marked for review are counted (`toReview`) but are not gaps.
+
+`siftcut check <footage folder>` runs the same check without exporting; `siftcut plan --check` and `siftcut montage` end with the same exit code for the plan they checked or wrote.
+
+## Self-check: same shot size, long holds, beats and reuse
+
+The "Self-check" section of `decisions.md` counts three things on the laid-out timeline that a viewer feels and a plan does not show. **It only says so**: nothing is changed, and what you or the AI director decided stands.
+
+1. **The same shot size three or more times running** (wide / medium / close, from the AI director's shot tags, else from `siftcut tag`), and **three or more dissolves running**. Pieces with a spoken line are left out: a talking spine stays on one framing. Without tags it says "not checked", not "none".
+2. **A picture without a spoken line held over 4 seconds**, on the main track or as B-roll, with its place and length.
+3. **Beats and reuse**: how many cuts are meant for the beat, the median and largest distance from it, how many are further than a frame (the "Delivery check" lists them), and the cuts into a stretch of a clip the cut has already shown (the "Seams" section lists them).
+
+## Verify stills: a last look by machine
+
+`siftcut export --verify-stills` checks `preview.mp4` after rendering it, and `siftcut check <footage folder>` does the same for a preview exported earlier:
+
+- **Decoding**: every video frame is decoded; anything the decoder complains about is printed.
+- **Frames**: the number of frames against the timeline's (with `check`, only the file's count).
+- **Loudness**: integrated loudness and true peak, as in the delivery check.
+- **`verify-stills.jpg`**: one sheet, four frames to a row: the first frame; the last frame before and the first after each of the first four cuts; the middle of the longest piece; the end, just before the fade to black. ffmpeg here has no text drawing, so the order is listed in `decisions.md` ("Verify stills") instead of on the picture.
+
+**Stills picked by a machine do not replace watching and listening to the whole cut.** They show that it rendered and where to start looking, not that it plays well.
 
 ## B-roll, by framing
 

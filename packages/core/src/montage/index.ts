@@ -11,7 +11,8 @@ import { CUT_PLAN_BACKUP_FILE, CUT_PLAN_FILE, loadContext, sortClips } from "../
 import { CutPlanSchema, type CutPlan, type Song } from "../plan/schema.ts";
 import { validateCutPlan } from "../plan/validate.ts";
 import { EDIT_BRIEF_FILE, PACING_TABLE, readEditBrief } from "../presets/index.ts";
-import type { EditParams } from "../presets/schema.ts";
+import { quantile } from "../presets/rhythm.ts";
+import type { EditParams, FilmPacing, FilmRhythm } from "../presets/schema.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 
 /**
@@ -193,23 +194,52 @@ export function songSection(music: Pick<Music, "beats" | "durationSec">, length:
 /** A cut this short (a reel, a short) is cut one step faster: 2 beats unless the song is quiet, then 4. */
 export const SHORT_CUT_SEC = 90;
 
+/** Beats a shot may last when a film sets the rhythm: whole numbers of the pairs beats come in, or one. */
+const LIKE_BEATS = [1, 2, 4, 6, 8, 12, 16];
+/** The longest a film's rhythm may hold a shot. */
+export const LIKE_MAX_SEC = 10;
+
+/**
+ * Cut like a film (`--like`): its shorter shots (25th percentile) where the song is loud, its median in between, its
+ * longer ones (75th) where it is quiet, each as the nearest number of beats of this song. In seconds, not in the
+ * film's own beats: those are often found at half or double speed, and seconds are what a viewer feels. The user named
+ * the film, so its rhythm moves the limits too: MIN_SLOT_SEC down to MIN_SHOT_SEC, MAX_SHOT_SEC up to LIKE_MAX_SEC.
+ */
+function likeLimits(shotSec: FilmRhythm["shotSec"], beatSec: number) {
+  const beats = (sec: number) => LIKE_BEATS.reduce((a, n) => (Math.abs(Math.log((n * beatSec) / sec)) < Math.abs(Math.log((a * beatSec) / sec)) ? n : a));
+  return {
+    beats: { loud: beats(shotSec.p25), middle: beats(shotSec.median), quiet: beats(shotSec.p75) },
+    min: Math.min(MIN_SLOT_SEC, Math.max(MIN_SHOT_SEC, shotSec.p25 * 0.75)),
+    max: Math.min(LIKE_MAX_SEC, Math.max(MAX_SHOT_SEC, shotSec.p75 * 1.25)),
+  };
+}
+
 /** Slot lengths in seconds of the cut, each from one beat to a later one, for `length` seconds of the song from `from`. */
-export function beatSlots(music: Pick<Music, "beats" | "durationSec">, length: number, from = 0, o: { fast?: boolean } = {}): (Slot & { energy: number; inner: number[] })[] {
+export function beatSlots(music: Pick<Music, "beats" | "durationSec">, length: number, from = 0, o: { fast?: boolean; like?: FilmRhythm["shotSec"] } = {}): (Slot & { energy: number; inner: number[] })[] {
   const beats = music.beats.filter((b) => b.time > from && b.time <= from + length).map((b) => ({ ...b, time: r3(b.time - from) }));
   const slots: (Slot & { energy: number; inner: number[] })[] = [];
-  // Loud and quiet for this song: its loudest and quietest quarter of beats.
-  const sorted = music.beats.map((b) => b.energy).sort((a, b) => a - b);
+  // Loud and quiet for this song: its loudest and quietest quarter of beats. Like a film: of the stretch that plays, or
+  // a short cut (the song's loudest stretch) would never get the film's longer shots; and of the same four-beat means
+  // the slots are graded by, or nearly all of them would fall in the middle.
+  const ahead4 = (k: number) => {
+    const next = beats.slice(k, k + 4);
+    return next.reduce((s, b) => s + b.energy, 0) / next.length;
+  };
+  const sorted = (o.like ? beats.map((_, k) => ahead4(k)) : music.beats.map((b) => b.energy)).sort((a, b) => a - b);
   const [quiet, loud] = [sorted[Math.floor(sorted.length / 4)] ?? 0, sorted[Math.floor((sorted.length * 3) / 4)] ?? 1];
+  const beatSec = music.beats.length > 1 ? (music.beats.at(-1)!.time - music.beats[0]!.time) / (music.beats.length - 1) : 0;
+  const like = o.like && beatSec > 0 ? likeLimits(o.like, beatSec) : null;
+  const { min, max } = like ?? { min: MIN_SLOT_SEC, max: MAX_SHOT_SEC };
   let at = 0;
   let i = 0;
   while (i < beats.length) {
-    const ahead = beats.slice(i, i + 4);
-    const energy = ahead.reduce((s, b) => s + b.energy, 0) / ahead.length;
+    const energy = ahead4(i);
     let n = loud <= quiet ? 4 : energy >= loud ? 2 : energy > quiet ? 4 : 8;
-    if (o.fast) n = n === 8 ? 4 : 2;
-    // At least MIN_SHOT_SEC, at most MAX_SHOT_SEC (one beat may already be longer at very slow tempos).
-    while (i + n < beats.length && beats[i + n - 1]!.time - at < MIN_SLOT_SEC) n++;
-    while (n > 1 && beats[Math.min(i + n, beats.length) - 1]!.time - at > MAX_SHOT_SEC) n--;
+    if (like) n = like.beats[n === 2 ? "loud" : n === 4 ? "middle" : "quiet"];
+    else if (o.fast) n = n === 8 ? 4 : 2;
+    // At least MIN_SLOT_SEC, at most MAX_SHOT_SEC (one beat may already be longer at very slow tempos).
+    while (i + n < beats.length && beats[i + n - 1]!.time - at < min) n++;
+    while (n > 1 && beats[Math.min(i + n, beats.length) - 1]!.time - at > max) n--;
     const j = Math.min(i + n, beats.length) - 1;
     slots.push({ start: r3(at), end: r3(beats[j]!.time), energy: r3(energy), inner: beats.slice(i, j).map((b) => b.time) });
     at = beats[j]!.time;
@@ -217,14 +247,14 @@ export function beatSlots(music: Pick<Music, "beats" | "durationSec">, length: n
   }
   const out = slots.filter((s) => s.end - s.start > 0);
   const [before, last] = [out.at(-2), out.at(-1)];
-  if (before && last && last.end - last.start < MIN_SLOT_SEC && last.end - before.start <= MAX_SHOT_SEC + 0.001) {
+  if (before && last && last.end - last.start < min && last.end - before.start <= max + 0.001) {
     before.inner.push(last.start, ...last.inner);
     before.end = last.end;
     out.pop();
-  } else if (before && last && last.end - last.start < MIN_SLOT_SEC) {
+  } else if (before && last && last.end - last.start < min) {
     // Too long together: the cut between them moves to an earlier beat, so the last shot does not flash by (0.9 s where
     // set-small's first song ends).
-    const at = before.inner.filter((t) => t - before.start >= MIN_SLOT_SEC && last.end - t >= MIN_SLOT_SEC).at(-1);
+    const at = before.inner.filter((t) => t - before.start >= min && last.end - t >= min).at(-1);
     if (at !== undefined) {
       last.inner = [...before.inner.filter((t) => t > at), before.end, ...last.inner];
       before.inner = before.inner.filter((t) => t < at);
@@ -390,20 +420,20 @@ export function pickShots(shots: Shot[], slots: Slot[]): { shot: Shot; slot: Slo
  * one (a long video) plays the songs back to back, each cut on its own beats; a song's last slot runs to the end of
  * what it plays, so the next song starts exactly where its picture does. The last song may be cut short.
  */
-export function playlistSlots(songs: Music[], length?: number): { songs: Song[]; slots: (Slot & { energy: number; inner: number[]; song: number })[] } {
+export function playlistSlots(songs: Music[], length?: number, like?: FilmRhythm["shotSec"]): { songs: Song[]; slots: (Slot & { energy: number; inner: number[]; song: number })[] } {
   const total = songs.reduce((s, m) => s + m.durationSec, 0);
   const want = Math.min(length ?? total, total);
   const first = songs[0]!;
   if (want <= first.durationSec + 0.001) {
     const from = songSection(first, want);
-    return { songs: [{ file: first.file, durationSec: first.durationSec, bpm: first.bpm, start: from, at: 0 }], slots: beatSlots(first, want, from, { fast: want <= SHORT_CUT_SEC }).map((s) => ({ ...s, song: 0 })) };
+    return { songs: [{ file: first.file, durationSec: first.durationSec, bpm: first.bpm, start: from, at: 0 }], slots: beatSlots(first, want, from, { fast: want <= SHORT_CUT_SEC, like }).map((s) => ({ ...s, song: 0 })) };
   }
   const out: { songs: Song[]; slots: (Slot & { energy: number; inner: number[]; song: number })[] } = { songs: [], slots: [] };
   let at = 0;
   for (const [k, song] of songs.entries()) {
     const use = Math.min(song.durationSec, want - at);
     if (use < MIN_SHOT_SEC * 2) break;
-    const slots = beatSlots(song, use, 0);
+    const slots = beatSlots(song, use, 0, { like });
     if (!slots.length) break;
     const last = slots.at(-1)!;
     if (use - last.end <= MAX_SHOT_SEC) last.end = r3(use);
@@ -494,6 +524,8 @@ export interface MontageOptions {
   length?: number;
   /** Default: the brief's, else 16:9. */
   aspect?: EditParams["aspect"];
+  /** Shot lengths from a finished film (`measureFilmPacing`); default: the brief's (`brief --like`), else the rules'. */
+  like?: FilmPacing;
   /** Replace an existing cut_plan.json (backed up). */
   force?: boolean;
   /** Where the narrower frame goes on each shot (vertical from landscape); default: the local models. */
@@ -540,7 +572,14 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
     }
     s.moment = moment;
   });
-  let { songs, slots } = playlistSlots(playlist, o.length);
+  const film = o.like ?? brief?.like;
+  let like = film?.rhythm?.shotSec;
+  if (film && like && like.median > LIKE_MAX_SEC) {
+    warnings.push(`${basename(film.file)} holds its shots ${like.median} s (median): a talking film's rhythm, not a montage's. Shot lengths follow the song only.`);
+    like = undefined;
+  }
+  if (o.like && !o.like.rhythm) warnings.push(`Too few picture changes were found in ${basename(o.like.file)} to take its rhythm: shot lengths follow the song only.`);
+  let { songs, slots } = playlistSlots(playlist, o.length, like);
   let picks = pickShots(shots, slots);
   // Shorter rather than the same shots again (the maintainer's choice, 2026-12-16: set-small, 33 clips cut to 10 min,
   // showed 158 of 207 shots twice or more, and its chapters jumped back and forth between days). Each try asks for as
@@ -552,7 +591,7 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
     // A shorter cut can need a shot again where a longer one did not (other slots), so it goes on, not stopping there.
     ask = Math.min(once, ask - MIN_SLOT_SEC);
     if (ask < MIN_SHOT_SEC * 2) break;
-    const shorter = playlistSlots(playlist, ask);
+    const shorter = playlistSlots(playlist, ask, like);
     now = pickShots(shots, shorter.slots);
     if (!now.length) break;
     if (again(now).length >= again(picks).length) continue;
@@ -646,5 +685,7 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
   const backupPath = existsSync(planPath) ? join(workDir, CUT_PLAN_BACKUP_FILE) : null;
   if (backupPath) await copyFile(planPath, backupPath);
   await writeFile(planPath, `${JSON.stringify(plan, null, 2)}\n`);
-  return { plan, planPath, backupPath, warnings, shots: shots.length };
+  const lengths = segments.map((x) => x.end - x.start);
+  const rhythm = film && like && lengths.length ? { film: film.file, wanted: like, got: { p25: quantile(lengths, 0.25), median: quantile(lengths, 0.5), p75: quantile(lengths, 0.75) } } : null;
+  return { plan, planPath, backupPath, warnings, shots: shots.length, rhythm };
 }

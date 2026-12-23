@@ -49,13 +49,21 @@ siftcut brief ~/Footage/tripod-video --like ~/Videos/my-last-upload.mp4
 ```
 
 Instead of picking a pace, give `brief` a video you already edited. It measures, on your computer, the pauses you
-left between lines and how often the picture changes. The longest of those pauses (the 90th percentile) becomes the
+left between lines and every change of picture. The longest of those pauses (the 90th percentile) becomes the
 pause limit `plan` enforces, the closest pace sets the cut handles, and the director's prompt is told your rhythm.
 `brief` prints what it measured and stores it in `edit_brief.json` (`like`).
 
 - With music under your voice the pauses can't be heard, so the pace stays as the preset sets it (`brief` says so).
-- Picture changes miss jump cuts that keep the same framing; that number is only a guide for the director.
-- Measured on generated test video only so far.
+- `siftcut montage` takes its shot lengths from the film: its shorter shots (25th percentile) where the song is loud,
+  its median in between, its longer ones (75th percentile) where the song is quiet, each rounded to beats of *your*
+  song. For one cut only: `siftcut montage <folder> --like <film>`, or `siftcut go <folder> --music <song> --like <film>`.
+- `brief` also prints how many cuts fall on the film's own beats, next to what chance alone would give. For information:
+  the cut follows seconds, because a film's beat is often heard at half or double speed.
+- A film that holds its shots longer than 10 s (median), a talking film, is not used for a montage; it says so.
+- It copies the rhythm, not the content, the order or the dissolves.
+- Picture changes miss jump cuts that keep the same framing, and cuts straight out of a wild camera swing. On three
+  montages SiftCut had made (405 s), all 148 hard cuts were found with 2 false ones, but only 4 of 8 dissolves. Pauses
+  are measured on generated test video only so far.
 
 ## Suggested type
 

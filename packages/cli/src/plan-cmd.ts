@@ -1,6 +1,5 @@
-import { planFile } from "./export-cmd.ts";
-import { basename } from "node:path";
-import { CUT_PLAN_FILE, checkCutPlan, createCutPlan, type CutPlan, type KeepPause, type SortMode } from "@siftcut/core";
+import { planFile, printPreflight } from "./export-cmd.ts";
+import { createCutPlan, preflightCutPlan, type CutPlan, type KeepPause, type SortMode } from "@siftcut/core";
 
 function parsePause(arg: string): KeepPause {
   const m = /^(.+)@(\d+(?:\.\d+)?)(?:=(\d+(?:\.\d+)?))?$/.exec(arg);
@@ -25,14 +24,13 @@ function printPlan(plan: CutPlan) {
   }
 }
 
-export async function planCommand(manifest: string, opts: { sort?: string; keepPause: string[]; force?: boolean; check?: boolean; plan?: string }) {
+export async function planCommand(manifest: string, opts: { sort?: string; keepPause: string[]; force?: boolean; check?: boolean; plan?: string }): Promise<number | void> {
   if (opts.check) {
-    const { plan, problems } = await checkCutPlan(manifest, opts.plan && planFile(manifest, opts.plan));
-    const name = basename(opts.plan ?? CUT_PLAN_FILE);
-    for (const p of problems) console.log(`${p.at}: ${p.message}  [${p.code}]`);
-    console.log(problems.length ? `\n${problems.length} problem${problems.length > 1 ? "s" : ""} in ${name}.` : `${name} is valid (${plan.segments.length} segments, ${plan.totalDurationSec.toFixed(1)}s).`);
-    if (problems.length) process.exitCode = 1;
-    return;
+    // The same three answers as export gives: 0 bound, 2 a draft with open gaps, 1 cannot be exported.
+    const { report, checked } = await preflightCutPlan(manifest, opts.plan ? planFile(manifest, opts.plan) : undefined);
+    printPreflight(report);
+    if (checked && report.status !== "invalid") console.log(`${report.plan}: ${checked.plan.segments.length} segments, ${checked.plan.totalDurationSec.toFixed(1)}s.`);
+    return report.exitCode;
   }
   if (opts.plan) throw new Error("--plan only works with --check");
   if (opts.sort && opts.sort !== "time" && opts.sort !== "filename") throw new Error(`--sort must be time or filename, not "${opts.sort}"`);

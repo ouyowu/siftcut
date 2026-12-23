@@ -7,13 +7,11 @@ import { CUT_PLAN_FILE, readCutPlan } from "../plan/index.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 import { compareCut } from "./compare.ts";
 import { readFinishedTimeline } from "./read.ts";
-import { ComparisonSchema, type ComparedShot, type Comparison } from "./schema.ts";
+import { COMPARE_DIR, ComparisonSchema, type ComparedShot, type Comparison } from "./schema.ts";
 
 export * from "./schema.ts";
 export { compareCut, type Used } from "./compare.ts";
 export { readFinishedTimeline, type FinishedClip, type FinishedTimeline } from "./read.ts";
-
-export const COMPARE_DIR = "compare";
 
 /** Which clip of the folder a file is: by its real path (editors follow links), else by its name when only one has it. */
 function clipFinder(manifest: Manifest, workDir: string): (path: string) => string | null {
@@ -60,10 +58,14 @@ export async function compareWithFinished(manifestPath: string, finishedPath: st
     const sum = (xs: number[]) => Math.round(xs.reduce((a, x) => a + x, 0) * 10) / 10;
     return of.length ? { planned: of.length, kept: kept.length, plannedSec: sum(of.map((s) => s.end - s.start)), keptSec: sum(kept.map((s) => s.keptSec)) } : undefined;
   };
+  const stayed = (of: ComparedShot[]) => ({ planned: of.length, kept: of.filter((s) => !["gone", "other part"].includes(s.outcome)).length });
+  const lessons = [...new Set(shots.flatMap((s) => s.lessons ?? []))].map((id) => ({
+    id, chosen: stayed(shots.filter((s) => s.lessons?.includes(id))), others: stayed(shots.filter((s) => !s.lessons?.includes(id))),
+  }));
   const comparison = ComparisonSchema.parse({
     schema: "siftcut.comparison", version: 1, createdAt: new Date().toISOString(), plan: resolve(planPath), finished: resolve(finishedPath),
     retention: { line: share("line"), shot: share("shot"), broll: share("broll") },
-    moved, shots, added, unread: film.unread,
+    moved, shots, added, unread: film.unread, ...(lessons.length && { lessons }),
   });
   const dir = join(workDir, COMPARE_DIR);
   await mkdir(dir, { recursive: true });
@@ -102,6 +104,7 @@ function report(c: Comparison): string {
     `- Of those: ${count("same")} as they were, ${count("shorter")} shortened, ${count("longer")} made longer, ${count("slipped")} moved within their clip; ${c.moved} stand elsewhere in the order`,
     ...(c.unread.length ? ["", `**Not read:** ${c.unread.length} compound, multicam or synced clips (${c.unread.map((u) => `${u.name}, ${u.duration.toFixed(1)} s`).join("; ")}). What is inside them counts as gone, so the numbers above are too low: break them apart and export again.`] : []),
     "",
+    ...(c.lessons?.length ? ["## Lessons", "", ...c.lessons.map((l) => `- ${l.id}: ${l.chosen.kept} of the ${l.chosen.planned} shots it chose stayed; of the others ${l.others.kept} of ${l.others.planned}`), ""] : []),
     "## What went",
     "",
     ...(went.length

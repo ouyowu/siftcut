@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const COMPARE_DIR = "compare";
+
 export const ComparedShotSchema = z.strictObject({
   clipId: z.string(),
   file: z.string(),
@@ -13,6 +15,8 @@ export const ComparedShotSchema = z.strictObject({
   /** same / shorter / longer / slipped (moved within its clip) = kept; "other part" = the film uses the clip, not this stretch. */
   outcome: z.enum(["same", "shorter", "longer", "slipped", "other part", "gone"]),
   keptSec: z.number().nonnegative(),
+  /** The lessons it was chosen by. */
+  lessons: z.array(z.string()).optional(),
   /** Index in `added` of what stands in its place. */
   replacedBy: z.number().int().nonnegative().optional(),
 });
@@ -34,6 +38,8 @@ export type AddedShot = z.infer<typeof AddedShotSchema>;
 
 const Share = z.strictObject({ planned: z.number().int(), kept: z.number().int(), plannedSec: z.number(), keptSec: z.number() });
 
+const Stayed = z.strictObject({ planned: z.number().int(), kept: z.number().int() });
+
 /** compare/<film>.json: the rough cut against the film the editor made of it. */
 export const ComparisonSchema = z.strictObject({
   schema: z.literal("siftcut.comparison"),
@@ -47,6 +53,8 @@ export const ComparisonSchema = z.strictObject({
   moved: z.number().int(),
   shots: z.array(ComparedShotSchema),
   added: z.array(AddedShotSchema),
+  /** Per lesson the cut used: its shots that stayed, against all the shots it did not choose. */
+  lessons: z.array(z.strictObject({ id: z.string(), chosen: Stayed, others: Stayed })).optional(),
   /** Compound, multicam and synced clips in the film, not read: what is inside counts as gone. */
   unread: z.array(z.strictObject({ name: z.string(), duration: z.number() })),
 });

@@ -17,3 +17,4 @@ export type { ResolvedAnswers, CreateBriefOptions } from "./render.ts";
 export { footageSignals, suggestPresets } from "./suggest.ts";
 export type { FootageSignals, PresetSuggestion, SuggestResult } from "./suggest.ts";
 export { measureFilmPacing, measurePauses, measureShots, pacingFromFilm } from "./like.ts";
+export { measureRhythm, hardCuts, dissolves } from "./rhythm.ts";

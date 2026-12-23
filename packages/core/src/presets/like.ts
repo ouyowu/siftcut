@@ -3,10 +3,11 @@ import { join } from "node:path";
 import { analyzeMedia, type Interval } from "../media/analyze.ts";
 import { analyzeLevels } from "../media/levels.ts";
 import { probeMedia } from "../media/probe.ts";
-import { detectScenes } from "../media/vision.ts";
+import { analyzeMusic } from "../music/index.ts";
 import { DEFAULT_SCAN_SETTINGS } from "../scan.ts";
 import { resolveToolPaths, type ToolPaths } from "../tools.ts";
 import { readWavMono16 } from "../transcribe/wav.ts";
+import { measureRhythm, pictureChanges, quantile } from "./rhythm.ts";
 import type { FilmPacing, Pacing } from "./schema.ts";
 
 /**
@@ -17,8 +18,8 @@ import type { FilmPacing, Pacing } from "./schema.ts";
  * them (90th percentile, ignoring the odd held beat) is what `maxPauseSec` should be. Silences are found as in `scan`
  * (noise floor + margin, levels.ts), but down to 0.1 s. Under music they cannot be heard; then too few are found and
  * nothing is set.
- * Shots: how often the picture changes (scdet, as in `scan`). A jump cut within the same framing hardly changes the
- * picture, so this is for the director's sense of rhythm, never enforced.
+ * Shots: every change of picture (rhythm.ts). The director is told; a montage takes its shot lengths from them
+ * (`beatSlots`). A jump cut within the same framing hardly changes the picture and is missed.
  */
 
 const MIN_PAUSE_SEC = 0.1;
@@ -28,10 +29,6 @@ const MIN_PAUSES = 8;
 const MIN_SHOTS = 4;
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
-function quantile(xs: number[], q: number): number {
-  const s = [...xs].sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor(s.length * q))]!;
-}
 
 /** Pauses between lines: silences after the first sound and before the last, 0.1–2 s long. */
 export function measurePauses(silences: Interval[], durationSec: number): FilmPacing["pauses"] {
@@ -45,7 +42,7 @@ export function measureShots(scenes: Interval[]): FilmPacing["shots"] {
   return { count: scenes.length, medianSec: round2(quantile(scenes.map((s) => s.end - s.start), 0.5)) };
 }
 
-export async function measureFilmPacing(file: string, o: { tmpDir: string; tools?: Partial<ToolPaths> }): Promise<FilmPacing> {
+export async function measureFilmPacing(file: string, o: { tmpDir: string; tools?: Partial<ToolPaths>; modelsDir?: string; log?: (s: string) => void }): Promise<FilmPacing> {
   const tools = resolveToolPaths(o.tools);
   const s = DEFAULT_SCAN_SETTINGS;
   const info = await probeMedia(file, tools);
@@ -53,10 +50,10 @@ export async function measureFilmPacing(file: string, o: { tmpDir: string; tools
   const dir = await mkdtemp(join(o.tmpDir, "like-"));
   try {
     const wavPath = join(dir, "audio.wav");
-    const { frames } = await analyzeMedia(file, tools, {
+    await analyzeMedia(file, tools, {
       wavPath: info.audio ? wavPath : undefined,
       hasAudio: !!info.audio,
-      hasVideo: !!info.video,
+      hasVideo: false,
       durationSec,
       blackPixelThreshold: s.blackPixelThreshold,
       minBlackSec: 0.5,
@@ -71,9 +68,20 @@ export async function measureFilmPacing(file: string, o: { tmpDir: string; tools
       pauses = measurePauses(analyzeLevels(wav.samples, wav.sampleRate, durationSec, { ...s, minSilenceSec: MIN_PAUSE_SEC }).silences, durationSec);
       if (!pauses) notes.push("Too few pauses to measure (music under the voice, or little talking): pacing comes from the preset.");
     } else notes.push("No audio: pacing comes from the preset.");
-    const shots = measureShots(frames.length ? detectScenes(frames, durationSec, s.sceneThreshold, s.minSceneSec) : []);
+    const changes = info.video ? await pictureChanges(file, dir, tools) : { cuts: [], dissolves: [] };
+    const bounds = [0, ...[...changes.cuts, ...changes.dissolves].sort((a, b) => a - b), durationSec];
+    const shots = measureShots(bounds.slice(1).map((end, i) => ({ start: bounds[i]!, end })));
     if (!shots) notes.push("Too few picture changes to measure shot length.");
-    return { file, durationSec: round2(durationSec), pauses, shots, notes };
+    let rhythm = measureRhythm(changes, durationSec, null);
+    if (rhythm && info.audio) {
+      // Only told, never needed: without the beat model (offline) the shot lengths still count.
+      try {
+        rhythm = measureRhythm(changes, durationSec, await analyzeMusic(file, { tmpDir: dir, tools: o.tools, modelsDir: o.modelsDir, log: o.log }));
+      } catch (e) {
+        notes.push(`The film's beats were not measured (${(e as Error).message.split("\n")[0]}); its shot lengths were.`);
+      }
+    }
+    return { file, durationSec: round2(durationSec), pauses, shots, rhythm, notes };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -64,6 +64,28 @@ export function seamList(t: Timeline): Seam[] {
 const SELECT_BATCH = 40;
 
 /**
+ * Frames of a video by number (ascending, no repeats), `width` wide, as JPEGs in `dir`: their paths in the same order,
+ * "" for those of a batch that did not come out whole (a frame past the end would shift every later one: no picture
+ * rather than a wrong one). select writes the chosen frames in order. In batches: ffmpeg 9.1 failed on one expression
+ * for 70 cuts (280 frames; REPORT-4, Chiang Mai trail shops), 6.1 did not.
+ */
+export async function grabFrames(video: string, wanted: readonly number[], dir: string, tools: Pick<ToolPaths, "ffmpeg">, width = 240): Promise<string[]> {
+  const files: string[] = [];
+  for (let b = 0; b < wanted.length; b += SELECT_BATCH) {
+    const batch = wanted.slice(b, b + SELECT_BATCH);
+    const out = join(dir, String(b));
+    await mkdir(out, { recursive: true });
+    await run(tools.ffmpeg, [
+      "-hide_banner", "-nostats", "-v", "error", "-y", "-i", video,
+      "-vf", `select='${batch.map((f) => `eq(n\\,${f})`).join("+")}',scale=${width}:-2`, "-fps_mode", "passthrough", "-q:v", "4", join(out, "%05d.jpg"),
+    ]);
+    const got = (await readdir(out)).sort();
+    files.push(...(got.length === batch.length ? got.map((f) => join(out, f)) : batch.map(() => "")));
+  }
+  return files;
+}
+
+/**
  * Pictures of every seam from the rendered preview (as the viewer sees it: colour, dissolves, B-roll), one row per
  * seam, PER_SHEET rows a sheet; writes them and seams.json into `dir`.
  */
@@ -75,22 +97,8 @@ export async function writeSeams(preview: string | null, t: Timeline, dir: strin
     const last = Number(t.duration) - 1;
     const cuts = t.pieces.slice(1).map((p) => Number(p.offset));
     const wanted = [...new Set(cuts.flatMap((c) => SEAM_FRAMES.map((d) => Math.min(last, Math.max(0, c + d)))))].sort((a, b) => a - b);
-    // select writes the chosen frames in order. In batches: ffmpeg 9.1 failed on one expression for 70 cuts (280
-    // frames; REPORT-4, Chiang Mai trail shops), 6.1 did not.
     const frames = join(dir, ".frames");
-    const files: string[] = [];
-    for (let b = 0; b < wanted.length; b += SELECT_BATCH) {
-      const batch = wanted.slice(b, b + SELECT_BATCH);
-      const out = join(frames, String(b));
-      await mkdir(out, { recursive: true });
-      await run(tools.ffmpeg, [
-        "-hide_banner", "-nostats", "-v", "error", "-y", "-i", preview,
-        "-vf", `select='${batch.map((f) => `eq(n\\,${f})`).join("+")}',scale=240:-2`, "-fps_mode", "passthrough", "-q:v", "4", join(out, "%05d.jpg"),
-      ]);
-      const got = (await readdir(out)).sort();
-      // A frame select did not write (past the end) would shift every later one: no pictures rather than wrong ones.
-      files.push(...(got.length === batch.length ? got.map((f) => join(out, f)) : batch.map(() => "")));
-    }
+    const files = await grabFrames(preview, wanted, frames, tools);
     const fileOf = new Map(wanted.map((f, i) => [f, files[i] || null]));
     for (let i = 0; i < seams.length; i += PER_SHEET) {
       const name = `seams-${i / PER_SHEET + 1}.jpg`;

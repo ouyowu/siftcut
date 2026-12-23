@@ -71,6 +71,8 @@ export const CutSegmentSchema = z.strictObject({
   asShot: z.literal(true).optional(),
   /** The part of the episode's outline it plays in (its title): also a chapter. */
   section: z.string().optional(),
+  /** The lessons (lessons.json) this shot was chosen by; `siftcut compare` counts whether it stayed. */
+  lessons: z.array(z.string()).min(1).optional(),
   /** Plays before the first section, to make the viewer stay: from any part of the episode. */
   hook: z.literal(true).optional(),
 });

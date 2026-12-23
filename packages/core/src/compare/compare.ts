@@ -71,6 +71,7 @@ export function compareCut(plan: Pick<CutPlan, "segments" | "dropped" | "cutaway
       clipId: p.clipId, file: nameOf.get(p.clipId) ?? p.clipId, start: p.start, end: p.end, kind: p.kind, reason: p.reason,
       outcome: kept ? (cut && more ? "slipped" : cut ? "shorter" : more ? "longer" : "same") : "gone",
       keptSec: Math.round(sec * 1000) / 1000,
+      ...("lessons" in p && p.lessons && { lessons: p.lessons }),
     };
   });
   const isKept = (i: number) => !["gone", "other part"].includes(shots[i]!.outcome);

@@ -80,6 +80,8 @@ For a montage cut to music (after `siftcut tag` and `siftcut music`), the AI loo
 | `get_montage` | Every shot in cut order with what the local model sees in it, the usable shots not in the cut (candidates), and the whole cut as contact sheets, one tile per shot, 40 to a sheet |
 | `get_seams` | After `siftcut export`: every cut of the preview as pictures (one row each) and the cuts the plan marks (jump cut, a stretch used twice). The director looks, fixes with `edit_cut` / `replace_shots`, and asks for another export: at most three rounds. Says so when `cut_plan.json` changed after the export |
 | `replace_shots` | Puts another shot in a slot. It lasts as long as the slot, so the cut stays on the beat. A dissolve the new shot has no footage for becomes a hard cut; in a vertical cut, the frame sits in the middle of the new shot. All changes apply, or none |
+| `get_lessons` | After a film is finished: what the user changed (from `siftcut compare`), the rules agreed to so far, and those turned down |
+| `save_lessons` | Saves rules for the next films of this kind, only ones the user agreed to; retires old ones. See [compare.md](compare.md#lessons) |
 
 Tell the AI "look over the montage and replace anything weak". One contact sheet costs about as much as one clip's in the speech workflow, so a 10-minute montage (around 200 shots, 5 sheets) stays cheap.
 

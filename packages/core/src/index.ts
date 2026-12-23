@@ -18,7 +18,7 @@ export { transcribeManifest, buildTranscript, readTranscript } from "./transcrib
 export type { TranscribeOptions, TranscribeResult } from "./transcribe/index.ts";
 export * from "./transcribe/schema.ts";
 export { ensureModel } from "./transcribe/models.ts";
-export { siftcutHome, checkSiftcutHome, defaultWorkDir, defaultModelsDir, resolveManifestPath } from "./paths.ts";
+export { siftcutHome, checkSiftcutHome, defaultWorkDir, defaultModelsDir, lessonsPath, resolveManifestPath } from "./paths.ts";
 export { detectRetakes, tokenSimilarity, normalizeText } from "./transcribe/retakes.ts";
 export { parseWhisperWords, groupSentences } from "./transcribe/whisper.ts";
 export type { Word } from "./transcribe/whisper.ts";
@@ -35,3 +35,4 @@ export * from "./music/index.ts";
 export * from "./montage/index.ts";
 export * from "./compare/index.ts";
 export * from "./series/index.ts";
+export * from "./lessons/index.ts";

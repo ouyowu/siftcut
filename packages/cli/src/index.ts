@@ -2,7 +2,7 @@
 import { Command } from "commander";
 import { VERSION, checkSiftcutHome, checkTools, defaultModelsDir, resolveManifestPath, resolveToolPaths, siftcutHome } from "@siftcut/core";
 import { scanCommand } from "./scan-cmd.ts";
-import { compareCommand, exportCommand, organizeCommand } from "./export-cmd.ts";
+import { checkCommand, compareCommand, exportCommand, organizeCommand } from "./export-cmd.ts";
 import { reviewCommand } from "./review-cmd.ts";
 import { goCommand } from "./go-cmd.ts";
 import { catalogCommand, seriesCommand } from "./series-cmd.ts";
@@ -11,12 +11,21 @@ import { planCommand } from "./plan-cmd.ts";
 import { takesCommand } from "./takes-cmd.ts";
 import { findCommand, tagCommand } from "./tag-cmd.ts";
 import { musicCommand } from "./music-cmd.ts";
+import { lessonsCommand } from "./lessons-cmd.ts";
 import { montageCommand } from "./montage-cmd.ts";
 import { transcribeCommand } from "./transcribe-cmd.ts";
 import { briefCommand, presetsCommand } from "./presets-cmd.ts";
 import { collect, colorApplyCommand, colorBalanceCommand, colorCompareCommand, colorDetectCommand, colorLooksCommand, colorLutCommand, colorProfilesCommand } from "./color-cmd.ts";
 
 const program = new Command();
+
+/** A command that answers with an exit code (the preflight's: 2 = a draft with open gaps) sets it; 0 leaves it alone. */
+const exits =
+  <A extends unknown[]>(command: (...args: A) => Promise<number | void>) =>
+  async (...args: A) => {
+    const code = await command(...args);
+    if (code) process.exitCode = code;
+  };
 
 program
   .name("siftcut")
@@ -72,10 +81,11 @@ program
   .option("--music <songs...>", "make a montage cut to these songs instead (scan, tag, music, montage, colour, export)")
   .option("--length <seconds>", "with --music: how long (default: the first song's length)")
   .option("--aspect <ratio>", "with --music: 16:9 | 9:16 | 1:1")
+  .option("--like <film>", "with --music: a finished film whose shot lengths the montage takes")
   .option("--preset <id>", "the edit preset for the brief, when it is not asked (not in a terminal); see `siftcut presets`")
   .option("--lang <code>", "language of the questions and messages: en | zh", "en")
   .description("the whole first pass in one command: scan, brief (asked once), transcribe, rough cut, then the review page; with --music, a montage")
-  .action(goCommand);
+  .action(exits(goCommand));
 
 program
   .command("scan")
@@ -120,10 +130,11 @@ program
   .argument("<manifest>", "manifest.json, its work folder, or the footage folder", (v: string) => resolveManifestPath(v))
   .option("--length <seconds>", "how long (default: the whole song)")
   .option("--aspect <ratio>", "16:9 | 9:16 | 1:1 (default: the brief's, else 16:9)")
+  .option("--like <film>", "a finished film whose shot lengths this cut takes, on this song's beats (default: the brief's --like)")
   .option("--force", "replace an existing cut_plan.json (it is backed up)")
   .option("--lang <code>", "en | zh", "en")
   .description("cut the best shots to the song's beats (after `tag` and `music`), into cut_plan.json")
-  .action(montageCommand);
+  .action(exits(montageCommand));
 
 program
   .command("find")
@@ -154,7 +165,7 @@ program
   .option("--lang <code>", "en | zh", "en")
   .option("--print", "also print the full director prompt")
   .option("-y, --yes", "do not ask; use --set answers and defaults")
-  .option("--like <film>", "a video you already edited: its pauses set the pacing, so the rough cut keeps your rhythm")
+  .option("--like <film>", "a video you already edited: its pauses and shot lengths set the pacing, so the rough cut keeps your rhythm")
   .description("pick an edit preset, fill in what it needs, write edit_brief.json")
   .action(briefCommand);
 
@@ -206,7 +217,7 @@ program
   .option("--check", "only check the existing cut_plan.json, e.g. after editing it by hand")
   .option("--plan <file>", "with --check: check this plan instead of cut_plan.json")
   .description("generate cut_plan.json with rules, without AI: the fallback for the AI director (--mcp); needs edit_brief.json")
-  .action(planCommand);
+  .action(exits(planCommand));
 
 program
   .command("export")
@@ -216,8 +227,16 @@ program
   .option("--format <fmt>", "fcpxml | otio | xml (Premiere) | all", "all")
   .option("--no-preview", "skip preview.mp4")
   .option("--taiwan", "subtitles and titles in Traditional Chinese with Taiwan's words (繁體，台灣用詞)")
-  .description("compile cut_plan.json into timelines for DaVinci Resolve (FCPXML 1.10, OTIO) and a low-bitrate preview")
-  .action(exportCommand);
+  .option("--verify-stills", "after the preview: check that it decodes, and write verify-stills.jpg, a sheet of stills from its key places")
+  .description("compile cut_plan.json into timelines for DaVinci Resolve (FCPXML 1.10, OTIO) and a low-bitrate preview; exit code 0 = every piece bound, 2 = a draft with open gaps (preflight.json), 1 = cannot be exported")
+  .action(exits(exportCommand));
+
+program
+  .command("check")
+  .argument("<manifest>", "manifest.json, its work folder, or the footage folder", (v: string) => resolveManifestPath(v))
+  .option("--plan <file>", "check this plan instead of cut_plan.json")
+  .description("preflight a cut plan without exporting it (preflight.json; exit code 0 / 2 / 1 as export), and check an exported preview.mp4: decoding, frames, loudness, verify-stills.jpg")
+  .action(exits(checkCommand));
 
 program
   .command("organize")
@@ -233,6 +252,13 @@ program
   .option("--plan <file>", "the rough cut it was made from, if not cut_plan.json")
   .description("how much of the rough cut stayed in the film you made of it, what you took out and what you put in its place")
   .action(compareCommand);
+
+program
+  .command("lessons")
+  .option("--retire <ids...>", "stop using these lessons (L1 L2 ...)")
+  .option("--lang <code>", "en | zh", "en")
+  .description("the rules you agreed to after earlier films, which the AI director follows, and whether the shots they chose stayed")
+  .action(lessonsCommand);
 
 program
   .command("review")

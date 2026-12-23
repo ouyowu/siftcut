@@ -802,6 +802,7 @@ describe("exportCutPlan on generated footage", () => {
   it("writes both timelines and a preview with exactly the timeline's frames, sound in step", async () => {
     const { timeline: t, files, warnings } = await exportCutPlan(manifestPath);
     expect(files.map((f) => f.slice(workDir.length + 1))).toEqual([
+      "export/preflight.json",
       "export/timeline.fcpxml",
       "export/timeline.otio",
       "export/timeline.xml",
@@ -818,7 +819,7 @@ describe("exportCutPlan on generated footage", () => {
     // AAC encoder: ffmpeg 9.1 on a Mac put the test voice over -1 dBTP, 6.1 did not, so it is left out here.
     expect(warnings.map((w) => w.code).filter((c) => c !== "true_peak")).toEqual(["no_lut"]);
     expect(existsSync(join(workDir, "export", ".tmp"))).toBe(false);
-    expect(files.slice(0, 2).map((f) => readFileSync(f, "utf8"))).toEqual([toFcpxml(t), toOtio(t)]);
+    expect(files.slice(1, 3).map((f) => readFileSync(f, "utf8"))).toEqual([toFcpxml(t), toOtio(t)]);
     // The VFR clip is used through its constant-frame-rate proxy.
     expect(t.pieces.find((p) => p.media.clipId === "clip4_vfr")!.media.path).toBe(join(workDir, "proxies", "clip4_vfr_cfr.mp4"));
 
@@ -950,7 +951,7 @@ describe("exportCutPlan on generated footage", () => {
     await writeFile(planPath, JSON.stringify({ ...plan, segments: rest, dropped: [...plan.dropped, { clipId: first!.clipId, sentenceIds: first!.sentenceIds, reason: "Not needed." }], totalDurationSec: plan.totalDurationSec - (first!.end - first!.start) }));
     expect((await checkCutPlan(manifestPath, planPath)).plan.segments).toHaveLength(rest.length);
     const { timeline: t, files } = await exportCutPlan(manifestPath, { planPath, preview: false });
-    expect(files).toEqual(["timeline.fcpxml", "timeline.otio", "timeline.xml", "timeline-markers.edl", "subtitles.srt", "rejects.fcpxml", "rejects.otio", "rejects.xml", "rejects-markers.edl", "decisions.md"].map((f) => join(workDir, "export", "cut_plan.other", f)));
+    expect(files).toEqual(["preflight.json", "timeline.fcpxml", "timeline.otio", "timeline.xml", "timeline-markers.edl", "subtitles.srt", "rejects.fcpxml", "rejects.otio", "rejects.xml", "rejects-markers.edl", "decisions.md"].map((f) => join(workDir, "export", "cut_plan.other", f)));
     // The dropped first segment is on this plan's rejects timeline, with its reason.
     expect(readFileSync(join(workDir, "export", "cut_plan.other", "rejects.otio"), "utf8")).toMatch(/DROP · [^:]+: Not needed\./);
     expect(t.pieces.length).toBeLessThan((await exportCutPlan(manifestPath, { formats: [], preview: false })).timeline.pieces.length);
@@ -961,7 +962,7 @@ describe("exportCutPlan on generated footage", () => {
 
   it("takes a frame rate, one format and no preview", async () => {
     const r = await exportCutPlan(manifestPath, { fps: "25", formats: ["otio"], preview: false });
-    expect(r.files.map((f) => f.slice(workDir.length + 1))).toEqual(["export/timeline.otio", "export/subtitles.srt", "export/rejects.otio", "export/decisions.md"]);
+    expect(r.files.map((f) => f.slice(workDir.length + 1))).toEqual(["export/preflight.json", "export/timeline.otio", "export/subtitles.srt", "export/rejects.otio", "export/decisions.md"]);
     expect(toString(r.timeline.fps)).toBe("25");
     await expect(exportCutPlan(manifestPath, { fps: "27.5" })).rejects.toThrow(/frame rate/);
   });
@@ -972,13 +973,47 @@ describe("exportCutPlan on generated footage", () => {
     const plan = await readCutPlan(path);
     plan.totalDurationSec += 1;
     await writeFile(path, JSON.stringify(plan));
-    expect((await exportCutPlan(manifestPath, { preview: false })).warnings.map((w) => w.code)).toEqual(["wrong_total"]);
+    const draft = await exportCutPlan(manifestPath, { preview: false });
+    expect(draft.warnings.map((w) => w.code)).toEqual(["wrong_total"]);
+    // Bookkeeping left open: a draft (exit code 2), written all the same, with the gap in preflight.json and decisions.md.
+    const report = () => JSON.parse(readFileSync(join(workDir, "export", "preflight.json"), "utf8")) as typeof draft.preflight;
+    expect(draft.preflight).toMatchObject({ status: "draft", exitCode: 2, invalid: [], gaps: [{ code: "wrong_total", at: "totalDurationSec" }] });
+    expect(report()).toEqual(draft.preflight);
+    expect(readFileSync(join(workDir, "export", "decisions.md"), "utf8")).toContain("**Draft** (exit code 2): 1 gap is open.");
     const spoken = plan.segments.find((s) => s.sentenceIds.length)!;
     spoken.end -= 1;
     await writeFile(path, JSON.stringify(plan));
     await expect(exportCutPlan(manifestPath, { preview: false })).rejects.toThrow(/cuts into/);
+    // Refused: the report says why, and is the only thing written.
+    expect(report()).toMatchObject({ status: "invalid", exitCode: 1 });
+    expect(report().invalid.map((p) => p.code)).toContain("cuts_sentence");
+    await writeFile(path, "{ not a plan");
+    await expect(exportCutPlan(manifestPath, { preview: false })).rejects.toThrow();
+    expect(report()).toMatchObject({ status: "invalid", invalid: [{ code: "unreadable", at: "cut_plan.json" }] });
     await writeFile(path, good);
   });
+
+  it("passes the preflight, and with verifyStills checks the preview and writes a sheet of its key frames", async () => {
+    const { timeline: t, files, preflight, verify, warnings } = await exportCutPlan(manifestPath, { formats: [], verifyStills: true });
+    expect(preflight).toMatchObject({ status: "pass", exitCode: 0, gaps: [], checked: { segments: (await readCutPlan(join(workDir, "cut_plan.json"))).segments.length } });
+    expect(files.at(-1)).toBe(join(workDir, "export", "verify-stills.jpg"));
+    expect(verify).toMatchObject({ ok: true, file: files.at(-1), frames: Number(t.duration), expectedFrames: Number(t.duration), decodeErrors: [] });
+    expect(warnings.map((w) => w.code)).not.toContain("verify");
+    // First frame, both sides of up to four cuts, the longest piece, the end: one row of four tiles each.
+    const cuts = Math.min(4, t.pieces.length - 1);
+    expect(verify!.tiles).toHaveLength(3 + 2 * cuts);
+    const sheet = JSON.parse(probe(verify!.file!, "stream=width,height")) as { streams: { width: number; height: number }[] };
+    expect(sheet.streams[0]).toEqual({ width: 4 * 480 + 5 * 4, height: Math.ceil((3 + 2 * cuts) / 4) * (270 + 4) + 4 });
+    expect(existsSync(join(workDir, "export", ".verify"))).toBe(false);
+    const ledger = readFileSync(join(workDir, "export", "decisions.md"), "utf8");
+    for (const heading of ["## Delivery check", "## Self-check", "## Preflight", "## Verify stills"]) expect(ledger).toContain(heading);
+    expect(ledger.indexOf("## Self-check")).toBeGreaterThan(ledger.indexOf("## Delivery check"));
+    expect(ledger).toContain("**Pass** (exit code 0)");
+    expect(ledger).toContain("Stills picked by a machine do not replace watching and listening to the whole cut.");
+    expect(ledger).toMatch(/1\. 0:00\.0 — first frame/);
+    // Without a preview there is nothing to look at: no sheet, and no claim of one.
+    expect((await exportCutPlan(manifestPath, { formats: [], preview: false, verifyStills: true })).verify).toBeUndefined();
+  }, 180_000);
 });
 
 describe("dropClassifier", () => {

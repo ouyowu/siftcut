@@ -208,7 +208,7 @@ siftcut brief ~/Footage/tripod-video
 Pick an edit recipe (explainer, commentary, review, interview, vlog, event recap, …; `siftcut presets` lists
 them, and the footage suggests one) and answer a few questions. This sets the pacing, aspect ratio and target length,
 and writes the instructions for the AI director. Add `--like <a video you already edited>` to take the pacing from
-your own last video instead. See [`docs/presets.md`](docs/presets.md).
+your own last video instead; a montage then takes its shot lengths from it too. See [`docs/presets.md`](docs/presets.md).
 
 ### 4. Transcribe
 

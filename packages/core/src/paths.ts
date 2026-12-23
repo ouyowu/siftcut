@@ -37,6 +37,9 @@ export function defaultModelsDir(env: NodeJS.ProcessEnv = process.env): string {
   return home ? join(resolve(home), "models") : join(homedir(), ".cache", "siftcut", "models");
 }
 
+/** The lessons the user agreed to (lessons/index.ts): one file for all footage folders, never in a repository. */
+export const lessonsPath = (env: NodeJS.ProcessEnv = process.env): string => join(resolve(siftcutHome(env) ?? join(homedir(), ".cache", "siftcut")), "lessons.json");
+
 /** Accepts a manifest.json, a work folder, or the footage folder itself, and returns the manifest path. */
 export function resolveManifestPath(arg: string, env: NodeJS.ProcessEnv = process.env): string {
   const p = resolve(arg);

@@ -122,6 +122,23 @@ describe("siftcut go", () => {
     const exported = await readdir(join(workDir, "export"));
     for (const f of ["timeline.fcpxml", "timeline.otio", "timeline.xml", "preview.mp4"]) expect(exported).toContain(f);
     expect(existsSync(join(footage, ".siftcut"))).toBe(false);
+    // The preflight passed (go ended with 0), and `check` says the same of the plan and looks at the preview it finds.
+    expect(run.out).toContain("preflight: pass (exit code 0)");
+    const check = spawnSync(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "packages/cli/src/index.ts"), "check", footage], { env, encoding: "utf8" });
+    expect(check.status, check.stdout + check.stderr).toBe(0);
+    expect(check.stdout).toContain("preflight: pass (exit code 0)");
+    expect(check.stdout).toContain(`verify stills: ${join(workDir, "export", "verify-stills.jpg")}`);
+    expect(check.stdout).toContain("Decoding: every video frame decoded.");
+    expect(check.stdout).toContain("do not replace watching and listening");
+    expect(existsSync(join(workDir, "export", "verify-stills.jpg"))).toBe(true);
+    expect(JSON.parse(await readFile(join(workDir, "export", "preflight.json"), "utf8"))).toMatchObject({ status: "pass", exitCode: 0 });
+    // A plan that is not bound: exit code 2 from `plan --check`, with the gap named.
+    const draft = join(workDir, "cut_plan.draft.json");
+    await writeFile(draft, JSON.stringify({ ...plan, segments: plan.segments.map((s, i) => (i ? s : { ...s, reason: "TODO" })) }));
+    const checked = spawnSync(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "packages/cli/src/index.ts"), "plan", footage, "--check", "--plan", draft], { env, encoding: "utf8" });
+    expect(checked.status, checked.stdout + checked.stderr).toBe(2);
+    expect(checked.stdout).toContain("segments[0]: the reason is \"TODO\": say why it is there  [placeholder_reason]");
+    expect(checked.stdout).toContain("preflight: draft (exit code 2): 1 gap open in cut_plan.draft.json");
 
     // Again: the cut (which may hold edits) is kept.
     const again = await go(footage, "", ["--music", song]);

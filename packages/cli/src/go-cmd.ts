@@ -15,7 +15,7 @@ import { tagCommand } from "./tag-cmd.ts";
  * Runs the same steps as the separate commands, reuses what is already done, asks only for the brief (once), never
  * replaces an existing cut_plan.json (it may hold the user's or the AI director's edits), and ends on the review page.
  */
-export async function goCommand(dir: string, opts: { port: string; open: boolean; model?: string; language?: string; music?: string[]; length?: string; aspect?: string; lang?: string; preset?: string }) {
+export async function goCommand(dir: string, opts: { port: string; open: boolean; model?: string; language?: string; music?: string[]; length?: string; aspect?: string; like?: string; lang?: string; preset?: string }): Promise<number | void> {
   if (opts.music?.length) return goMontage(dir, { ...opts, music: opts.music });
   const step = (n: number, what: string) => console.log(`\n[${n}/5] ${what}`);
   const progress = (label: string) => (e: ProgressEvent) => {
@@ -62,7 +62,7 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
  * read the songs' beats, cut the best shots to them (an existing cut_plan.json is kept), even out exposure and colour,
  * and write the timelines and the preview. No brief, no transcription and no review page: the page goes line by line.
  */
-async function goMontage(dir: string, opts: { music: string[]; length?: string; aspect?: string; lang?: string }) {
+async function goMontage(dir: string, opts: { music: string[]; length?: string; aspect?: string; like?: string; lang?: string }) {
   const zh = opts.lang === "zh";
   const step = (n: number, en: string, cn: string) => console.log(`\n[${n}/6] ${zh ? cn : en}`);
 
@@ -85,7 +85,7 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
         : "  Keeping your cut_plan.json: it may hold your edits or the AI director's cut. To cut again: siftcut montage <footage folder> --force (it backs up first).",
     );
   } else {
-    await montageCommand(manifest, { length: opts.length, aspect: opts.aspect, lang: opts.lang, next: false });
+    await montageCommand(manifest, { length: opts.length, aspect: opts.aspect, like: opts.like, lang: opts.lang, next: false });
   }
 
   step(5, "Colour: each clip's camera profile, then exposure and colour evened out", "调色：识别每条素材的色彩配置，再统一曝光和颜色");
@@ -94,5 +94,5 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   await colorBalanceCommand(manifest, { lang: opts.lang });
 
   step(6, "Timelines for Resolve / Premiere / Final Cut, and a preview", "导出达芬奇 / Premiere / Final Cut 时间线和预览");
-  await exportCommand(manifest, { format: "all", preview: true });
+  return exportCommand(manifest, { format: "all", preview: true });
 }

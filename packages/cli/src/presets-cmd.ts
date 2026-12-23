@@ -17,12 +17,23 @@ import {
   writeEditBrief,
   type Answers,
   type FilmPacing,
+  type FilmRhythm,
   type Lang,
   type Localized,
   type Preset,
   type PresetField,
   type Transcript,
 } from "@siftcut/core";
+
+/** What `--like` measured of a film's cutting, in one line. */
+export function rhythmLine(r: FilmRhythm, zh: boolean): string {
+  const { p25, median, p75 } = r.shotSec;
+  const beats = r.beats;
+  const pct = (x: number) => `${Math.round(100 * x)}%`;
+  return zh
+    ? `${r.shots} 个镜头，一半在 ${p25}–${p75} 秒之间，中位数 ${median} 秒；叠化至少 ${r.dissolves} 处${beats ? `；${pct(beats.onBeat)} 的切点踩在拍子上（随机也有 ${pct(beats.chance)}）${beats.cutToMusic ? `，是跟着音乐剪的，每个镜头约 ${beats.perShot} 拍` : "，看不出是跟着音乐剪的"}` : ""}`
+    : `${r.shots} shots, half of them ${p25}–${p75} s, median ${median} s; at least ${r.dissolves} dissolves${beats ? `; ${pct(beats.onBeat)} of the cuts on a beat (chance: ${pct(beats.chance)})${beats.cutToMusic ? `, so it is cut to its music, about ${beats.perShot} beats a shot` : ", so not clearly cut to its music"}` : ""}`;
+}
 
 const CATEGORY: Record<Preset["category"], Localized> = {
   "talking-head": { en: "Talking head", zh: "口播类" },
@@ -190,10 +201,11 @@ export async function briefCommand(manifestPath: string, opts: { preset?: string
   let like: FilmPacing | undefined;
   if (opts.like) {
     console.log(lang === "zh" ? `测量成片的节奏：${opts.like}` : `Measuring the pacing of ${opts.like}`);
-    like = await measureFilmPacing(resolve(opts.like), { tmpDir: manifestDir(manifestPath) });
+    like = await measureFilmPacing(resolve(opts.like), { tmpDir: manifestDir(manifestPath), log: (l) => console.error(l) });
     const pause = like.pauses ? `pauses ${like.pauses.medianSec}s typical, up to ${like.pauses.p90Sec}s (${like.pauses.count} measured)` : "pauses: not measurable";
     const shot = like.shots ? `picture changes every ${like.shots.medianSec}s` : "shots: not measurable";
     console.log(`  ${pause} · ${shot}`);
+    if (like.rhythm) console.log(`  ${rhythmLine(like.rhythm, lang === "zh")}`);
     for (const n of like.notes) console.log(`  ${n}`);
   }
   const filmPacing = like && pacingFromFilm(like, PACING_TABLE);
