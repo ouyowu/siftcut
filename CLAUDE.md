@@ -216,6 +216,7 @@ readers. A change to one goes into both.
 
 ## Known pitfalls to handle
 - Phone footage is often VFR (r_frame_rate ≠ avg_frame_rate). Flag it in the manifest; `scan --fix-vfr` makes CFR proxies.
+- onnxruntime's official builds send usage data to Microsoft on macOS / Linux by default, and the upload crashed commands at exit (134). Call `disableOnnxTelemetry()` (`util/onnx.ts`) before every import of onnxruntime-node or transformers.js; `telemetry.test.ts` checks it (found 2026-12-23, in SiftCut since 2026-12-02).
 - whisper word timestamps are off by 100–300 ms, and by 1 s+ across pauses with small models (which also end lines with commas):
   split sentences and snap cuts on measured audio pauses/silence troughs, never raw word times; pad 80–150 ms.
 - Chinese (2026-12-03): `--language zh` defaults to `large-v3-turbo-q5_0` (`defaultModel`; small got spontaneous

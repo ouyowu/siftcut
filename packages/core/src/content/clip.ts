@@ -1,3 +1,4 @@
+import { disableOnnxTelemetry } from "../util/onnx.ts";
 import { join } from "node:path";
 import { checkSiftcutHome, defaultModelsDir } from "../paths.ts";
 
@@ -36,6 +37,7 @@ const rows = (t: { data: ArrayLike<number>; dims: number[] }) => Array.from({ le
 /** Loads CLIP and readies the label texts ("a photo of …"); each group is one choice (its probabilities sum to 1). */
 export async function loadClip(groups: readonly (readonly string[])[], o: { modelsDir?: string } = {}): Promise<ClipModel> {
   // Loaded only here: a native runtime that the other commands never need (and the npm package installs separately).
+  disableOnnxTelemetry();
   const { AutoProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, RawImage, env } = await import("@huggingface/transformers");
   if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR) checkSiftcutHome();
   env.cacheDir = join(o.modelsDir ?? defaultModelsDir(), "transformers");

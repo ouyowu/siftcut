@@ -1,3 +1,4 @@
+import { disableOnnxTelemetry } from "../util/onnx.ts";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm } from "node:fs/promises";
@@ -140,6 +141,7 @@ export async function beatActivation(y: Float32Array, modelPath: string): Promis
   const spect = logMel(y);
   const n = spect.length;
   // Loaded only here: native code the other commands (except `tag`) never need.
+  disableOnnxTelemetry();
   const { InferenceSession, Tensor } = await import("onnxruntime-node");
   const session = await InferenceSession.create(modelPath);
   const out = new Float32Array(n);

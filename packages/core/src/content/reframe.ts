@@ -1,3 +1,4 @@
+import { disableOnnxTelemetry } from "../util/onnx.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkSiftcutHome, defaultModelsDir } from "../paths.ts";
@@ -88,6 +89,7 @@ export interface Reframer {
 
 /** Loads the detector and CLIP's image model (both cached in the models folder). */
 export async function loadReframer(o: { modelsDir?: string; log?: (s: string) => void } = {}): Promise<Reframer> {
+  disableOnnxTelemetry();
   const pkg = "@huggingface/transformers";
   const { pipeline, env, RawImage, AutoProcessor, CLIPVisionModelWithProjection } = await import(pkg);
   if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR) checkSiftcutHome();
