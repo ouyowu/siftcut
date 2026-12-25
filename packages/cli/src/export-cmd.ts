@@ -32,7 +32,7 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
     if (e.type === "progress" && e.stage === "preview") process.stderr.write(`\r  preview ${e.done}/${e.total}`.padEnd(30));
     if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
   };
-  const { timeline: t, files, warnings, preflight, verify, resolveLuts } = await exportCutPlan(manifest, {
+  const { timeline: t, files, warnings, preflight, verify, resolveScripts } = await exportCutPlan(manifest, {
     planPath: opts.plan && planFile(manifest, opts.plan),
     fps: opts.fps,
     formats: opts.format === "all" ? undefined : [opts.format as ExportFormat],
@@ -57,9 +57,13 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   console.log("\nNext:");
   if (wrote("preview.mp4")) console.log("  Watch preview.mp4; decisions.md says why each piece is there and what to check.");
   if (wrote("timeline.fcpxml")) {
-    console.log(`  DaVinci Resolve: new project at ${time.toNumber(t.fps).toFixed(3)} fps, File > Import > Timeline > timeline.fcpxml.${wrote("timeline-markers.edl") ? " For the markers, right-click the timeline in the Media Pool: Timelines > Import > Timeline Markers from EDL > timeline-markers.edl." : ""}`);
     const inCut = new Set([...t.pieces, ...(t.overlays ?? [])].map((p) => p.media.clipId));
-    if (resolveLuts?.clipIds.some((id) => inCut.has(id))) console.log(`    Then, with the timeline open, Workspace > Scripts > "${resolveLuts.menu}": it puts the LUTs on that turn log and HDR clips into normal colour, as in preview.mp4.`);
+    const luts = resolveScripts?.lutMenu && resolveScripts.lutClipIds.some((id) => inCut.has(id)) ? resolveScripts.lutMenu : null;
+    if (resolveScripts?.importMenu) {
+      console.log(`  DaVinci Resolve: Workspace > Scripts > "${resolveScripts.importMenu}" makes a new project of this cut, with its markers${luts ? " and the LUTs its log and HDR clips need" : ""}.`);
+      if (luts) console.log(`    Imported by hand (File > Import > Timeline) instead: open the timeline, then Workspace > Scripts > "${luts}".`);
+    } else
+      console.log(`  DaVinci Resolve: new project at ${time.toNumber(t.fps).toFixed(3)} fps, File > Import > Timeline > timeline.fcpxml.${wrote("timeline-markers.edl") ? " For the markers, right-click the timeline in the Media Pool: Timelines > Import > Timeline Markers from EDL > timeline-markers.edl." : ""}`);
     console.log("  Final Cut Pro: File > Import > XML > timeline.fcpxml.");
   }
   if (wrote("timeline.xml")) console.log('  Premiere Pro: File > Import > timeline.xml. Not tried yet: please say how it went (https://github.com/ouyowu/siftcut/issues, "Editor import report").');

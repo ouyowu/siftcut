@@ -1,4 +1,4 @@
-import { formatTimecode, type MarkerColor, type Timeline } from "./timeline.ts";
+import { formatTimecode, type Timeline } from "./timeline.ts";
 
 /**
  * The timeline's markers as an EDL that DaVinci Resolve adds onto a timeline it already has (Media Pool, right-click
@@ -9,32 +9,30 @@ import { formatTimecode, type MarkerColor, type Timeline } from "./timeline.ts";
  * (REPORT-RESOLVE-3: 38/38 and 164/164 markers, colours and frames right). Resolve keeps one marker per frame: one that would land on a used frame moves to the
  * next free one. Null when there are no markers.
  */
-const RESOLVE_COLOR: Record<MarkerColor, string> = {
-  RED: "ResolveColorRed",
-  YELLOW: "ResolveColorYellow",
-  GREEN: "ResolveColorGreen",
-  CYAN: "ResolveColorCyan",
-  BLUE: "ResolveColorBlue",
-  PURPLE: "ResolveColorPurple",
-  PINK: "ResolveColorPink",
-};
-
 export function toMarkersEdl(t: Timeline): string | null {
+  const tc = (f: bigint) => formatTimecode(f, t.fps, false);
+  const clean = (text: string) => text.replace(/[|\r\n]+/g, " ").trim();
+  const events = placedMarkers(t).map(({ frame, color, title, note }, i) =>
+    [
+      `${String(i + 1).padStart(3, "0")}  001      V     C        ${tc(frame)} ${tc(frame + 1n)} ${tc(frame)} ${tc(frame + 1n)}  `,
+      `${clean(note)} |C:ResolveColor${color} |M:${clean(title)} |D:1`,
+      "",
+    ].join("\n"),
+  );
+  return events.length ? [`TITLE: ${t.name}`, `FCM: NON-DROP FRAME`, "", ...events].join("\n") : null;
+}
+
+/** Every marker at its own frame, in order, with the colour as Resolve names it. */
+export function placedMarkers(t: Timeline): { frame: bigint; color: string; title: string; note: string }[] {
   const used = new Set<bigint>();
-  const events = t.pieces
+  return t.pieces
     .flatMap((p) => p.markers.map((mk) => ({ mk, at: p.offset + mk.at })))
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
-    .map(({ mk, at }, i) => {
+    .map(({ mk, at }) => {
       let frame = at;
       while (used.has(frame)) frame += 1n;
       used.add(frame);
-      const tc = (f: bigint) => formatTimecode(f, t.fps, false);
-      const clean = (text: string) => text.replace(/[|\r\n]+/g, " ").trim();
-      return [
-        `${String(i + 1).padStart(3, "0")}  001      V     C        ${tc(frame)} ${tc(frame + 1n)} ${tc(frame)} ${tc(frame + 1n)}  `,
-        `${clean(mk.note ?? "")} |C:${RESOLVE_COLOR[mk.color ?? (mk.review ? "RED" : "GREEN")]} |M:${clean(mk.title)} |D:1`,
-        "",
-      ].join("\n");
+      const color = mk.color ?? (mk.review ? "RED" : "GREEN");
+      return { frame, color: color[0] + color.slice(1).toLowerCase(), title: mk.title, note: mk.note ?? "" };
     });
-  return events.length ? [`TITLE: ${t.name}`, `FCM: NON-DROP FRAME`, "", ...events].join("\n") : null;
 }

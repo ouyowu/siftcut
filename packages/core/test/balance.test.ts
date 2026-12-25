@@ -120,10 +120,10 @@ describe("siftcut color balance", () => {
     }));
     const resolve = { scripts: join(workDir, "resolve-scripts"), luts: join(workDir, "resolve-luts") };
     await mkdir(resolve.scripts);
-    const { files, timeline, resolveLuts } = await exportCutPlan(manifestPath, { preview: false, resolve });
+    const { files, timeline, resolveScripts } = await exportCutPlan(manifestPath, { preview: false, resolve });
     // In DaVinci Resolve each balanced shot gets its own LUT, plain footage too.
-    expect(resolveLuts!.clipIds).toEqual(expect.arrayContaining([dark, over]));
-    expect(await readFile(resolveLuts!.script, "utf8")).toContain(`["clip14_dark.mp4"] = "${dark}_balanced.cube"`);
+    expect(resolveScripts!.lutClipIds).toEqual(expect.arrayContaining([dark, over]));
+    expect(await readFile(join(resolve.scripts, `${resolveScripts!.lutMenu}.lua`), "utf8")).toContain(`["clip14_dark.mp4"] = "${dark}_balanced.cube"`);
     const ccc = await readFile(files.find((f) => f.endsWith("color-balance.ccc"))!, "utf8");
     const edl = await readFile(files.find((f) => f.endsWith("color-balance.edl"))!, "utf8");
     const slope = (clipId: string) => balance.clips.find((c) => c.clipId === clipId)!.gains.map((g) => (g ** (1 / 2.4)).toFixed(6)).join(" ");

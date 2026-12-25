@@ -39,7 +39,7 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 | A lively, variety-show style cut (zooms, reaction titles, title sounds): **Experimental** | cuts from the same trip | zoom keyframes and titles come into Final Cut Pro and Resolve and stay editable there; no finished film has been made with it yet |
 | Final Cut Pro 13 | a 3-minute montage of a 139-clip island trip, a 10-minute talking cut, the sorted event (`organize`); a 60-second, 27-shot montage from import to export | imported with no warning seen; clips, dissolves, markers, keyframes and keywords match in the XML it exports again. Muted shots played their camera sound; they are now written at −96 dB, and the film exported from the 60-second montage has no camera sound under the song (measured, not listened to). Its picture matches SiftCut's preview, one frame of each shot compared. HLG and log colours not checked |
 | Premiere Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve). Paths with Chinese, spaces, `&`, `%`, `<>`, `#`, `'` are written correctly in every format (checked, not imported) |
-| Markers (why each piece is there) | the Japan montage, Resolve 21 | not read from FCPXML; `timeline-markers.edl` brings all of them, in their colours, with notes |
+| Markers (why each piece is there) | the Japan montage, Resolve 21 | not read from FCPXML; the import script (Mac) or `timeline-markers.edl` brings all of them, in their colours, with notes |
 
 Speech: English and Mandarin (other whisper languages untested). macOS is the main platform; Linux works.
 
@@ -90,8 +90,8 @@ echo 'export SIFTCUT_HOME=/Volumes/Work/siftcut' >> ~/.zshrc
 source ~/.zshrc
 ```
 
-One exception: on a Mac with DaVinci Resolve, `export` puts the LUTs your log and HDR clips need, and a script that
-applies them, into Resolve's own folders ([docs/export.md](docs/export.md)). `SIFTCUT_RESOLVE=off` stops that.
+One exception: on a Mac with DaVinci Resolve, `export` puts an import script, and the LUTs your log and HDR clips need,
+into Resolve's own folders ([docs/export.md](docs/export.md)). `SIFTCUT_RESOLVE=off` stops that.
 
 ## Quick start
 
@@ -293,8 +293,10 @@ siftcut export ~/Footage/tripod-video
 Writes to the `export/` folder: the timelines, the `rejects` timelines, `decisions.md` and a low-quality
 `preview.mp4` to watch. The timelines point at your original files.
 
-- **DaVinci Resolve:** create a project with the frame rate `export` prints, then File → Import → Timeline →
-  `timeline.fcpxml`. Resolve reads no markers from it: add them with Timelines → Import → Timeline Markers from EDL →
+- **DaVinci Resolve on a Mac:** Workspace → Scripts → **SiftCut import \<folder\>**. One click makes a new project with the
+  timeline, its markers and the LUTs your log and HDR clips need (it saves the project you have open first).
+- **DaVinci Resolve elsewhere, or by hand:** create a project with the frame rate `export` prints, then File → Import →
+  Timeline → `timeline.fcpxml`. Resolve reads no markers from it: add them with Timelines → Import → Timeline Markers from EDL →
   `timeline-markers.edl` (right-click the timeline in the Media Pool).
 - **Final Cut Pro:** File → Import → XML → `timeline.fcpxml`.
 - **Premiere Pro:** File → Import → `timeline.xml`. Cuts are hard cuts; select all and press ⌘⇧D for default audio

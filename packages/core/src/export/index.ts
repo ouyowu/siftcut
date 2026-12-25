@@ -44,7 +44,7 @@ import { MUSIC_FILE, readPlaylist } from "../music/index.ts";
 import { CONTENT_FILE, readContent } from "../content/index.ts";
 import { invalidMessage, preflightCutPlan, preflightSection, writePreflight, type PreflightReport } from "./preflight.ts";
 import { framingFinder, selfCheck, selfCheckSection } from "./selfcheck.ts";
-import { writeResolveLuts, type ResolveFolders, type ResolveLuts } from "./resolve-luts.ts";
+import { writeResolveScripts, type ResolveFolders, type ResolveScripts } from "./resolve-scripts.ts";
 import { VERIFY_FILE, layoutOf, verifyPreview, verifySection, type VerifyResult } from "./verify.ts";
 
 export { buildTimeline, formatTimecode, parseFps, parseTimecode, zoomKeys } from "./timeline.ts";
@@ -66,7 +66,7 @@ export type { PreflightItem, PreflightReport, PreflightResult } from "./prefligh
 export { LONG_HOLD_SEC, SAME_RUN, framingFinder, selfCheck, selfCheckSection, type SelfCheck } from "./selfcheck.ts";
 export { VERIFY_FILE, VERIFY_NOTE, layoutOf, verifyLines, verifyPreview, verifyTiles, type CutLayout, type VerifyResult, type VerifyTile } from "./verify.ts";
 
-export { lutScript, resolveFolders, type ResolveFolders, type ResolveLuts } from "./resolve-luts.ts";
+export { lutsLua, resolveFolders, type ResolveFolders, type ResolveScripts } from "./resolve-scripts.ts";
 
 export const EXPORT_DIR = "export";
 /** xml: Final Cut Pro 7 XML, for Premiere Pro. */
@@ -86,14 +86,14 @@ export interface ExportOptions {
   verifyStills?: boolean;
   /** Subtitles and titles in Traditional Chinese with Taiwan's words (converted from simplified by OpenCC). */
   taiwan?: boolean;
-  /** DaVinci Resolve's folders (`resolveFolders()`): also write the clips' LUTs there, and the script that puts them on. */
+  /** DaVinci Resolve's folders (`resolveFolders()`): also write the clips' LUTs there, and the scripts for its menu. */
   resolve?: ResolveFolders | null;
   tools?: Partial<ToolPaths>;
   onProgress?: ProgressHandler;
 }
 
 export interface ExportWarning {
-  code: PlanProblem["code"] | PreviewWarning["code"] | "vfr" | "rejects" | "cut_check" | "off_beat" | "true_peak" | "titles" | "music_repeats" | "verify" | "resolve_luts";
+  code: PlanProblem["code"] | PreviewWarning["code"] | "vfr" | "rejects" | "cut_check" | "off_beat" | "true_peak" | "titles" | "music_repeats" | "verify" | "resolve";
   message: string;
 }
 
@@ -103,8 +103,8 @@ export interface ExportResult {
   rejects: Timeline | null;
   /** Everything written, in order: preflight.json, timelines, rejects timelines, decisions.md, the colour balance as CDL (when balanced), then the preview. */
   files: string[];
-  /** With `resolve`, when a clip of the footage folder needs a LUT: the script in Resolve's menu that puts them on. */
-  resolveLuts?: ResolveLuts;
+  /** With `resolve`: the scripts in Resolve's menu. */
+  resolveScripts?: ResolveScripts;
   warnings: ExportWarning[];
   /** The check before anything was written (preflight.json): pass, or a draft with its gaps. An invalid plan throws. */
   preflight: PreflightReport;
@@ -246,15 +246,17 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
       await writeFile(file, text);
       files.push(file);
     }
-  const color = (o.preview ?? true) || o.resolve ? await colorPlanFor(manifestPath, workDir, used, o) : null;
-  let resolveLuts: ResolveLuts | null = null;
-  if (o.resolve && color)
+  let color = (o.preview ?? true) ? await colorPlanFor(manifestPath, workDir, used, o) : null;
+  let resolveScripts: ResolveScripts | undefined;
+  if (o.resolve)
     try {
-      resolveLuts = await writeResolveLuts(o.resolve, { manifest, workDir, color, balance });
-      if (resolveLuts) files.push(resolveLuts.script);
+      color ??= await colorPlanFor(manifestPath, workDir, used, o);
+      const fcpxml = files.find((f) => f === join(outDir, "timeline.fcpxml"));
+      resolveScripts = await writeResolveScripts(o.resolve, { manifest, workDir, color, balance, timeline, fcpxml, planPath: o.planPath });
+      files.push(...resolveScripts.files);
     } catch (e) {
-      // Outside the work folder: a full or locked disk there must not cost the export.
-      warnings.push({ code: "resolve_luts", message: `The LUT script for DaVinci Resolve was not written: ${(e as Error).message}` });
+      // An extra, outside the work folder: a locked disk there, or a lost clip the cut does not use, must not cost the export.
+      warnings.push({ code: "resolve", message: `The scripts for DaVinci Resolve's menu were not written: ${(e as Error).message}` });
     }
   if (color && (o.preview ?? true)) {
     const file = join(outDir, "preview.mp4");
@@ -287,7 +289,7 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
     if (!verify.ok) warnings.push({ code: "verify", message: `preview.mp4 did not check out (${verify.decodeErrors.length} decoding complaints, ${verify.frames} frames for the timeline's ${verify.expectedFrames}); see "Verify stills" in decisions.md.` });
   }
   emit({ type: "stage", stage: "done", message: outDir });
-  return { timeline, rejects, files, warnings, preflight: bound, ...(resolveLuts && { resolveLuts }), ...(verify && { verify }) };
+  return { timeline, rejects, files, warnings, preflight: bound, ...(resolveScripts && { resolveScripts }), ...(verify && { verify }) };
 }
 
 /** Where a plan's export goes: export/, or export/<its file name>/ for a plan other than cut_plan.json. */
