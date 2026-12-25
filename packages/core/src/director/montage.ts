@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { CONTENT_FILE, labelName, readContent, type Content } from "../content/index.ts";
 import { checkLessonIds, lessonsFor } from "../lessons/index.ts";
 import { buildContactSheet } from "../media/vision.ts";
-import { montageShots } from "../montage/index.ts";
+import { doubtedTurns, montageShots } from "../montage/index.ts";
+import { probeColor } from "../color/detect.ts";
 import { CUT_PLAN_FILE, loadContext, readCutPlan, sortClips } from "../plan/index.ts";
 import type { CutPlan } from "../plan/schema.ts";
 import { validateCutPlan } from "../plan/validate.ts";
@@ -55,11 +56,12 @@ export async function getMontage(manifestPath: string, o: { tools?: Partial<Tool
     return shot;
   });
   const used = (clipId: string, start: number, end: number) => plan.segments.some((s) => s.clipId === clipId && s.start < end && start < s.end);
-  const candidates = montageShots(content, sortClips(manifest.clips, "time").clips)
-    .filter((c) => !used(c.clipId, c.start, c.end))
-    .map((c) => ({ clipId: c.clipId, start: c.start, end: c.end, score: c.score, framing: name(c.framing), tag: name(c.tag) }));
-
   const tools = resolveToolPaths(o.tools);
+  const turned = await doubtedTurns(manifest.clips, async (file) => (await probeColor(file, tools)).camera);
+  const candidates = montageShots(content, sortClips(manifest.clips, "time").clips, turned)
+    .filter((c) => !used(c.clipId, c.start, c.end))
+    .map((c) => ({ clipId: c.clipId, start: c.start, end: c.end, score: c.score, framing: name(c.framing), tag: name(c.tag), ...(c.flagged && { doubt: c.flagged }) }));
+
   const dir = join(workDir, MONTAGE_SHEET_DIR);
   const sheets: { path: string; shots: [number, number] }[] = [];
   const tiles = shots.filter((s) => s.thumb);

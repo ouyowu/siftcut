@@ -14,6 +14,9 @@ import { EDIT_BRIEF_FILE, PACING_TABLE, readEditBrief } from "../presets/index.t
 import { quantile } from "../presets/rhythm.ts";
 import type { EditParams, FilmPacing, FilmRhythm } from "../presets/schema.ts";
 import { manifestDir, readManifest } from "../scan.ts";
+import { probeColor } from "../color/detect.ts";
+import { rotationMarkUnsure } from "../media/rotation.ts";
+import { resolveToolPaths } from "../tools.ts";
 
 /**
  * `siftcut montage` (M5, first version): shots cut to a song, by rules. The AI director can do better; this is what the
@@ -95,6 +98,13 @@ const cosine = (a: Float32Array | null, b: Float32Array | null) => (a && b ? a.r
 const most = (xs: string[]) => [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
+/** The clips turned by a rotation mark their camera is known to get wrong (`rotationMarkUnsure`); `cameraOf` reads a file's camera name. */
+export async function doubtedTurns(clips: readonly Clip[], cameraOf: (file: string) => Promise<string | null>): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const c of clips) if (c.video?.rotation && rotationMarkUnsure(await cameraOf(c.file).catch(() => null))) out.add(c.id);
+  return out;
+}
+
 /** Why a whole clip cannot be used in a montage, or null. */
 export function unusableClip(c: Clip): string | null {
   if (c.status === "rejected") return `Rejected by scan: ${c.rejectReasons.join(", ")}.`;
@@ -132,8 +142,11 @@ export function stretchStarts(shot: { start: number; end: number }, lengths: num
   return lengths.map((_, k) => shot.start + edge + gap * k + lengths.slice(0, k).reduce((a, x) => a + x, 0));
 }
 
-/** Usable shots of every clip, in recording order. */
-export function montageShots(content: Content | null, clips: Clip[]): Shot[] {
+/** Why a shot of a clip whose rotation mark is doubted is only a last resort. */
+export const TURNED_WHY = "a rotation mark this camera often gets wrong, so the picture may lie on its side";
+
+/** Usable shots of every clip, in recording order. `turned`: clips whose rotation mark is doubted (`doubtedTurns`). */
+export function montageShots(content: Content | null, clips: Clip[], turned: ReadonlySet<string> = new Set()): Shot[] {
   const shots: Shot[] = [];
   clips.forEach((clip, order) => {
     if (unusableClip(clip)) return;
@@ -148,7 +161,7 @@ export function montageShots(content: Content | null, clips: Clip[]): Shot[] {
     const scenes = clip.scenes.length ? clip.scenes : [{ start: 0, end: clip.durationSec, frames: [] }];
     for (const scene of scenes) {
       // The scene split at those stretches; those parts are flagged.
-      let parts: { start: number; end: number; flagged?: string }[] = [{ start: scene.start, end: scene.end }];
+      let parts: { start: number; end: number; flagged?: string }[] = [{ start: scene.start, end: scene.end, ...(turned.has(clip.id) && { flagged: TURNED_WHY }) }];
       for (const u of bad)
         parts = parts.flatMap((p) =>
           p.flagged || u.end <= p.start || u.start >= p.end
@@ -556,7 +569,10 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
   const { clips, fellBack } = sortClips(manifest.clips, "time");
   if (fellBack) warnings.push("Some clips have no reliable recording time, so the shoot is ordered by file name.");
 
-  const shots = montageShots(content, clips);
+  const turned = await doubtedTurns(clips, async (file) => (await probeColor(file, resolveToolPaths())).camera);
+  if (turned.size)
+    warnings.push(`${turned.size} clip${turned.size === 1 ? " carries" : "s carry"} a rotation mark from a camera that often gets it wrong, so the picture may lie on its side: ${[...turned].slice(0, 6).join(", ")}${turned.size > 6 ? ", …" : ""}. They are used only where nothing else fits; look at them before using them.`);
+  const shots = montageShots(content, clips, turned);
   const recorded = (clipId: string) => {
     const t = manifest.clips.find((c) => c.id === clipId)?.creationTime;
     return !fellBack && t?.valid && t.value ? Date.parse(t.value) : null;

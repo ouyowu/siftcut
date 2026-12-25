@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ALL_LABELS, tagContent, type ClipModel, type Content } from "../src/content/index.ts";
 import { exportCutPlan } from "../src/export/index.ts";
 import type { Manifest } from "../src/manifest/schema.ts";
-import { MAX_SHOT_SEC, MAX_STRETCHES, MIN_SLOT_SEC, PER_MOMENT, beatSlots, chapterStarts, createMontage, montageShots, pickShots, planTransitions, playlistSlots, songSection, steadiest, steadiness, stretchStarts, type Shot } from "../src/montage/index.ts";
+import { MAX_SHOT_SEC, MAX_STRETCHES, MIN_SLOT_SEC, PER_MOMENT, TURNED_WHY, beatSlots, chapterStarts, createMontage, doubtedTurns, montageShots, pickShots, planTransitions, playlistSlots, songSection, steadiest, steadiness, stretchStarts, type Shot } from "../src/montage/index.ts";
 import { clampCenter, placeWindow, windowWidth } from "../src/content/reframe.ts";
 import { setMusic, type Music } from "../src/music/index.ts";
 import { checkCutPlan, readCutPlan } from "../src/plan/index.ts";
@@ -492,6 +492,25 @@ describe("siftcut montage", () => {
       sorted.slice(1).forEach((s, i) => expect(s.start).toBeGreaterThanOrEqual(sorted[i]!.end - 0.001));
     }
   }, 180_000);
+
+  it("holds back clips turned by a rotation mark their camera often gets wrong", async () => {
+    const [a, b, c] = manifest.clips.filter((x) => x.status === "candidate" && x.video && x.scenes.length);
+    const marked = (x: typeof a, rotation: number) => ({ ...x!, video: { ...x!.video!, rotation } });
+    const clips = [marked(a, -90), marked(b, 90), marked(c, 0)];
+    const cameras: Record<string, string | null> = { [a!.file]: "DJI Osmo Nano", [b!.file]: "Apple iPhone 15 Pro", [c!.file]: "DJI Osmo Nano" };
+    const asked: string[] = [];
+    const turned = await doubtedTurns(clips, async (file) => (asked.push(file), cameras[file] ?? null));
+    // Only the marked clip of the doubted camera; a clip without a mark is not even asked about.
+    expect([...turned]).toEqual([a!.id]);
+    expect(asked).toEqual([a!.file, b!.file]);
+    // A camera that cannot be read is not doubted.
+    expect((await doubtedTurns(clips, async () => { throw new Error("no ffprobe"); })).size).toBe(0);
+
+    const shots = montageShots(null, clips, turned);
+    expect(shots.filter((s) => s.clipId === a!.id).length).toBeGreaterThan(0);
+    expect(shots.filter((s) => s.clipId === a!.id).every((s) => s.flagged === TURNED_WHY)).toBe(true);
+    expect(shots.filter((s) => s.clipId !== a!.id && s.flagged === TURNED_WHY)).toEqual([]);
+  });
 
   it("holds back shots in which the camera swings, however they are cut", () => {
     const clip = manifest.clips.find((c) => c.status === "candidate" && c.video && c.scenes.length === 1 && c.durationSec >= 4)!;

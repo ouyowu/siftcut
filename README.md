@@ -318,6 +318,7 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
   in your editor.
 - Shot tags only steer the choice (see Status); check the cut.
 - A montage is never longer than its footage can fill without showing a shot twice: asked for more, it is cut shorter and says so (33 clips, 18 minutes of footage, asked for 10 minutes: 2 minutes 33 seconds). A long, steady scene can show two different stretches. Very shaky seconds are cut off, but what a shot shows is not judged: look through the cut and swap what doesn't belong.
+- Some cameras mark a clip as turned when it is not, and every player and editor then shows it on its side. SiftCut knows this of the DJI Osmo Nano (8 marked clips on one trip: 6 upright pictures laid over, 2 looking straight down): a montage uses such clips only where nothing else fits and names them, and the AI director is told. Nothing is turned back for you: in your editor, rotate the clip. The local model cannot see which way is up (tried: it picked the right way for 16 of 109 frames).
 - Log footage whose files do not say which log it is (DJI Pocket 3 files all say Rec.709, even when they look flat) gets no LUT until you name the format: `export` says which clips, once per camera.
 - Speed: on the Japan trip above (200 clips, 84 minutes) on the test Mac, `scan` took 23.5 minutes and Mandarin
   `transcribe` 16 minutes. On an Apple M5 Pro, 50 4K clips (7.25 GB, 16.5 minutes) went from `scan` to `export` in

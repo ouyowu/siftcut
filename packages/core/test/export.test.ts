@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DROP_KINDS, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, subtitleLines, taiwanese, timelineCaptions, titlePieces, zoomKeys, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
+import { DROP_KINDS, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, subtitleCues, subtitleLines, taiwanese, timelineCaptions, titlePieces, zoomKeys, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
 import type { TakeGroup } from "../src/takes/schema.ts";
 import type { Sentence, Transcript } from "../src/transcribe/schema.ts";
 import { samplesAt } from "../src/export/timeline.ts";
@@ -191,6 +191,41 @@ describe.each(COMBINATIONS)("golden files: $name", (c) => {
   it("FCPXML", () => expect(toFcpxml(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.fcpxml`)));
   it("OTIO", () => expect(toOtio(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.otio`)));
   it("Premiere XML", () => expect(toXmeml(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.xml`)));
+});
+
+describe("subtitles follow the words", () => {
+  const words = [
+    { text: "我们终于到了浪中岛", start: 2, end: 3.5 },
+    { text: "这个岛真的非常非常安静", start: 5, end: 6.5 },
+    { text: "太舒服了", start: 7.2, end: 8 },
+  ];
+  const transcripts = new Map([["ndf", { words, sentences: [{ id: "s1", text: words.map((w) => w.text).join(""), start: 1.8, end: 8.2, speechStart: 2, speechEnd: 8 }] } as unknown as Transcript]]);
+  // The end of the line as an opening shot, another clip, then the whole line.
+  const segments = [seg("ndf", 6.9, 8.2, { hook: true }), seg("film", 2, 4, { sentenceIds: [] }), seg("ndf", 1.8, 8.2)];
+  const t = buildTimeline(planWith("16:9", segments), MEDIA, { name: "t", fps: parseFps("30") });
+  const cues = (subtitles?: CutPlan["subtitles"]) => subtitleCues({ segments, subtitles }, transcripts, t).map((c) => [+c.start.toFixed(2), +c.end.toFixed(2), c.text]);
+
+  it("shows each line while it is said, breaks at the speaker's phrases, and subtitles a line again when it is told again", () => {
+    expect(cues()).toEqual([
+      // The opening plays only the second half: the first line is not shown there.
+      [0, 1.1, "这个岛真的非常非常安静太舒服了"],
+      // Spread by length, the first line would have stayed through the pause until 5.75.
+      [3.5, 5, "我们终于到了浪中岛"],
+      [6.5, 9.5, "这个岛真的非常非常安静太舒服了"],
+    ]);
+  });
+
+  it("keeps a corrected text with the speaker, whatever was taken out of it", () => {
+    const fixed = cues([{ clipId: "ndf", sentenceId: "s1", text: "我们到了浪中岛 这个岛非常安静 太舒服了" }]).slice(1);
+    // The last line begins with its own words (8.7), not where its share of the letters would put it (8.17).
+    expect(fixed).toEqual([[3.5, 8.7, "我们到了浪中岛 这个岛非常安静"], [8.7, 9.5, "太舒服了"]]);
+  });
+
+  it("falls back to shares of the line when the words do not spell it", () => {
+    const loose = new Map([["ndf", { words: [], sentences: transcripts.get("ndf")!.sentences } as unknown as Transcript]]);
+    const lines = subtitleCues({ segments: segments.slice(2) }, loose, buildTimeline(planWith("16:9", segments.slice(2)), MEDIA, { name: "t", fps: parseFps("30") }));
+    expect(lines.map((c) => [+c.start.toFixed(2), +c.end.toFixed(2)])).toEqual([[0.2, 3.2], [3.2, 6.2]]);
+  });
 });
 
 describe("a lively cut: zooms, titles the editor draws, title sounds", () => {

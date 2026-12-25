@@ -229,7 +229,7 @@ export function createMcpServer(): McpServer {
 
   server.registerTool(
     "get_montage",
-    { description: "The montage in cut_plan.json: every shot in cut order (index, clip, times, place in the cut, framing and tags from the local model), unused usable shots as candidates, and contact sheets of the cut as images (40 shots each, left to right, top to bottom; sheets[n].shots gives the first and last index).", inputSchema: { footage }, annotations: { ...writes, idempotentHint: true, destructiveHint: false } },
+    { description: "The montage in cut_plan.json: every shot in cut order (index, clip, times, place in the cut, framing and tags from the local model), unused usable shots as candidates (one with a `doubt` is a last resort: nearly black, a swinging camera, or a rotation mark that may have laid it on its side), and contact sheets of the cut as images (40 shots each, left to right, top to bottom; sheets[n].shots gives the first and last index).", inputSchema: { footage }, annotations: { ...writes, idempotentHint: true, destructiveHint: false } },
     async (a) => {
       const m = await getMontage(resolveManifestPath(a.footage));
       const images = await Promise.all(m.sheets.map(async (s) => ({ type: "image" as const, data: (await readFile(s.path)).toString("base64"), mimeType: "image/jpeg" })));

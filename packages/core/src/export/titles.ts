@@ -16,9 +16,12 @@ const sec = (frames: bigint, t: Pick<Timeline, "fps">) => toNumber(framesToSecon
  * Where a stretch of a clip (seconds in the file) is heard in the cut, in timeline seconds: from its first moment in a
  * piece with the clip's own sound to its last, over the pieces that follow each other there (a line cut at its pauses).
  */
-export function heardAt(t: Timeline, clipId: string, start: number, end: number): [number, number] | null {
+export function heardAt(t: Timeline, clipId: string, start: number, end: number, within: readonly [number, number] = [-Infinity, Infinity]): [number, number] | null {
   let span: [number, number] | null = null;
   for (const p of t.pieces) {
+    // A stretch the cut plays twice (in its opening and again later) is looked for `within` one telling, in the cut's seconds.
+    if (sec(p.offset + p.duration, t) <= within[0]) continue;
+    if (sec(p.offset, t) >= within[1]) break;
     const from = sec(p.sourceFrame, { fps: p.media.fps });
     const to = from + sec(p.duration, t);
     const hit = p.media.clipId === clipId && p.speech && p.media.audioChannels > 0 && to > start && from < end;
@@ -38,7 +41,7 @@ const width = (s: string) => [...s].reduce((n, c) => n + (CJK.test(c) || /[^\x00
 /** Words into as few lines of at most `max` as they fit, as even as they can be, each break between words. */
 function balance(words: string[], max: number): string[] {
   const total = width(words.join(""));
-  if (total <= max || words.length < 2) return [words.join("").trim()].filter(Boolean);
+  if (total <= max || words.length < 2) return [words.join("").trimStart()].filter((l) => l.trim());
   const target = total / Math.ceil(total / max);
   // Chinese line-start rule (kinsoku): a line does not open with a particle or suffix (EP2: "看到|的", "全收集|嗎",
   // "涼涼|啊"). Such a break costs as much as being 4 characters off even.
@@ -50,7 +53,7 @@ function balance(words: string[], max: number): string[] {
     const cost = Math.abs(acc - target) + (particle(words[i]) ? 4 : 0);
     if (cost < bestCost) [best, bestCost] = [i, cost];
   }
-  return [words.slice(0, best).join("").trim(), ...balance(words.slice(best), max)].filter(Boolean);
+  return [words.slice(0, best).join("").trimStart(), ...balance(words.slice(best), max)].filter((l) => l.trim());
 }
 
 /**
@@ -59,26 +62,29 @@ function balance(words: string[], max: number): string[] {
  * whole; EP1 v3 had "par / ty time", "70元人 / 民币"), first at punctuation, the lines of a stretch about even.
  */
 export function subtitleLines(text: string): string[] {
-  if (!CJK.test(text)) return wrapWords(text);
-  const words = text
-    .split(/(?<=[，。！？；、,.!?;])/)
-    .flatMap((part) => [...WORDS.segment(part)].map((x) => x.segment))
-    .flatMap((w) => (width(w) > 16 ? Array.from({ length: Math.ceil(w.length / 16) }, (_, i) => w.slice(i * 16, (i + 1) * 16)) : [w]));
-  // Lines of a stretch between punctuation are balanced; short stretches share a line.
-  const parts: string[][] = [[]];
-  for (const w of words) {
-    parts.at(-1)!.push(w);
-    if (/[，。！？；、,.!?;]$/.test(w)) parts.push([]);
-  }
+  if (!CJK.test(text)) return wrapWords(text.replaceAll(PHRASE_EDGE, ""));
+  // A stretch ends at punctuation, at a space between two Chinese characters (a director's corrected text marks its phrases that way) or where the
+  // speaker's phrase ended (PHRASE_EDGE, from the transcript): turbo writes spoken Mandarin without any punctuation,
+  // and lines evened out by length alone broke inside phrases ("他們因為人 / 太多了").
+  const parts = text
+    .split(/(?<=[，。！？；、,.!?;\u200b])|(?<=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]\s+)(?=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])/)
+    .map((part) => part.replaceAll(PHRASE_EDGE, ""))
+    .map((part) => [...WORDS.segment(part)].map((x) => x.segment).flatMap((w) => (width(w) > 16 ? Array.from({ length: Math.ceil(w.length / 16) }, (_, i) => w.slice(i * 16, (i + 1) * 16)) : [w])));
+  // Lines of a stretch are balanced; short stretches share a line.
   const lines: string[] = [];
   for (const line of parts.flatMap((p) => balance(p, 16))) {
     const last = lines.at(-1);
-    if (last !== undefined && width(last + line) <= 16) lines[lines.length - 1] = last + line;
+    if (last !== undefined && width(joinLines(last, line)) <= 16) lines[lines.length - 1] = joinLines(last, line);
     else lines.push(line);
   }
   // Chinese subtitles leave off commas and full stops at a line's end.
-  return lines.map((l) => l.replace(/[，。、；,;.]+$/, "")).filter(Boolean);
+  return lines.map((l) => l.trim().replace(/[，。、；,;.]+$/, "")).filter(Boolean);
 }
+
+/** Marks where a phrase of the speaker ended, in text handed to subtitleLines; never shown. */
+export const PHRASE_EDGE = "\u200b";
+/** Two stretches on one line: the space a corrected text put between them is kept, as subtitles write a pause. */
+const joinLines = (a: string, b: string) => (/\s$/.test(a) || !a ? `${a}${b}` : a + b);
 
 /** English and other spaced text: as many words as fit in 42 characters. */
 function wrapWords(text: string): string[] {
@@ -114,29 +120,127 @@ export interface Cue {
   highlight?: string[];
 }
 
-/** Every kept line, in cut order, as subtitles: its lines spread over the time it is heard, by length. */
+const letters = (s: string) => s.replace(/[\s\u200b]/g, "").length;
+
+/**
+ * When each part of a sentence is said, from the timed words that spell it (in Chinese, whisper's phrases): seconds in
+ * the clip for a place in its text, 0–1, counted in letters. `edge` says which side of a word boundary is meant: a
+ * line starts with the next word and ends with the one before. Null when the words do not spell the sentence.
+ */
+function spokenAt(sentence: Transcript["sentences"][number], words: Transcript["words"]): { phrases: string[]; at: (place: number, edge: "start" | "end") => number } | null {
+  const own = words.filter((w) => w.start >= sentence.start - 0.05 && w.end <= sentence.end + 0.05 && letters(w.text) > 0);
+  const total = own.reduce((n, w) => n + letters(w.text), 0);
+  if (!total || own.map((w) => w.text.replace(/\s/g, "")).join("") !== sentence.text.replace(/\s/g, "")) return null;
+  const at = (place: number, edge: "start" | "end") => {
+    const target = Math.min(1, Math.max(0, place)) * total;
+    let before = 0;
+    for (const [i, w] of own.entries()) {
+      const n = letters(w.text);
+      const last = i === own.length - 1;
+      // Rounding must not push a boundary into the neighbouring word.
+      if (target < before + n - 1e-6 || last || (edge === "end" && target < before + n + 1e-6)) {
+        if (edge === "start" && target <= before + 1e-6) return w.start;
+        return w.start + ((w.end - w.start) * Math.min(n, Math.max(0, target - before))) / n;
+      }
+      before += n;
+    }
+    return sentence.end;
+  };
+  return { phrases: own.map((w) => w.text.trim()), at };
+}
+
+/**
+ * Where the letters of a corrected text lie in the original: for a place in `fixed` (letters before it), the place in
+ * `original` of the next letter both have (`start`) or just after the last one before it (`end`), by their longest
+ * common run of letters. A correction that leaves words out then stays with the speaker instead of running ahead.
+ */
+function alignLetters(original: string, fixed: string): (place: number, edge: "start" | "end") => number {
+  const [a, b] = [[...original.replace(/[\s\u200b]/g, "")], [...fixed.replace(/[\s\u200b]/g, "")]];
+  const [n, m] = [a.length, b.length];
+  const lcs = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) lcs[i]![j] = a[i] === b[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
+  const match = new Int32Array(m).fill(-1);
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (a[i] === b[j]) match[j++] = i++;
+    else if (lcs[i + 1]![j]! >= lcs[i]![j + 1]!) i++;
+    else j++;
+  }
+  return (place, edge) => {
+    if (edge === "start") {
+      for (let j = Math.round(place); j < m; j++) if (match[j]! >= 0) return match[j]!;
+      return n;
+    }
+    for (let j = Math.round(place) - 1; j >= 0; j--) if (match[j]! >= 0) return match[j]! + 1;
+    return 0;
+  };
+}
+
+/** How far a segment may lie from where the plan's seconds put it, after every piece before it was rounded to frames. */
+const SEGMENT_SLACK_SEC = 1;
+
+/** A subtitle stays at least this long where the next one leaves room, and bridges pauses up to this length. */
+const MIN_CUE_SEC = 0.8;
+
+/**
+ * Every kept line, in cut order, as subtitles. Each of its lines is shown while its own words are said (the
+ * transcript's timed words; a corrected or converted text is placed by how far into the line it is), since spread by
+ * length alone a minute-long line ran seconds ahead of the speaker. Without usable words, by length as before.
+ */
 export function subtitleCues(plan: Pick<CutPlan, "segments" | "subtitles">, transcripts: ReadonlyMap<string, Transcript>, t: Timeline, convert: (s: string) => string = (s) => s): Cue[] {
   const fixed = new Map((plan.subtitles ?? []).map((f) => [`${f.clipId}/${f.sentenceId}`, f]));
-  const seen = new Set<string>();
+  // The segment a line was last told in: its next segments carry the same telling on (a line cut at its pauses), any
+  // later one tells it again (an opening shot, then the scene itself) and is subtitled again.
+  const toldIn = new Map<string, number>();
   const cues: Cue[] = [];
-  for (const s of plan.segments) {
+  let begins = 0;
+  for (const [i, s] of plan.segments.entries()) {
+    // Where this segment plays, to within the rounding of the pieces before it.
+    const from = begins - SEGMENT_SLACK_SEC;
+    begins += s.end - s.start;
     if (s.muted) continue;
     for (const id of s.sentenceIds) {
       const key = `${s.clipId}/${id}`;
       const sentence = transcripts.get(s.clipId)?.sentences.find((x) => x.id === id);
-      if (seen.has(key) || !sentence) continue;
-      seen.add(key);
-      const span = heardAt(t, s.clipId, sentence.start, sentence.end);
-      const lines = subtitleLines(convert(fixed.get(key)?.text ?? sentence.text));
+      const before = toldIn.get(key);
+      toldIn.set(key, i);
+      if (before === i - 1 || !sentence) continue;
+      // This telling: the segment and those after it that carry the line on.
+      let until = begins;
+      for (let k = i + 1; plan.segments[k]?.clipId === s.clipId && plan.segments[k]!.sentenceIds.includes(id); k++) until += plan.segments[k]!.end - plan.segments[k]!.start;
+      const within = [from, until + SEGMENT_SLACK_SEC] as const;
+      // From where it is spoken, not from the pause before it: that reaches into the piece before.
+      const span = heardAt(t, s.clipId, sentence.speechStart, Math.max(sentence.speechStart, sentence.speechEnd), within);
+      const spoken = spokenAt(sentence, transcripts.get(s.clipId)!.words);
+      const corrected = fixed.get(key)?.text;
+      const inOriginal = spoken && corrected ? alignLetters(sentence.text, corrected) : null;
+      const lines = subtitleLines(convert(corrected ?? (spoken ? spoken.phrases.join(PHRASE_EDGE) : sentence.text)));
       const highlight = fixed.get(key)?.highlight?.map(convert);
       if (!span || !lines.length) continue;
-      const total = lines.reduce((n, l) => n + l.length, 0);
-      let at = span[0];
+      const total = lines.reduce((n, l) => n + letters(l), 0) || 1;
+      const whole = letters(sentence.text) || 1;
+      // Lines are counted in the letters shown (converted to Traditional they may differ by a few from the text they
+      // were made from), then placed in the original's letters.
+      const shown = letters(corrected ?? sentence.text) || 1;
+      const place = (letter: number, edge: "start" | "end") => (inOriginal ? inOriginal((letter / total) * shown, edge) / whole : letter / total);
+      const own: Cue[] = [];
+      let done = 0;
       for (const l of lines) {
-        const end = at + ((span[1] - span[0]) * l.length) / total;
-        cues.push({ start: at, end, text: l, ...(highlight && { highlight: highlight.filter((h) => l.includes(h)) }) });
-        at = end;
+        const share = [done / total, (done + letters(l)) / total] as const;
+        const [a, b] = [place(done, "start"), place(done + letters(l), "end")];
+        done += letters(l);
+        // Its words on the timeline. A line this telling does not say (an opening shot plays the end of a line, a
+        // range stops in a pause) is not shown; without timed words, each line takes its share of the whole.
+        const said = spoken && b > a ? heardAt(t, s.clipId, spoken.at(a, "start"), spoken.at(b, "end"), within) : null;
+        if (spoken && !(said && said[1] > said[0])) continue;
+        const [start, end] = said ?? [span[0] + (span[1] - span[0]) * share[0], span[0] + (span[1] - span[0]) * share[1]];
+        own.push({ start: Math.max(start, own.at(-1)?.start ?? span[0]), end, text: l, ...(highlight && { highlight: highlight.filter((h) => l.includes(h)) }) });
       }
+      own.forEach((c, i) => {
+        const limit = own[i + 1]?.start ?? span[1];
+        if (limit - c.end < MIN_CUE_SEC || c.end - c.start < MIN_CUE_SEC) c.end = Math.max(c.end, Math.min(limit, Math.max(c.end, c.start + MIN_CUE_SEC, limit - c.end < MIN_CUE_SEC ? limit : 0)));
+        c.end = Math.min(c.end, limit);
+        if (c.end > c.start) cues.push(c);
+      });
     }
   }
   return cues.sort((a, b) => a.start - b.start);
