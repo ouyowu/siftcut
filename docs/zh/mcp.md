@@ -58,7 +58,7 @@ AI 客户端会截短服务器的自我说明（Claude Code 只留前 2048 或 4
 | `get_clip` | 一条素材的句子、停顿、画质和联系表图片；运行过 `siftcut review` 后，还有 `video`：这条素材的小审片副本的路径；运行过 `siftcut tag` 后，还有 `localTags`（本地模型在每一帧里看到什么）和 `unusableStretches`（误拍、失焦），供参考 |
 | `save_clip_summary` | 保存一条素材的小结；每句话都要归为可用或不用，每个场景都要打一次镜头标签。因为画面不能用（误拍、失焦）而不用的部分标 `badFootage`，`decisions.md` 里就归为"素材有问题"，不会算成重录 |
 | `get_plan_material` | 排整片用的材料：全部小结、重录排名、长停顿、你标记的停顿（会更新 `takes.json`） |
-| `save_cut_plan` | 校验并写入 `cut_plan.json`；`checkOnly` 只校验不写入。保留的一段可以是几句话，也可以是一个起止时间：按原样播放这段画面，里面的句子和停顿都保留（vlog 用：保住一句话前后的画面，或者剪掉两句话之间失焦的那段） |
+| `save_cut_plan` | 校验并写入 `cut_plan.json`；`checkOnly` 只校验不写入。保留的一段可以是几句话，也可以是一个起止时间：按原样播放这段画面，里面的句子和停顿都保留（vlog 用：保住一句话前后的画面，或者剪掉两句话之间失焦的那段）。起止点可以落在素材总结里已判为没用的噪声上，不能落在真台词中间。剪辑表没提到的可用素材会自动记为没选用，并在返回里点出其中最好的几条 |
 | （`save_cut_plan` 里的）`cutaways` | 空镜：从某句保留的话开口的地方，在第二条视频轨（V2）上放一个镜头（2–4 秒），只有画面，这句话的声音照常播放。同时在这里放一个蓝色标记，并列在 `decisions.md` 的"Suggested cutaways"里；可以在剪辑软件里挪动或删掉 |
 | （`save_cut_plan` 里的）`titles`、`subtitles` | 压在保留句子上的字：地名卡（`place`）、这句话里说到的重点词（`emphasis`）或一句短评（`reaction`）。它们写进 FCPXML，能在剪辑软件里直接改字；也可以按 `titles.json` 自己渲染（见[字幕和花字](export.md#字幕和花字)）。`subtitles` 只放 whisper 听错的句子的改正文字；每句保留的话都会出字幕 |
 | （`save_cut_plan` 里的）`zooms`、`captionStyle`、`titleSounds` | 你要热闹的台综剪法时才用：某一刻推近镜头、字幕上时间线并突出重点词、花字配你自己的音效（见[字幕和花字](export.md#字幕和花字)）。 |

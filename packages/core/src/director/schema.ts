@@ -95,7 +95,7 @@ export const DirectionSchema = z.strictObject({
   dropped: z
     .array(z.strictObject({ clipId: z.string(), sentenceIds: SentenceIds.default([]).describe("Leave out for the whole clip."), reason: Reason, badFootage: BadFootage }))
     .default([])
-    .describe("Usable material you leave out. What the summaries drop is added for you."),
+    .describe("Usable material you leave out for a reason worth telling the user. What the summaries drop is added for you; the rest you do not mention is left out as \"not chosen\", and a warning names the best of it."),
   keepPauses: z.array(KeepPauseSchema.omit({ by: true })).default([]).describe("Pauses the length limit does not apply to."),
   cutaways: z
     .array(CutawaySchema)

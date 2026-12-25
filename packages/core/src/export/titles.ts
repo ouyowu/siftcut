@@ -8,6 +8,7 @@ export const TITLES_DIR = "titles";
 /** How long a title stays up, in seconds. */
 export const TITLE_SEC: Record<Title["kind"], number> = { place: 3, emphasis: 2, reaction: 4 };
 
+const HAN = /\p{Script=Han}/u;
 const WORDS = new Intl.Segmenter("zh", { granularity: "word" });
 const CJK = /[぀-ヿ㐀-鿿가-힯]/;
 const sec = (frames: bigint, t: Pick<Timeline, "fps">) => toNumber(framesToSeconds(frames, t.fps));
@@ -61,7 +62,7 @@ function balance(words: string[], max: number): string[] {
  * otherwise. Chinese breaks only between words (ICU's word dictionary, Intl.Segmenter: "Lululemon", "70", "机场" stay
  * whole; EP1 v3 had "par / ty time", "70元人 / 民币"), first at punctuation, the lines of a stretch about even.
  */
-export function subtitleLines(text: string): string[] {
+export function subtitleLines(text: string, names: ReadonlySet<string> = new Set()): string[] {
   if (!CJK.test(text)) return wrapWords(text.replaceAll(PHRASE_EDGE, ""));
   // A stretch ends at punctuation, at a space between two Chinese characters (a director's corrected text marks its phrases that way) or where the
   // speaker's phrase ended (PHRASE_EDGE, from the transcript): turbo writes spoken Mandarin without any punctuation,
@@ -69,7 +70,7 @@ export function subtitleLines(text: string): string[] {
   const parts = text
     .split(/(?<=[，。！？；、,.!?;\u200b])|(?<=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]\s+)(?=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])/)
     .map((part) => part.replaceAll(PHRASE_EDGE, ""))
-    .map((part) => [...WORDS.segment(part)].map((x) => x.segment).flatMap((w) => (width(w) > 16 ? Array.from({ length: Math.ceil(w.length / 16) }, (_, i) => w.slice(i * 16, (i + 1) * 16)) : [w])));
+    .map((part) => wordsOf(part, names).flatMap((w) => (width(w) > 16 ? Array.from({ length: Math.ceil(w.length / 16) }, (_, i) => w.slice(i * 16, (i + 1) * 16)) : [w])));
   // Lines of a stretch are balanced; short stretches share a line.
   const lines: string[] = [];
   for (const line of parts.flatMap((p) => balance(p, 16))) {
@@ -79,6 +80,50 @@ export function subtitleLines(text: string): string[] {
   }
   // Chinese subtitles leave off commas and full stops at a line's end.
   return lines.map((l) => l.trim().replace(/[，。、；,;.]+$/, "")).filter(Boolean);
+}
+
+/** The words of a text by ICU's dictionary, never cut inside one of the names. */
+function wordsOf(text: string, names: ReadonlySet<string>): string[] {
+  const inside = new Set<number>();
+  for (const name of names) {
+    for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) for (let i = 1; i < name.length; i++) inside.add(at + i);
+  }
+  const words: string[] = [];
+  for (const { segment, index } of WORDS.segment(text)) {
+    if (inside.has(index)) words[words.length - 1] += segment;
+    else words.push(segment);
+  }
+  return words;
+}
+
+/**
+ * Names the dictionary cuts in two, found in the film's own words ("海岛浪 | 中岛": it does not know 浪中岛, and cuts it
+ * differently from line to line). The usual way to find new Chinese words, by characters: 2 to 4 of them, said three
+ * times or more, that hold together (however they are split, one part hardly ever stands without the other) and stand
+ * freely (different neighbours on both sides, so a piece of a name or of a repeated phrase is none).
+ */
+export function splitNames(texts: readonly string[]): Set<string> {
+  const seen = new Map<string, { n: number; before: Set<string>; after: Set<string> }>();
+  texts.forEach((text, line) => {
+    const said = text.replaceAll(PHRASE_EDGE, "");
+    for (let i = 0; i < said.length; i++) {
+      for (let k = 1; k <= 4 && i + k <= said.length && HAN.test(said[i + k - 1]!); k++) {
+        const w = said.slice(i, i + k);
+        const s = seen.get(w) ?? { n: 0, before: new Set(), after: new Set() };
+        seen.set(w, s);
+        s.n++;
+        s.before.add(said[i - 1] ?? `start ${line}`);
+        s.after.add(said[i + k] ?? `end ${line}`);
+      }
+    }
+  });
+  const count = (w: string) => seen.get(w)!.n;
+  return new Set(
+    [...seen]
+      .filter(([w, s]) => w.length > 1 && s.n >= 3 && s.before.size > 1 && s.after.size > 1)
+      .filter(([w, s]) => [...w].slice(1).every((_, i) => s.n >= 0.9 * Math.min(count(w.slice(0, i + 1)), count(w.slice(i + 1)))))
+      .map(([w]) => w),
+  );
 }
 
 /** Marks where a phrase of the speaker ended, in text handed to subtitleLines; never shown. */
@@ -192,6 +237,8 @@ export function subtitleCues(plan: Pick<CutPlan, "segments" | "subtitles">, tran
   // later one tells it again (an opening shot, then the scene itself) and is subtitled again.
   const toldIn = new Map<string, number>();
   const cues: Cue[] = [];
+  const kept = new Map(plan.segments.flatMap((s) => (s.muted ? [] : s.sentenceIds.map((id) => [`${s.clipId}/${id}`, fixed.get(`${s.clipId}/${id}`)?.text ?? transcripts.get(s.clipId)?.sentences.find((x) => x.id === id)?.text ?? ""] as const))));
+  const names = splitNames([...kept.values()].map(convert));
   let begins = 0;
   for (const [i, s] of plan.segments.entries()) {
     // Where this segment plays, to within the rounding of the pieces before it.
@@ -213,7 +260,7 @@ export function subtitleCues(plan: Pick<CutPlan, "segments" | "subtitles">, tran
       const spoken = spokenAt(sentence, transcripts.get(s.clipId)!.words);
       const corrected = fixed.get(key)?.text;
       const inOriginal = spoken && corrected ? alignLetters(sentence.text, corrected) : null;
-      const lines = subtitleLines(convert(corrected ?? (spoken ? spoken.phrases.join(PHRASE_EDGE) : sentence.text)));
+      const lines = subtitleLines(convert(corrected ?? (spoken ? spoken.phrases.join(PHRASE_EDGE) : sentence.text)), names);
       const highlight = fixed.get(key)?.highlight?.map(convert);
       if (!span || !lines.length) continue;
       const total = lines.reduce((n, l) => n + letters(l), 0) || 1;

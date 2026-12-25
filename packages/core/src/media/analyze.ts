@@ -1,5 +1,5 @@
 import { basename, dirname, join } from "node:path";
-import type { ToolPaths } from "../tools.ts";
+import { hardwareDecode, type ToolPaths } from "../tools.ts";
 import { run } from "../util/exec.ts";
 import { MOTION_FPS, MOTION_SIZE } from "./shake.ts";
 import { parseFrameMetadata, type FrameStat } from "./vision.ts";
@@ -54,7 +54,7 @@ const fit = (size: number) => `scale=${size}:${size}:force_original_aspect_ratio
  * frames while writing a thumbnail of every sampled frame. Never re-encodes the picture.
  */
 export async function analyzeMedia(file: string, tools: Pick<ToolPaths, "ffmpeg">, o: AnalyzeOptions): Promise<AnalyzeResult> {
-  const args = ["-hide_banner", "-nostats", "-y", "-i", file];
+  const args = ["-hide_banner", "-nostats", "-y", ...(o.hasVideo ? await hardwareDecode(tools) : []), "-i", file];
   if (o.hasAudio && o.wavPath) args.push("-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", o.wavPath);
   if (o.hasVideo) {
     const chain = [

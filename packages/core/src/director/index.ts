@@ -13,6 +13,9 @@ import { round3, sentenceRange, speechSpans } from "../plan/speech.ts";
 import { EDIT_BRIEF_FILE, readEditBrief } from "../presets/index.ts";
 import type { EditBrief } from "../presets/schema.ts";
 import { reviewCopyPath } from "../paths.ts";
+import { probeColor } from "../color/detect.ts";
+import { TURNED_WHY, doubtedTurns } from "../montage/index.ts";
+import { resolveToolPaths } from "../tools.ts";
 import { CONTENT_FILE, readContent } from "../content/index.ts";
 import { MUSIC_FILE, readPlaylist } from "../music/index.ts";
 import { manifestDir, readManifest } from "../scan.ts";
@@ -136,6 +139,7 @@ export async function getClip(manifestPath: string, clipId: string) {
   for (const [id, cue] of findKeeps(sentences, isFillerOnly)) onSet.set(id, `marked to keep ("${cue}"): use this take`);
   // For clients that can watch video: the review page's small copy, same times as the clip, once `siftcut review` made it.
   const video = reviewCopyPath(workDir, clip.id);
+  const turned = (await doubtedTurns([clip], async (file) => (await probeColor(file, resolveToolPaths())).camera)).size > 0;
   // The local model's first pass (`siftcut tag`), without the image vectors.
   const tagged = existsSync(join(workDir, CONTENT_FILE)) ? (await readContent(join(workDir, CONTENT_FILE))).clips.find((c) => c.clipId === clip.id) : undefined;
   return {
@@ -144,6 +148,7 @@ export async function getClip(manifestPath: string, clipId: string) {
     durationSec: clip.durationSec,
     flags: flagsOf(clip),
     quality: clip.quality,
+    ...(turned && { rotation: `May lie on its side or upside down (${TURNED_WHY}). If the contact sheet shows it so, do not use its picture.` }),
     // Shake: % of the frame per 1/30 s; under 0.1 steady, over 0.35 very shaky (prefer steadier B-roll).
     scenes: clip.scenes.map(({ start, end, shake }, scene) => ({ scene, start, end, ...(shake !== null && { shake }) })),
     ...((clip.measures.video?.shake.length ?? 0) > 0 && { shakePerSecond: clip.measures.video!.shake }),

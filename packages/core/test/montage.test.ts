@@ -324,11 +324,14 @@ describe("siftcut montage", () => {
   }, 180_000);
   afterAll(() => rm(workDir, { recursive: true, force: true }));
 
+  // The next four run one after the other on one work folder: each replaces the cut the one before left.
+  // A stand-in for the detector and CLIP: every vertical frame sits a fifth of the way across.
+  const reframer = { place: async (_images: string[], width: number) => ({ x: clampCenter(0.2, width), why: "follows the main subject" }) };
+  const isLandscape = (s: CutPlan["segments"][number]) => { const v = manifest.clips.find((c) => c.id === s.clipId)!.video!; return v.width > v.height; };
+
   it("cuts usable shots on the beats, accounts for every clip, validates and exports", async () => {
-    // A stand-in for the detector and CLIP: every vertical frame sits a fifth of the way across.
-    const reframer = { place: async (_images: string[], width: number) => ({ x: clampCenter(0.2, width), why: "follows the main subject" }) };
     const { plan, warnings } = await createMontage(manifestPath, { length: 12, aspect: "9:16", createdAt: "2026-12-02T00:00:00Z", reframer });
-    const landscape = plan.segments.filter((s) => { const v = manifest.clips.find((c) => c.id === s.clipId)!.video!; return v.width > v.height; });
+    const landscape = plan.segments.filter(isLandscape);
     expect(landscape.length).toBeGreaterThan(0);
     for (const s of landscape) {
       expect(s.frameX).toBeCloseTo(0.2, 2);
@@ -393,22 +396,24 @@ describe("siftcut montage", () => {
     expect(ledger).not.toContain("| Cut | In the cut | From the beat |");
     expect(ledger).toMatch(/Preview sound \(EBU R128, after AAC\): -\d+\.\d LUFS, loudness range [\d.]+ LU, true peak -?[\d.]+ dBTP/);
     await expect(createMontage(manifestPath)).rejects.toThrow(/already exists/);
+    // The picture fills the length asked for: no slot left empty.
+    expect(plan.totalDurationSec).toBeGreaterThan(12 - 0.6);
+    expect(plan.totalDurationSec).toBeLessThanOrEqual(12 + 0.001);
+  }, 180_000);
 
-    // Where a crop would cut someone in two: the whole frame over a blurred copy, never cropped in any format.
+  it("shows the whole frame over a blurred copy where a crop would cut someone in two, never cropped in any format", async () => {
     const blurred = await createMontage(manifestPath, { force: true, length: 12, aspect: "9:16", reframer: { place: async () => ({ fit: "blur" as const, why: "shows the whole frame over a blurred copy: any crop would cut someone in two" }) } });
-    for (const s of blurred.plan.segments.filter((s) => landscape.some((l) => l.clipId === s.clipId))) expect([s.fit, s.frameX]).toEqual(["blur", undefined]);
+    expect(blurred.plan.segments.some(isLandscape)).toBe(true);
+    for (const s of blurred.plan.segments.filter(isLandscape)) expect([s.fit, s.frameX]).toEqual(["blur", undefined]);
     const bx = await exportCutPlan(manifestPath, { formats: ["fcpxml"] });
     expect(bx.timeline.pieces.filter((p) => p.blur).length).toBeGreaterThan(0);
     expect(readFileSync(bx.files.find((f) => f.endsWith(".fcpxml"))!, "utf8")).not.toContain('type="fill"');
     const edge = execFileSync("ffmpeg", ["-v", "error", "-ss", "0.5", "-i", bx.files.find((f) => f.endsWith("preview.mp4"))!, "-frames:v", "1", "-vf", "crop=iw:ih/10:0:0,scale=8:2,format=gray", "-f", "rawvideo", "-"]);
     expect(Math.max(...edge)).toBeGreaterThan(20); // a picture above the fitted frame, not black bars
-    await createMontage(manifestPath, { force: true, length: 12, aspect: "9:16", createdAt: "2026-12-02T00:00:00Z", reframer });
+  }, 180_000);
 
-    // The picture fills the length asked for: no slot left empty.
-    expect(plan.totalDurationSec).toBeGreaterThan(12 - 0.6);
-    expect(plan.totalDurationSec).toBeLessThanOrEqual(12 + 0.001);
-
-    // The whole song, quiet for its first 8 s: dissolves there, centred on the cut, in every format and the preview.
+  it("dissolves in a whole song's quiet passage, centred on the cut, in every format and the preview", async () => {
+    // Quiet for its first 8 s.
     await rm(join(workDir, "content.json"));
     const usable: ClipModel = {
       embedText: async (t) => t.map(() => new Float32Array(2)),
@@ -454,8 +459,10 @@ describe("siftcut montage", () => {
     expect(Math.abs(before - after)).toBeGreaterThan(10); // the two shots differ
     expect(middle).toBeGreaterThan(Math.min(before, after) + 0.2 * Math.abs(before - after));
     expect(middle).toBeLessThan(Math.max(before, after) - 0.2 * Math.abs(before - after));
+  }, 180_000);
 
-    // A playlist: the same 20 s song twice, cut to 30 s. Both songs on the timeline, the second where the first ends.
+  it("plays a playlist song after song, and marks chapters", async () => {
+    // The same 20 s song twice, cut to 30 s. Both songs on the timeline, the second where the first ends.
     await setMusic(manifestPath, [song, song]);
     const long = await createMontage(manifestPath, { force: true, length: 30, reframer });
     expect(long.plan.music!.map((m) => [m.at, m.length])).toEqual([[0, music.durationSec], [music.durationSec, expect.any(Number)]]);
@@ -468,7 +475,7 @@ describe("siftcut montage", () => {
     const audio = (JSON.parse(lfile("timeline.otio")) as { tracks: { children: { kind: string; children: { OTIO_SCHEMA: string }[] }[] } }).tracks.children.find((tr) => tr.kind === "Audio")!;
     expect(audio.children.filter((c) => c.OTIO_SCHEMA === "Clip.2")).toHaveLength(2);
     const lp = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "json", lx.files.find((f) => f.endsWith("preview.mp4"))!], { encoding: "utf8" })) as { format: { duration: string } };
-    expect(Math.abs(Number(lp.format.duration) - Number(lx.timeline.duration) / tfps)).toBeLessThan(0.1);
+    expect(Math.abs(Number(lp.format.duration) - (Number(lx.timeline.duration) * Number(lx.timeline.fps.den)) / Number(lx.timeline.fps.num))).toBeLessThan(0.1);
 
     // Chapters (written by hand: the generated footage's recording times are unreliable on purpose) become yellow
     // markers on their first shots and a list in decisions.md.
@@ -478,8 +485,9 @@ describe("siftcut montage", () => {
     expect(markers).toEqual([["Chapter 1 · 2026-11-20 09:00", "YELLOW"], ["Chapter 2 · 2026-11-21 14:05", "YELLOW"]]);
     expect(readFileSync(join(workDir, "export", "decisions.md"), "utf8")).toMatch(/## Chapters\n\n.*\n\n1\. 0:00\.0 — 2026-11-20 09:00\n2\. \d+:\d\d\.\d — 2026-11-21 14:05/);
     expect(existsSync(join(workDir, "cut_plan.json"))).toBe(true);
+  }, 180_000);
 
-    // Far more music than footage: the cut is as long as the shots fill once, never the same shot again.
+  it("is cut as long as the shots fill once, never the same shot again, when there is far more music than footage", async () => {
     await setMusic(manifestPath, Array.from({ length: 30 }, () => song));
     const short = await createMontage(manifestPath, { force: true, length: 600, reframer });
     expect(short.plan.segments.filter((s) => /used again/.test(s.reason))).toEqual([]);

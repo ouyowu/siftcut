@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { buildLut, getProfile, readCube, writeCube, type Balance, type ColorClip, type ColorPlan } from "../color/index.ts";
 import { noopProgress, type ProgressHandler } from "../events.ts";
 import { framesToSeconds, toNumber, toString } from "../time/rational.ts";
-import type { ToolPaths } from "../tools.ts";
+import { hardwareDecode, type ToolPaths } from "../tools.ts";
 import { MOTION_SCALE, PUNCH_SCALE } from "../plan/schema.ts";
 import { mapLimit, run } from "../util/exec.ts";
 import { END_FADE_SEC, samplesAt, zoomKeys, type Piece, type Timeline } from "./timeline.ts";
@@ -309,7 +309,7 @@ async function renderPiece(
   await run(
     o.tools.ffmpeg,
     [
-      "-nostdin", "-v", "error", "-y", "-ss", (start - early).toFixed(6), "-i", m.path,
+      "-nostdin", "-v", "error", "-y", ...(await hardwareDecode(o.tools)), "-ss", (start - early).toFixed(6), "-i", m.path,
       "-filter_complex", `[0:v:0]${video.join(",")}[v];${audio.join(",")}[a]`,
       // No B-frames and an exact time base, so the pieces join on whole frames.
       "-map", "[v]", "-frames:v", String(p.duration), "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-bf", "0",

@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { ToolPaths } from "../tools.ts";
+import { hardwareDecode, type ToolPaths } from "../tools.ts";
 import { run } from "../util/exec.ts";
 import type { FilmRhythm } from "./schema.ts";
 
@@ -110,7 +110,7 @@ export function dissolves(grey: Uint8Array, times: readonly number[], cuts: read
 export async function pictureChanges(file: string, dir: string, tools: Pick<ToolPaths, "ffmpeg">): Promise<{ cuts: number[]; dissolves: number[] }> {
   const raw = join(dir, "grey.raw");
   const { stdout } = await run(tools.ffmpeg, [
-    "-nostdin", "-v", "error", "-y", "-i", file,
+    "-nostdin", "-v", "error", "-y", ...(await hardwareDecode(tools)), "-i", file,
     "-filter_complex", `[0:v:0]scale=512:512:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p,scdet=t=0,metadata=mode=print:key=lavfi.scd.score:file=-,scale=${W}:${H},format=gray[g]`,
     "-map", "[g]", "-fps_mode", "passthrough", "-f", "rawvideo", raw,
   ]);

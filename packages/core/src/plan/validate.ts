@@ -129,7 +129,7 @@ export function validateCutPlan(plan: CutPlan, ctx: PlanContext): PlanProblem[] 
   for (const clip of ctx.manifest.clips) {
     if (droppedClips.has(clip.id) || (plan.clips && !plan.clips.includes(clip.id))) continue;
     const all = spans.get(clip.id) ?? [];
-    if (speech) for (const s of all) if (!kept.has(key(clip.id, s.id)) && !droppedSentences.has(key(clip.id, s.id))) add("unaccounted", clip.id, `sentence ${s.id} is neither kept nor dropped`);
+    if (speech) for (const id of new Set(all.map((s) => s.id))) if (!kept.has(key(clip.id, id)) && !droppedSentences.has(key(clip.id, id))) add("unaccounted", clip.id, `sentence ${id} is neither kept nor dropped`);
     if ((!all.length || !speech) && !keptClips.has(clip.id) && !plan.cutaways?.some((c) => c.clipId === clip.id)) add("unaccounted", clip.id, "the clip is neither kept nor dropped");
   }
 

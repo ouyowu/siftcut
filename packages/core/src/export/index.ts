@@ -57,7 +57,7 @@ export { readSeams, SEAM_DIR, SEAM_FRAMES, type Seam } from "./seams.ts";
 export { rejectedSegments, decisionLedger, dropClassifier, rejectMarkers, DROP_KINDS } from "./review.ts";
 export type { DropKind, RejectedSegment } from "./review.ts";
 export { NOISY_AUDIO_BELOW, checkCuts, cutMargin } from "./qc.ts";
-export { TITLES_DIR, TITLE_SEC, taiwanese, heardAt, placeTitles, subtitleCues, subtitleLines, timelineCaptions, titlePieces, toSrt } from "./titles.ts";
+export { TITLES_DIR, TITLE_SEC, taiwanese, heardAt, placeTitles, splitNames, subtitleCues, subtitleLines, timelineCaptions, titlePieces, toSrt } from "./titles.ts";
 export type { CutCheck } from "./qc.ts";
 export type { PreviewWarning, RenderPreviewOptions } from "./preview.ts";
 export { PREFLIGHT_FILE, LANDING_SEC, beatLandings, preflight, preflightCutPlan, writePreflight, PreflightSchema } from "./preflight.ts";

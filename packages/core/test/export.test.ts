@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DROP_KINDS, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, subtitleCues, subtitleLines, taiwanese, timelineCaptions, titlePieces, zoomKeys, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
+import { DROP_KINDS, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, splitNames, subtitleCues, subtitleLines, taiwanese, timelineCaptions, titlePieces, zoomKeys, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
 import type { TakeGroup } from "../src/takes/schema.ts";
 import type { Sentence, Transcript } from "../src/transcribe/schema.ts";
 import { samplesAt } from "../src/export/timeline.ts";
@@ -191,6 +191,17 @@ describe.each(COMBINATIONS)("golden files: $name", (c) => {
   it("FCPXML", () => expect(toFcpxml(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.fcpxml`)));
   it("OTIO", () => expect(toOtio(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.otio`)));
   it("Premiere XML", () => expect(toXmeml(t)).toMatchFileSnapshot(join(GOLDEN, `${c.name}.xml`)));
+});
+
+describe("names in subtitles", () => {
+  it("are kept whole when the film says them often enough to know them", () => {
+    const said = ["马来西亚我认为最美的海岛浪中岛", "浪中岛怎么去", "我们在浪中岛住了四天", "热浪岛的人很多"];
+    expect(subtitleLines(said[0]! + "最夯最全的旅游攻略它来了")[0]).toMatch(/海岛浪$/); // the dictionary does not know it
+    const names = splitNames(said);
+    expect([...names]).toEqual(["浪中岛"]);
+    expect(subtitleLines(said[0]! + "最夯最全的旅游攻略它来了", names)).toEqual(["马来西亚我认为最美的海岛", "浪中岛最夯最全的旅游攻略它来了"]);
+    expect(splitNames(said.slice(0, 2)).size).toBe(0); // twice may be chance
+  });
 });
 
 describe("subtitles follow the words", () => {

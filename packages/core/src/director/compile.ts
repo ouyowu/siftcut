@@ -107,8 +107,12 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
         if (!kept.has(key(t.clipId, t.sentenceId)) && !alternatives.some((a) => a.clipId === t.clipId && a.sentenceIds.includes(t.sentenceId))) offer(t.clipId, [t.sentenceId]);
 
     const takeRank = ids.length === 1 ? (takes.get(key(clip.id, ids[0]!))?.t.rank ?? null) : null;
+    // Only what the summary dropped (engine noise whisper wrote as words) is under it: nothing said is cut into. A usable
+    // line the director left out still may not be.
+    const under = own.filter((s) => range && s.end > k.start! && s.start < k.end!);
+    const onlyNoise = under.length > 0 && under.every((s) => summaries.get(clip.id)?.dropped.some((d) => d.sentenceIds.includes(s.id)));
     // A range plays as one piece, its pauses as they are: the director kept that picture.
-    if (range) return placed.push({ index: -1, segment: { ...newSegment(clip.id, ids, k.start!, k.end!, k.reason, k.confidence), review, takeRank, alternatives, ...(ids.length && { asShot: true as const }), ...(quiet(k) && { muted: true as const }), ...(k.teaser && { teaser: true as const }), ...placeOf(k) } });
+    if (range) return placed.push({ index: -1, segment: { ...newSegment(clip.id, ids, k.start!, k.end!, k.reason, k.confidence), review, takeRank, alternatives, ...((ids.length || onlyNoise) && { asShot: true as const }), ...(quiet(k) && { muted: true as const }), ...(k.teaser && { teaser: true as const }), ...placeOf(k) } });
     let first = true;
     own.forEach((span, index) => {
       if (!k.sentenceIds.includes(span.id)) return;
@@ -155,8 +159,27 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
   }
   if (problems.length) return { plan: null, problems, warnings: [] };
 
+  // What the summaries call usable and nobody mentioned is left out, and said: refused, 79 clips meant several hundred
+  // problems and a list written by a script, which looked at nothing. The best of it is named, in case it was forgotten.
+  const missed: { clipId: string; ids: string[]; score: number; text: string }[] = [];
+  for (const clip of manifest.clips) {
+    const s = summaries.get(clip.id);
+    if (outside(clip.id) || clip.status === "rejected" || !s) continue;
+    const all = [...new Set((spans.get(clip.id) ?? []).map((x) => x.id))];
+    const ids = all.filter((id) => !kept.has(key(clip.id, id)) && !explained.has(key(clip.id, id)) && !dropped.some((d) => d.clipId === clip.id && (!d.sentenceIds.length || d.sentenceIds.includes(id))));
+    if (all.length ? !ids.length : usedClips.has(clip.id) || direction.cutaways.some((c) => c.clipId === clip.id) || dropped.some((d) => d.clipId === clip.id)) continue;
+    dropped.push({ clipId: clip.id, sentenceIds: ids, reason: "Usable, not chosen for this cut." });
+    const best = s.usable.filter((u) => !u.sentenceIds.length || u.sentenceIds.some((id) => ids.includes(id))).sort((a, b) => b.score - a.score)[0];
+    missed.push({ clipId: clip.id, ids, score: best?.score ?? 0, text: best?.reason ?? s.summary });
+  }
+
   const keepPauses = [...direction.keepPauses.map((k): KeepPause => ({ ...k, by: "director" })), ...input.humanMarks];
   const warnings: PlanWarning[] = [];
+  if (missed.length) {
+    const lines = missed.reduce((n, m) => n + m.ids.length, 0);
+    const top = missed.sort((a, b) => b.score - a.score).slice(0, MISSED_SHOWN).map((m) => `${m.clipId}${m.ids.length ? ` ${m.ids.join(", ")}` : ""} (${m.score}): ${m.text.length > 80 ? `${m.text.slice(0, 80)}…` : m.text}`);
+    warnings.push({ code: "not_chosen", message: `${lines} usable lines and shots in ${missed.length} clips are neither kept nor in dropped, so they are left out as "not chosen". Look through the best of them for something forgotten:\n${top.join("\n")}` });
+  }
   const assembled = assemblePlan({ placed, spans, brief, dropped, keepPauses, createdAt: input.createdAt, warnings });
   const plan: CutPlan = { ...assembled, ...(direction.cutaways.length && { cutaways: direction.cutaways }), ...(direction.titles.length && { titles: direction.titles }), ...(direction.subtitles.length && { subtitles: direction.subtitles }), ...(direction.zooms.length && { zooms: direction.zooms }), ...(direction.captionStyle && { captionStyle: direction.captionStyle }), ...(direction.titleSounds && { titleSounds: direction.titleSounds }), ...(direction.clips && { clips: direction.clips }) };
   musicUnder(plan, input.music ?? [], warnings, clips);
@@ -164,7 +187,16 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
   const target = brief.params.targetDurationSec;
   if (target !== null && plan.totalDurationSec > target) warnings.push({ code: "over_target", message: `The cut is ${plan.totalDurationSec.toFixed(1)}s, ${(plan.totalDurationSec - target).toFixed(1)}s over the target.` });
   const invalid = validateCutPlan(plan, input);
-  return { plan: invalid.length ? null : plan, problems: invalid.map(({ at, message }) => ({ at, message })), warnings };
+  return { plan: invalid.length ? null : plan, problems: invalid.map(({ at, message }) => ({ at: named(plan, at), message })), warnings };
+}
+
+/** How many left-out clips a warning names, the best first. */
+const MISSED_SHOWN = 12;
+
+/** "segments[41]" counts the plan's pieces, not the director's keeps: with the clip and times it can be found. */
+function named(plan: CutPlan, at: string): string {
+  const s = plan.segments[Number(/^segments\[(\d+)\]/.exec(at)?.[1] ?? -1)];
+  return s ? `${at} (${s.clipId} ${s.start}–${s.end})` : at;
 }
 
 /** The teaser shots the cut opens with. A plan made before segments said so: its leading muted shots. */

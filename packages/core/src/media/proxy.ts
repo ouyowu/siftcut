@@ -1,4 +1,4 @@
-import type { ToolPaths } from "../tools.ts";
+import { hardwareDecode, type ToolPaths } from "../tools.ts";
 import { run } from "../util/exec.ts";
 
 /**
@@ -7,7 +7,7 @@ import { run } from "../util/exec.ts";
  */
 export async function makeCfrProxy(file: string, out: string, fps: string, tools: Pick<ToolPaths, "ffmpeg">, opts: { crf?: number; preset?: string } = {}) {
   await run(tools.ffmpeg, [
-    "-hide_banner", "-nostats", "-v", "error", "-y", "-i", file,
+    "-hide_banner", "-nostats", "-v", "error", "-y", ...(await hardwareDecode(tools)), "-i", file,
     "-map", "0:v:0", "-map", "0:a?",
     "-vf", `fps=${fps}`, "-fps_mode", "cfr", "-r", fps,
     "-c:v", "libx264", "-preset", opts.preset ?? "fast", "-crf", String(opts.crf ?? 18), "-pix_fmt", "yuv420p",

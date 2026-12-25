@@ -8,7 +8,7 @@ export const REVIEW_BELOW = 0.6;
 export const MIN_PAUSE_CUT_SEC = 0.5;
 
 export interface PlanWarning {
-  code: "story_order" | "unreliable_time" | "not_transcribed" | "over_target" | "pause_not_found" | "no_music" | "music_repeats";
+  code: "story_order" | "unreliable_time" | "not_transcribed" | "over_target" | "pause_not_found" | "no_music" | "music_repeats" | "not_chosen";
   message: string;
 }
 

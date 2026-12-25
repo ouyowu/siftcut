@@ -9,7 +9,7 @@ import { CUT_PLAN_FILE, checkCutPlan } from "../plan/index.ts";
 import type { CutPlan } from "../plan/schema.ts";
 import { REVIEW_DIR, reviewCopyPath } from "../paths.ts";
 import { manifestDir, readManifest } from "../scan.ts";
-import { resolveToolPaths, type ToolPaths } from "../tools.ts";
+import { hardwareDecode, resolveToolPaths, type ToolPaths } from "../tools.ts";
 import { mapLimit, run } from "../util/exec.ts";
 import { reviewModel } from "./model.ts";
 
@@ -85,7 +85,7 @@ export async function makeReviewCopies(manifestPath: string, o: ReviewCopiesOpti
         // A keyframe every half second, so the page can jump to any line at once. cwd: the LUT is passed by bare name.
         await run(
           tools.ffmpeg,
-          ["-nostdin", "-v", "error", "-y", "-i", m.path, "-map", "0:v:0", "-map", "0:a:0?", "-vf", video.join(","), "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-g", "15",
+          ["-nostdin", "-v", "error", "-y", ...(await hardwareDecode(tools)), "-i", m.path, "-map", "0:v:0", "-map", "0:a:0?", "-vf", video.join(","), "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-g", "15",
             "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", tmp],
           { cwd: lutDir },
         );

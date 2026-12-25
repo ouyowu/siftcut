@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getClip, getPlanMaterial, getProject, saveClipSummary, saveDirection, type Direction } from "../src/director/index.ts";
 import { BED_GAIN_DB } from "../src/director/compile.ts";
 import { REVIEW_DIR, reviewCopyPath } from "../src/paths.ts";
@@ -11,6 +11,7 @@ import { DROP_KINDS, dropClassifier } from "../src/export/review.ts";
 import { exportCutPlan } from "../src/export/index.ts";
 import { createCutPlan, readCutPlan, type CutPlan } from "../src/plan/index.ts";
 import { createEditBrief, writeEditBrief } from "../src/presets/index.ts";
+import type { Manifest } from "../src/manifest/schema.ts";
 import { scanFolder } from "../src/scan.ts";
 import { TranscriptSchema, type Transcript } from "../src/transcribe/schema.ts";
 import { framesToSeconds, toNumber } from "../src/time/rational.ts";
@@ -29,15 +30,23 @@ const SENTENCES: Record<string, S[]> = {
 
 let workDir: string;
 let manifestPath: string;
+// Scanned once; every test gets its own copy.
+let scanned: string;
+beforeAll(async () => {
+  scanned = await mkdtemp(join(tmpdir(), "siftcut-director-scan-"));
+  await scanFolder(FOOTAGE_DIR, { workDir: scanned });
+});
+afterAll(() => rm(scanned, { recursive: true, force: true }));
 beforeEach(async () => {
   workDir = await mkdtemp(join(tmpdir(), "siftcut-director-"));
-  const scan = await scanFolder(FOOTAGE_DIR, { workDir });
-  manifestPath = scan.manifestPath;
+  await cp(scanned, workDir, { recursive: true });
+  manifestPath = join(workDir, "manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Manifest;
   // Three usable clips and the rejected ones are enough.
-  const clips = scan.manifest.clips.filter((c) => [TALK, OTHER, SILENT].includes(c.id) || c.status === "rejected");
+  const clips = manifest.clips.filter((c) => [TALK, OTHER, SILENT].includes(c.id) || c.status === "rejected");
   await mkdir(join(workDir, "transcripts"));
   for (const clip of clips) if (SENTENCES[clip.id]) clip.transcript = `transcripts/${clip.id}.json`;
-  await writeFile(manifestPath, JSON.stringify({ ...scan.manifest, clips }));
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, clips }));
   for (const id of Object.keys(SENTENCES)) await writeTranscript(id, SENTENCES[id]!);
   await writeEditBrief(manifestPath, createEditBrief("explainer", { topic: "t", audience: "beginner" }));
 });
@@ -225,11 +234,18 @@ describe("the director's cut", () => {
     expect(trimmed.problems).toEqual([]);
     expect(trimmed.plan!.segments[1]).toMatchObject({ sentenceIds: ["s3"], start: 5, end: 8.5, asShot: true });
     const cut = await saveDirection(manifestPath, { ...DIRECTION, keep: [{ ...keep[1]!, start: 5, end: 9.5 }] }, { checkOnly: true });
-    expect(cut.problems.map((p) => p.message)).toContainEqual("5–9.5 cuts into s3, spoken at 9–10: start and end the range outside it or in one of its pauses, or leave it out");    // It may run over a line the summary leaves out (s2, "Sorry."; on real footage whisper's 0.02 s inventions), and a
+    expect(cut.problems.map((p) => p.message)).toContainEqual("5–9.5 cuts into s3, spoken at 9–10: start and end the range outside it or in one of its pauses, or leave it out");
+    // It may run over a line the summary leaves out (s2, "Sorry."; on real footage whisper's 0.02 s inventions), and a
     // muted range over any line: the validator agrees with the compiler (REPORT-3 §2.3).
     const over = await saveDirection(manifestPath, { ...DIRECTION, keep: [DIRECTION.keep[0]!, { ...keep[1]!, start: 3.5, end: 10 }], keepPauses: [] }, { checkOnly: true });
     expect(over.problems).toEqual([]);
     expect(over.plan!.segments[1]).toMatchObject({ sentenceIds: ["s3"], start: 3.5, end: 10, asShot: true });
+    // Over nothing but what the summary left out (engine noise written as words), wherever it starts and ends.
+    const s2 = (await loadReview(manifestPath)).context.transcripts.get(TALK)!.sentences[1]!;
+    const noise = { clipId: TALK, start: s2.speechStart + 0.1, end: s2.speechEnd + 1, reason: "The view.", confidence: 0.8 };
+    const view = await saveDirection(manifestPath, { ...DIRECTION, keep: [...DIRECTION.keep, noise] }, { checkOnly: true });
+    expect(view.problems).toEqual([]);
+    expect(view.plan!.segments.at(-1)).toMatchObject({ clipId: TALK, sentenceIds: [], asShot: true });
     const quiet = { clipId: TALK, start: 0.5, end: 5, reason: "The room.", confidence: 0.8, muted: true };
     const muted = await saveDirection(manifestPath, { ...DIRECTION, keep: [...DIRECTION.keep, quiet], dropped: [{ clipId: OTHER, reason: "Not needed." }] }, { replace: true });
     expect(muted.problems).toEqual([]);
@@ -403,6 +419,18 @@ describe("the director's cut", () => {
     expect(readFileSync(join(workDir, "export", "decisions.md"), "utf8")).toContain(`| 0:${(sec(piece.offset) + 2.5).toFixed(1).padStart(4, "0")} | The ling`);
   }, 180_000);
 
+  it("leaves out what nobody mentioned, and names it", async () => {
+    const { plan, problems, warnings } = await saveDirection(manifestPath, { ...DIRECTION, dropped: [] }, { checkOnly: true });
+    expect(problems).toEqual([]);
+    const said = warnings.find((w) => w.code === "not_chosen")!.message;
+    expect(said).toMatch(/neither kept nor in dropped/);
+    const auto = plan!.dropped.filter((d) => d.reason === "Usable, not chosen for this cut.");
+    expect(auto.length).toBeGreaterThan(0);
+    for (const d of auto) expect(said).toContain(d.clipId);
+    // Everything mentioned: nothing to say.
+    expect((await saveDirection(manifestPath, DIRECTION, { checkOnly: true })).warnings.map((w) => w.code)).not.toContain("not_chosen");
+  });
+
   it("is not written while it has problems", async () => {
     const k = { reason: "x", confidence: 0.9 };
     const problems = async (keep: Direction["keep"], more: Partial<Direction> = {}) => (await saveDirection(manifestPath, { ...DIRECTION, ...more, keep })).problems.map((p) => `${p.at}: ${p.message}`).join();
@@ -411,8 +439,7 @@ describe("the director's cut", () => {
     expect(await problems([{ clipId: TALK, sentenceIds: ["s1", "s3"], ...k }])).toContain("not next to each other");
     expect(await problems([{ clipId: TALK, sentenceIds: ["s4"], start: 1, ...k }])).toContain("leave out start and end");
     expect(await problems([{ clipId: SILENT, ...k }])).toContain("needs sentenceIds, or start and end");
-    expect(await problems([{ clipId: TALK, start: 0.5, end: 2, ...k }])).toContain("cuts into s1");
-    expect(await problems(DIRECTION.keep, { dropped: [] })).toMatch(/s1 is neither kept nor dropped/);
+    expect(await problems([{ clipId: TALK, start: 0.5, end: 2, ...k }])).toMatch(/segments\[0\] \(\S+ 0\.5–2\): cuts into s1/); // a real line, left out or not
     expect(await problems([{ ...DIRECTION.keep[0]!, alternatives: [{ clipId: OTHER, sentenceIds: ["s7"] }] }])).toContain("no sentence s7");
     expect(existsSync(join(workDir, "cut_plan.json"))).toBe(false);
   });

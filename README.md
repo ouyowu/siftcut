@@ -322,7 +322,9 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
 - Log footage whose files do not say which log it is (DJI Pocket 3 files all say Rec.709, even when they look flat) gets no LUT until you name the format: `export` says which clips, once per camera.
 - Speed: on the Japan trip above (200 clips, 84 minutes) on the test Mac, `scan` took 23.5 minutes and Mandarin
   `transcribe` 16 minutes. On an Apple M5 Pro, 50 4K clips (7.25 GB, 16.5 minutes) went from `scan` to `export` in
-  5 minutes 42 seconds. Not measured on other machines yet.
+  5 minutes 42 seconds. Since then SiftCut decodes on the Mac's media engine, with the same measurements and the same
+  preview frames: on six 4K clips `scan` went from 54 to 15 seconds, and an 8-shot `export` from 37 to 24. The whole
+  trips were not timed again, and nothing on other machines yet.
 
 ## Docs
 

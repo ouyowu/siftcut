@@ -204,7 +204,7 @@ function cutawaySection(plan: CutPlan, ctx: PlanContext, positions: number[]): s
 
 /**
  * Shots the AI director tagged that are not mostly speech, by framing (wide first), each with its place in the cut or
- * "not used": cutaways to choose from. Empty without tags.
+ * "over a line" (a cutaway) or "not used": cutaways to choose from. Empty without tags.
  */
 function brollSection(plan: CutPlan, ctx: PlanContext, positions: number[], shots: ReadonlyMap<string, ClipSummary["shots"]> | undefined): string[] {
   // A shot is a cutaway unless someone talks through most of it (to the camera): from its first spoken word to its
@@ -220,7 +220,8 @@ function brollSection(plan: CutPlan, ctx: PlanContext, positions: number[], shot
       .map((shot) => {
         const i = plan.segments.findIndex((s) => s.clipId === clip.id && s.end > shot.start && s.start < shot.end);
         const s = plan.segments[i];
-        const at = s && positions[i] !== undefined ? positions[i]! + Math.max(0, shot.start - s.start) : null;
+        const over = plan.cutaways?.some((c) => c.clipId === clip.id && c.end > shot.start && c.start < shot.end);
+        const at = s && positions[i] !== undefined ? clock(positions[i]! + Math.max(0, shot.start - s.start)) : over ? "over a line" : "not used";
         return { clip, shot, at };
       }),
   );
@@ -233,7 +234,7 @@ function brollSection(plan: CutPlan, ctx: PlanContext, positions: number[], shot
     "",
     "| Framing | Clip | Source | In the cut | Subject · action |",
     "|---|---|---|---|---|",
-    ...rows.map(({ clip, shot, at }) => `| ${shot.framing} | ${cell(clip.relPath, 40)} | ${clock(shot.start)}–${clock(shot.end)} | ${at === null ? "not used" : clock(at)} | ${cell(`${shot.subject}${shot.action ? ` · ${shot.action}` : ""}`, 120)} |`),
+    ...rows.map(({ clip, shot, at }) => `| ${shot.framing} | ${cell(clip.relPath, 40)} | ${clock(shot.start)}–${clock(shot.end)} | ${at} | ${cell(`${shot.subject}${shot.action ? ` · ${shot.action}` : ""}`, 120)} |`),
     "",
   ];
 }
