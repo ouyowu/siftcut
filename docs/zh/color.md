@@ -39,7 +39,7 @@ siftcut color balance <素材文件夹>      # 在 `color detect` 之后；最�
 1. **你指定的**：`--clip "C0001.MP4=sony-slog3-sgamut3cine"`（单条素材）
 2. **文件自己写明的**：索尼会在文件和旁边的 `C0001M01.XML` 里写明伽马和色域；HLG、HDR10 会写在视频流的标记里
 3. **按机型的规则**：`--camera "ILCE-7SM3=sony-slog3-sgamut3cine"`，同一台相机拍的素材都按这个处理
-4. **看画面**：画面发灰、没有纯黑纯白、颜色淡的，判为"像 Log"。**这一条只用来提醒，不会自己决定是哪种 Log**，会让你指定。
+4. **看画面**：画面发灰、没有纯黑纯白、颜色淡的，并且同一台相机过半的片段都这样，才判为"像 Log"（普通片段里夹几段发灰的，当作画面本来就灰）。**这一条只用来提醒，不会自己决定是哪种 Log**，会让你指定。
 
 规则会记在 `color.json` 里，下次运行不用重输。大疆、佳能、松下等相机，文件里通常不写明用的是哪种 Log，需要你按机型指定一次。
 
@@ -69,7 +69,7 @@ siftcut color profiles --lang zh
 
 - **公式**：按厂商公开发表的数学公式换算，不依赖任何第三方 LUT。
 - **需官方 LUT**：厂商没有公开公式（比如大疆 D-Log M），请到厂商官网下载官方的 Log 转 Rec.709 LUT，然后用 `--official-lut "dji-dlog-m=下载的文件.cube"` 告诉 SiftCut。SiftCut 先套官方 LUT，再叠你选的风格。
-  有一批 200 段 Osmo Pocket 3 素材，色彩标签和大疆自己的元数据全写 Rec.709，但其中 171 段画面偏灰像 Log（多半是 D-Log M），所以 SiftCut 分不出是哪种格式。这时 `export` 每台相机提示一次，这些片段按原样显示，直到你说明是哪种，比如 `siftcut color detect <素材文件夹> --camera "DJI OsmoPocket3=dji-dlog-m" --official-lut "dji-dlog-m=<大疆的 LUT>.cube"`。
+  大疆的文件即使用 D-Log M 拍，色彩标签也写 Rec.709，SiftCut 从文件里分不出来。某台相机的片段看着像 Log 时，`export` 每台相机提示一次，这些片段按原样显示，直到你说明是哪种，比如 `siftcut color detect <素材文件夹> --camera "DJI OsmoPocket3=dji-dlog-m" --official-lut "dji-dlog-m=<大疆的 LUT>.cube"`。
 
 ## 风格
 
@@ -100,7 +100,7 @@ siftcut color looks --lang zh
   siftcut color compare siftcut.cube 索尼官方.cube
   ```
 - 真实素材只验证过大疆 Pocket 的 HLG（和一部成片、Apple VideoToolbox 对比；还没和达芬奇对比）。Log 素材还没在真实相机上验证过。上手的第一件事：用你自己的素材跑 `color apply`，看前后对比图，再和官方 LUT 比一比。
-- "像 Log"的判断阈值只在合成素材上调过，阴天、雾天的普通画面可能被误判成 Log。所以它只提醒，不做决定。
+- "像 Log"的判断在 2026-12-25 重新定过：旧规则在 424 段有正常黑位或按普通颜色拍的素材（大疆、iPhone）里标了 383 段。现在只要有一处比任何公开 Log 曲线能记录的都暗，或有一处颜色很浓，就不算 Log。这 424 段单看每一段还剩 36 段误报（其中 35 段来自同一种相机），把同一台相机的片段放在一起看之后为 0；把其中 43 段换算成 S-Log3、LogC3、C-Log3、D-Log，仍能认出 42 或 43 段。真实的 Log 素材没有测过，D-Log M 也没有（公式未公开）。同一台相机既拍 Log 又拍普通颜色、Log 不过半时不会提示，请用 `--clip` 指定。以前做的项目要重跑一次 `siftcut color detect`。
 
 ## HLG / HDR10 的转换（和 Log 分开）
 

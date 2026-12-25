@@ -39,7 +39,7 @@ From most to least reliable:
 1. **What you specify**: `--clip "C0001.MP4=sony-slog3-sgamut3cine"` (one clip)
 2. **What the file states**: Sony writes the gamma and gamut into the file and into the `C0001M01.XML` next to it. HLG and HDR10 are flagged in the video stream's metadata.
 3. **A rule per camera model**: `--camera "ILCE-7SM3=sony-slog3-sgamut3cine"`. All clips from that camera are treated this way.
-4. **What the image looks like**: an image that is grey, with no true black or white and weak colours, is marked "looks like log". **This is only a hint. It never decides which log format a clip is.** It asks you to specify one.
+4. **What the image looks like**: an image that is grey, with no true black or white and weak colours, is marked "looks like log", if more than half of the camera's clips look that way (a few flat clips among ordinary ones are taken as flat scenes). **This is only a hint. It never decides which log format a clip is.** It asks you to specify one.
 
 Rules are saved in `color.json`, so you don't need to type them again next time. DJI, Canon, Panasonic and other cameras usually don't state the log format in the file. Specify it once per camera model.
 
@@ -69,7 +69,7 @@ siftcut color profiles
 
 - **Formula**: converted with the maths the manufacturer has published. No third-party LUT is involved.
 - **Needs official LUT**: the manufacturer has not published a formula (for example DJI D-Log M). Download the official log-to-Rec.709 LUT from the manufacturer's website, then tell SiftCut where it is with `--official-lut "dji-dlog-m=downloaded-file.cube"`. SiftCut applies the official LUT first, then your chosen look.
-  On one shoot all 200 Osmo Pocket 3 files said Rec.709, in their colour tags and DJI's own metadata, though 171 looked flat like log (D-Log M, most likely), so SiftCut cannot tell which format they are. `export` then warns once per camera and leaves those clips as recorded until you say which, e.g. `siftcut color detect <folder> --camera "DJI OsmoPocket3=dji-dlog-m" --official-lut "dji-dlog-m=<DJI's LUT>.cube"`.
+  DJI files say Rec.709 in their colour tags even when shot in D-Log M, so SiftCut cannot tell from the file. When a camera's clips look like log, `export` warns once per camera and leaves them as recorded until you say which format it is, e.g. `siftcut color detect <folder> --camera "DJI OsmoPocket3=dji-dlog-m" --official-lut "dji-dlog-m=<DJI's LUT>.cube"`.
 
 ## Looks
 
@@ -100,7 +100,7 @@ The looks are deliberately restrained. They are a starting point for a colourist
   siftcut color compare siftcut.cube sony-official.cube
   ```
 - The only real footage it has been checked on is HLG from a DJI Pocket (compared with a finished film and Apple VideoToolbox; not yet compared with DaVinci Resolve). Log footage has not been verified on a real camera yet. The first thing to do: run `color apply` on your own footage, look at the before|after previews, then compare with the official LUT.
-- The thresholds for "looks like log" were tuned on synthetic footage only. Normal footage shot on an overcast or foggy day may be mistaken for log. That is why it only gives a hint and decides nothing.
+- "Looks like log" was reset on 2026-12-25: the old rule marked 383 of 424 clips that hold ordinary black or were shot in normal colour (DJI, iPhone). Now one spot darker than any published log curve can record, or one strong colour, rules log out. Of those 424 clips 36 are still marked on their own (35 of them from one camera model), and none once each camera's clips are looked at together; of 43 of them converted to S-Log3, LogC3, C-Log3 and D-Log, 42 or 43 are still found. Real log footage has not been tested, nor D-Log M, whose formula is not published. A camera used for both log and normal colour, log in half its clips or fewer, gets no hint: name those clips with `--clip`. Run `siftcut color detect` again on projects made before.
 
 ## HLG / HDR10 conversion (separate from log)
 

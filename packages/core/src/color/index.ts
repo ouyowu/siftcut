@@ -13,7 +13,7 @@ export type { Look, LookParams } from "./looks.ts";
 export { buildLut, buildEncodeLut, sampleLut, formatCube, parseCube, readCube, writeCube, compareLuts, sceneLinearFn } from "./lut.ts";
 export type { Lut3D, SignalRange, BuildLutOptions, LutDifference } from "./lut.ts";
 export * from "./schema.ts";
-export { COLOR_PLAN_FILE, detectColor, readColorPlan, probeColor, readSonyMeta, profileFromMetadata, measureFlatness, looksLikeLog, LOG_LOOK_THRESHOLDS } from "./detect.ts";
+export { COLOR_PLAN_FILE, detectColor, readColorPlan, probeColor, readSonyMeta, profileFromMetadata, measureFlatness, looksLikeLog, cameraLooksLog, LOG_LOOK_THRESHOLDS } from "./detect.ts";
 export type { DetectOptions, StreamColor, SonyMeta, Flatness } from "./detect.ts";
 export { applyColor, lutFileName } from "./apply.ts";
 export type { ApplyColorOptions, ApplyColorResult, LutGroup } from "./apply.ts";

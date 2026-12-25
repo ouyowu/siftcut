@@ -9,17 +9,20 @@ import {
   CURVE_BREAKS,
   GAMUTS,
   INPUT_PROFILES,
+  LOG_LOOK_THRESHOLDS,
   LOOKS,
   applyColor,
   applyLook,
   buildEncodeLut,
   buildLut,
+  cameraLooksLog,
   compareLuts,
   detectColor,
   formatCube,
   getLook,
   hdrToRec709,
   hlgSceneToRec709,
+  looksLikeLog,
   makeDisplayTransform,
   parseCube,
   profileFromMetadata,
@@ -287,6 +290,37 @@ describe("detect and apply on clips", () => {
     expect(by("plain.mp4")).toMatchObject({ profile: "rec709", source: "default", looksLog: false });
     expect(by("mystery_log.mp4")).toMatchObject({ profile: null, source: "unknown", looksLog: true });
   });
+
+  it("tells ordinary footage from log by its darkest spot and strongest colour, and by the camera's other clips", async () => {
+    // The overall values of a real Osmo Nano clip shot in normal colour; the extremes are chosen within what such clips measured.
+    const flat = { lowLuma: 47, highLuma: 181, saturation: 20.6 };
+    expect(looksLikeLog({ ...flat, darkest: 19, maxSaturation: 40 })).toBe(false);
+    expect(looksLikeLog({ ...flat, darkest: 28, maxSaturation: 69 })).toBe(false);
+    expect(looksLikeLog({ ...flat, darkest: 24, maxSaturation: 20 })).toBe(true);
+    // The darkest limit is below what every published log curve writes for black, on the 8-bit legal scale.
+    for (const p of INPUT_PROFILES.filter((p) => p.support === "formula" && p.curve && !/hlg|pq/.test(p.id))) {
+      const c = CURVES[p.curve!];
+      const black = c.encode(0);
+      expect((c.signal === "cv" ? black * 1023 / 4 : 16 + 219 * black), p.id).toBeGreaterThan(LOG_LOOK_THRESHOLDS.minDarkest);
+    }
+    expect(cameraLooksLog([true, false, false])).toBe(false);
+    expect(cameraLooksLog([true, false])).toBe(false);
+    expect(cameraLooksLog([true, true, false])).toBe(true);
+  });
+
+  it("takes one flat clip among a camera's ordinary ones as a flat scene", async () => {
+    const shoot = join(dir, "shoot");
+    await mkdir(shoot);
+    const tag = (from: string, to: string) =>
+      execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(footage, from), "-c", "copy", "-movflags", "use_metadata_tags", "-metadata", "make=Test", "-metadata", "model=Cam", join(shoot, to)]);
+    tag("mystery_log.mp4", "a.mp4");
+    tag("plain.mp4", "b.mp4");
+    tag("plain.mp4", "c.mp4");
+    const scan = await scanFolder(shoot, { workDir: join(dir, "shoot-work") });
+    const { plan } = await detectColor(scan.manifestPath);
+    expect(plan.clips.map((c) => [c.camera, c.profile, c.looksLog])).toEqual(Array(3).fill(["Test Cam", "rec709", false]));
+    expect(plan.clips[0]!.evidence.join()).toContain("flat scene, not log");
+  }, 120_000);
 
   it("keeps rules between runs and applies them", async () => {
     await detectColor(manifestPath, { clipRules: { "mystery_log.mp4": "sony-slog3-sgamut3cine" }, look: "cinematic" });

@@ -86,34 +86,52 @@ export interface Flatness {
   lowLuma: number;
   highLuma: number;
   saturation: number;
+  /** Darkest and most colourful spot (1/128 of the width) in any of the frames. */
+  darkest: number;
+  maxSaturation: number;
 }
 
-/** Median 10th/90th percentile luma and mean saturation (8-bit) over a few sampled frames. */
+/** Over a few sampled frames, 8-bit: median 10th/90th percentile luma and mean saturation, and the extremes. */
 export async function measureFlatness(clip: Pick<Clip, "file" | "durationSec">, tools: Pick<ToolPaths, "ffmpeg">): Promise<Flatness | null> {
   const samples: Flatness[] = [];
   for (const at of [0.25, 0.5, 0.75]) {
     const r = await run(
       tools.ffmpeg,
-      ["-v", "error", "-ss", (clip.durationSec * at).toFixed(3), "-i", clip.file, "-frames:v", "1", "-vf", "scale=256:-2,format=yuv420p,signalstats,metadata=print:file=-", "-f", "null", "-"],
+      // Area averaging: noise and sharpening halos would otherwise set the darkest spot.
+      ["-v", "error", "-ss", (clip.durationSec * at).toFixed(3), "-i", clip.file, "-frames:v", "1", "-vf", "scale=128:-2:flags=area,format=yuv420p,signalstats,metadata=print:file=-", "-f", "null", "-"],
       { check: false },
     );
     const get = (k: string) => Number(new RegExp(`lavfi\\.signalstats\\.${k}=(\\S+)`).exec(r.stdout)?.[1]);
-    const s = { lowLuma: get("YLOW"), highLuma: get("YHIGH"), saturation: get("SATAVG") };
+    const s = { lowLuma: get("YLOW"), highLuma: get("YHIGH"), saturation: get("SATAVG"), darkest: get("YMIN"), maxSaturation: get("SATMAX") };
     if (Object.values(s).every(Number.isFinite)) samples.push(s);
   }
   if (!samples.length) return null;
   const med = (xs: number[]) => xs.sort((a, b) => a - b)[xs.length >> 1]!;
-  return { lowLuma: med(samples.map((s) => s.lowLuma)), highLuma: med(samples.map((s) => s.highLuma)), saturation: med(samples.map((s) => s.saturation)) };
+  return {
+    lowLuma: med(samples.map((s) => s.lowLuma)),
+    highLuma: med(samples.map((s) => s.highLuma)),
+    saturation: med(samples.map((s) => s.saturation)),
+    darkest: Math.min(...samples.map((s) => s.darkest)),
+    maxSaturation: Math.max(...samples.map((s) => s.maxSaturation)),
+  };
 }
 
 /**
- * Log footage straight out of camera is flat: no deep blacks, no bright whites, washed-out colour.
- * Thresholds are on 8-bit legal-range values and were set on synthetic footage; check them on real clips.
- * Dull Rec.709 footage (fog, overcast) can trip this, which is why it is only a hint.
+ * Log footage straight out of camera is flat: no deep blacks, no bright whites, washed-out colour. The published log
+ * curves record black at 23.7 or higher (S-Log3, LogC3, D-Log: code 95 of 1023), so one spot darker than that in any
+ * frame rules log out; Rec.709 black is 16. `minLowLuma`, `maxHighLuma` and `maxSaturation` alone marked 383 of 424
+ * ordinary DJI and iPhone clips (2026-12-25). 36 of them still look like log on their own: see `cameraLooksLog`.
  */
-export const LOG_LOOK_THRESHOLDS = { minLowLuma: 30, maxHighLuma: 215, maxSaturation: 30 };
+export const LOG_LOOK_THRESHOLDS = { minLowLuma: 30, maxHighLuma: 215, maxSaturation: 30, minDarkest: 23, maxPeakSaturation: 50 };
 export const looksLikeLog = (f: Flatness) =>
-  f.lowLuma >= LOG_LOOK_THRESHOLDS.minLowLuma && f.highLuma <= LOG_LOOK_THRESHOLDS.maxHighLuma && f.saturation <= LOG_LOOK_THRESHOLDS.maxSaturation;
+  f.lowLuma >= LOG_LOOK_THRESHOLDS.minLowLuma &&
+  f.highLuma <= LOG_LOOK_THRESHOLDS.maxHighLuma &&
+  f.saturation <= LOG_LOOK_THRESHOLDS.maxSaturation &&
+  f.darkest >= LOG_LOOK_THRESHOLDS.minDarkest &&
+  f.maxSaturation <= LOG_LOOK_THRESHOLDS.maxPeakSaturation;
+
+/** A camera set to log records all its clips flat, so a few flat ones among ordinary ones are flat scenes, not log. */
+export const cameraLooksLog = (looks: readonly boolean[]) => looks.filter(Boolean).length * 2 > looks.length;
 
 export interface DetectOptions {
   look?: string;
@@ -147,20 +165,29 @@ export async function detectColor(manifestPath: string, o: DetectOptions = {}): 
   const clips = manifest.clips.filter((c) => c.status === "candidate" && c.video);
   emit({ type: "stage", stage: "color", message: `${clips.length} clips` });
   let done = 0;
-  const results = await mapLimit(clips, o.concurrency ?? 4, async (clip): Promise<ColorClip> => {
+  const measured = await mapLimit(clips, o.concurrency ?? 4, async (clip) => {
     const stream = await probeColor(clip.file, tools);
     const sony = await readSonyMeta(clip.file).catch(() => null);
-    const camera = sony?.model ?? stream.camera;
     const flat = await measureFlatness(clip, tools);
-    const looksLog = flat ? looksLikeLog(flat) : null;
+    emit({ type: "progress", stage: "color", done: ++done, total: clips.length, item: clip.relPath });
+    return { clip, stream, camera: sony?.model ?? stream.camera, meta: profileFromMetadata(stream, sony), flat };
+  });
+  // Only clips whose file does not name its profile say what the camera was set to.
+  const byCamera = new Map<string, boolean[]>();
+  for (const m of measured) if (m.camera && m.flat && !m.meta) byCamera.set(m.camera, [...(byCamera.get(m.camera) ?? []), looksLikeLog(m.flat)]);
+
+  const results = measured.map(({ clip, stream, camera, meta, flat }): ColorClip => {
+    const flatLook = flat ? looksLikeLog(flat) : null;
+    const flatScene = flatLook === true && !meta && camera !== null && !cameraLooksLog(byCamera.get(camera)!);
+    const looksLog = flatScene ? false : flatLook;
     const evidence: string[] = [];
-    if (flat) evidence.push(`picture: shadows ${flat.lowLuma}, highlights ${flat.highLuma}, saturation ${flat.saturation.toFixed(1)} (8-bit)${looksLog ? " — flat, looks like log" : ""}`);
+    if (flat) evidence.push(`picture: shadows ${flat.lowLuma}, highlights ${flat.highLuma}, saturation ${flat.saturation.toFixed(1)}, darkest ${flat.darkest}, strongest colour ${flat.maxSaturation.toFixed(1)} (8-bit)${looksLog ? " — flat, looks like log" : ""}`);
+    if (flatScene) evidence.push("flat, but most clips from this camera are not: taken as a flat scene, not log");
     const prevClip = prev?.clips.find((c) => c.clipId === clip.id);
 
     let profile: string | null = null;
     let source: ColorClip["source"] = "unknown";
     let confidence = 0;
-    const meta = profileFromMetadata(stream, sony);
     const clipRule = clipRules[clip.id] ?? clipRules[clip.relPath];
     const camRule = camera ? cameraRules[camera] : undefined;
     if (clipRule) [profile, source, confidence] = [clipRule, "clip-rule", 1];
@@ -171,7 +198,6 @@ export async function detectColor(manifestPath: string, o: DetectOptions = {}): 
     if (camRule && source === "camera-rule") evidence.unshift(`rule for camera ${camera}`);
     if (!profile && looksLog) evidence.push("looks like log but the file does not say which: set a rule for this camera");
 
-    emit({ type: "progress", stage: "color", done: ++done, total: clips.length, item: clip.relPath });
     return {
       clipId: clip.id,
       relPath: clip.relPath,
