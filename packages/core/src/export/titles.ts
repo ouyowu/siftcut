@@ -151,12 +151,12 @@ export async function taiwanese(): Promise<(s: string) => string> {
   const { Converter } = await import("opencc-js");
   const convert = Converter({ from: "cn", to: "twp" });
   // Words said that OpenCC would swap for another word rather than write in Traditional: kept as said (EP2: the
-  // speaker said 性能, twp made it 效能).
-  return (s) => s.split(KEEP_WORDS).map((part, i) => (i % 2 ? part : convert(part))).join("");
+  // speaker said 性能, twp made it 效能; a guide's 性价比 became 價效比).
+  return (s) => s.split(/(性能|性价比)/).map((part, i) => (i % 2 ? KEEP_WORDS[part as keyof typeof KEEP_WORDS] : convert(part))).join("");
 }
 
-/** Words `taiwanese` keeps as they are (each the same in both scripts). */
-const KEEP_WORDS = /(性能)/;
+/** Words `taiwanese` only writes in Traditional. */
+const KEEP_WORDS = { 性能: "性能", 性价比: "性價比" };
 
 export interface Cue {
   start: number;
@@ -383,8 +383,11 @@ const TURN = ["yellow", "pink", "orange", "green"] as const;
 const DEFAULT_FONT = "PingFang SC";
 /** A highlighted word's size against the rest of its subtitle. */
 const HIGHLIGHT_SCALE = 1.3;
-/** Size and height above the frame's centre, in % of its height: clear of faces at the top, subtitles at the bottom. */
-const LAYOUT: Record<Title["kind"] | "subtitle", { size: number; y: number }> = { place: { size: 5.2, y: 36 }, emphasis: { size: 7, y: 25 }, reaction: { size: 7, y: 25 }, subtitle: { size: 4.6, y: -39 } };
+/**
+ * Size and height above the frame's centre, in % of its height: titles at the top (at 25 a reaction lay over the eyes of
+ * a speaker the picture was pushed in on), subtitles at the bottom. One title shows at a time.
+ */
+const LAYOUT: Record<Title["kind"] | "subtitle", { size: number; y: number }> = { place: { size: 5.2, y: 36 }, emphasis: { size: 7, y: 36 }, reaction: { size: 7, y: 36 }, subtitle: { size: 4.6, y: -39 } };
 
 /** A subtitle's text split at its highlighted words. */
 function runsOf(text: string, highlight: readonly string[]): TimelineCaption["runs"] {

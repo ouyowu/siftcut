@@ -10,6 +10,7 @@ vitest when SIFTCUT_FCPXML_DTD names the file.
     .venv-ref/bin/python -I scripts/reference/check_exports.py <FCPXMLv1_10.dtd> <files or folders...>
 """
 
+import re
 import subprocess
 import sys
 from urllib.parse import unquote
@@ -19,6 +20,8 @@ import opentimelineio as otio
 
 
 def check_fcpxml(path, dtd):
+    version = re.search(r'<fcpxml version="1\.(\d+)"', path.read_text()).group(1)
+    dtd = re.sub(r"v1_\d+", f"v1_{version}", dtd)  # 1.11 with HDR clips: its DTD is next to 1.10's
     r = subprocess.run(["xmllint", "--noout", "--nonet", "--dtdvalid", dtd, str(path)], capture_output=True, text=True)
     return None if r.returncode == 0 else r.stderr.strip()
 

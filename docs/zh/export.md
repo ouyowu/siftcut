@@ -13,7 +13,7 @@ siftcut export     <素材文件夹>
 | 文件 | 用途 |
 |---|---|
 | `preview.mp4` | 直接看粗剪效果。**画质低，不能当成片** |
-| `timeline.fcpxml` | FCPXML 1.10，**优先用它**导入达芬奇 |
+| `timeline.fcpxml` | FCPXML 1.10（剪辑里有 HDR 片段时是 1.11），**优先用它**导入达芬奇 |
 | `timeline.otio` | OpenTimelineIO，FCPXML 导入有问题时再用 |
 | `timeline.xml` | Final Cut Pro 7 XML，**给 Premiere Pro 用**（Premiere 读不了 FCPXML 和 OTIO） |
 | `timeline-markers.edl` / `rejects-markers.edl` | 两条时间线上的标记（每段为什么留下，带颜色），给不读 FCPXML 标记的达芬奇用，见下文 |
@@ -41,7 +41,7 @@ siftcut export     <素材文件夹>
 
 ## 在 Final Cut Pro 里打开
 
-`timeline.fcpxml` 就是 Final Cut Pro 自己的格式（FCPXML 1.10）：文件 → 导入 → XML…。2026-12-17 导入过 Final Cut Pro 13.0.1：一条混剪、一条口播都没看到警告；从 Final Cut 再导出 XML 对比，片段、叠化、标记、缩放和音量关键帧都在原位。那次导入时，本该静音的镜头放出了现场声：Final Cut 不认"只要画面"的标记（`srcEnable`）。现在这些镜头的音量写成 −96 dB，用七段素材的测试文件导入再导出，Final Cut 保留了这个音量；想用某个镜头的现场声，把它的音量调回来就行。2026-12-23 用一条 60 秒、27 个镜头的混剪从导入走到导出 1080p 成片：没有警告，音乐底下没有现场声（在导出的成片里测量，没有人听过），画面和 SiftCut 预览一致（每个镜头比对一帧）。Final Cut 导入时把 HLG 片段设成不做颜色转换，文件里也不带 LUT，所以 HLG 和 Log 素材的颜色要自己检查。
+`timeline.fcpxml` 就是 Final Cut Pro 自己的格式（FCPXML 1.10；剪辑里有 HDR 片段时是 1.11）：文件 → 导入 → XML…。2026-12-17 导入过 Final Cut Pro 13.0.1：一条混剪、一条口播都没看到警告；从 Final Cut 再导出 XML 对比，片段、叠化、标记、缩放和音量关键帧都在原位。那次导入时，本该静音的镜头放出了现场声：Final Cut 不认"只要画面"的标记（`srcEnable`）。现在这些镜头的音量写成 −96 dB，用七段素材的测试文件导入再导出，Final Cut 保留了这个音量；想用某个镜头的现场声，把它的音量调回来就行。2026-12-23 用一条 60 秒、27 个镜头的混剪从导入走到导出 1080p 成片：没有警告，音乐底下没有现场声（在导出的成片里测量，没有人听过），画面和 SiftCut 预览一致（每个镜头比对一帧）。2026-12-25 之前，HDR 片段（iPhone 的 HLG）在 Final Cut 里会严重过曝，因为它读 1.10 的文件时不转换颜色；改写成 1.11 后，同一个片段并排对比，颜色正常。1.11 的文件还没导进过达芬奇（达芬奇 21 列出了这个版本）。文件里不带 LUT，所以 Log 素材的颜色要自己检查。
 
 要把整个素材文件夹整理好交给别人，用 `siftcut organize <文件夹> --lang zh`，在工作目录里写出 `organize.fcpxml`：所有片段放在一个事件里，指向原片（不复制、不改动），并带上
 - 关键词，各自只覆盖它对应的那一段：每个场景拍的是什么、景别（来自 `siftcut tag`；场景里一半以上可用的帧意见一致才标），哪里有人说话（来自 `siftcut transcribe`），拍摄日期（优先用文件名里的日期，大疆和手机按当地时间写；没有时用文件的创建时间，那是 UTC），以及“晃动很大”的场景。Final Cut 会为每个关键词建一个关键词精选；

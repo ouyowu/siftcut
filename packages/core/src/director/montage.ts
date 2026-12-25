@@ -3,11 +3,12 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CONTENT_FILE, labelName, readContent, type Content } from "../content/index.ts";
 import { checkLessonIds, lessonsFor } from "../lessons/index.ts";
-import { buildContactSheet } from "../media/vision.ts";
+import { buildContactSheet, spread } from "../media/vision.ts";
 import { doubtedTurns, montageShots } from "../montage/index.ts";
 import { probeColor } from "../color/detect.ts";
 import { CUT_PLAN_FILE, loadContext, readCutPlan, sortClips } from "../plan/index.ts";
 import type { CutPlan } from "../plan/schema.ts";
+import type { Manifest } from "../manifest/schema.ts";
 import { validateCutPlan } from "../plan/validate.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 import { resolveToolPaths, type ToolPaths } from "../tools.ts";
@@ -21,6 +22,10 @@ import { resolveToolPaths, type ToolPaths } from "../tools.ts";
 export const MONTAGE_SHEET_DIR = "montage";
 const PER_SHEET = 40;
 const COLUMNS = 8;
+/** Candidate sheets are laid out as the catalog's: 3 candidates a row, 8 rows, three pictures each. */
+const CANDIDATES_PER_SHEET = 24;
+const PICTURES = 3;
+const TILE = { width: 240, height: 134 };
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
 async function montagePlan(manifestPath: string): Promise<CutPlan> {
@@ -31,22 +36,68 @@ async function montagePlan(manifestPath: string): Promise<CutPlan> {
   return plan;
 }
 
-const frameAt = (content: Content | null, clipId: string, time: number) =>
-  content?.clips.find((c) => c.clipId === clipId)?.frames.reduce<Content["clips"][number]["frames"][number] | undefined>((a, f) => (!a || Math.abs(f.time - time) < Math.abs(a.time - time) ? f : a), undefined);
+const nearest = <T extends { time: number }>(frames: T[], time: number) =>
+  frames.reduce<T | undefined>((a, f) => (!a || Math.abs(f.time - time) < Math.abs(a.time - time) ? f : a), undefined);
+
+const readTags = async (workDir: string) => (existsSync(join(workDir, CONTENT_FILE)) ? readContent(join(workDir, CONTENT_FILE)) : null);
 
 /**
- * The montage shot by shot, in cut order, with what the local model sees in each; the usable shots not in it (the
- * candidates); and contact sheets of the cut, PER_SHEET tiles each, left to right, top to bottom, one tile per shot.
+ * The usable shots not in the cut, in recording order, the doubtful ones last. Without those too short for any slot:
+ * 190 of 351 in a real folder were the odd second beside a swing of the camera.
+ */
+async function unusedShots(plan: CutPlan, manifest: Manifest, content: Content | null, tools: ToolPaths) {
+  const shortest = Math.min(...plan.segments.map((s) => s.end - s.start));
+  const turned = await doubtedTurns(manifest.clips, async (file) => (await probeColor(file, tools)).camera);
+  const pictured = manifest.clips.filter((c) => c.scenes.some((s) => s.frames.length));
+  const shots = montageShots(content, sortClips(pictured, "time").clips, turned)
+    .filter((c) => c.end - c.start >= shortest - 0.001 && !plan.segments.some((s) => s.clipId === c.clipId && s.start < c.end && c.start < s.end));
+  return [...shots.filter((c) => !c.flagged), ...shots.filter((c) => c.flagged)];
+}
+
+/**
+ * One contact sheet of the candidates, with what is known of each. The director chooses by the picture: by score alone,
+ * two recordings of a drone's goggles (0.98, readouts all over the picture) came before the good beach shots.
+ */
+export async function getCandidates(manifestPath: string, sheet: number, o: { tools?: Partial<ToolPaths>; lang?: "en" | "zh" } = {}) {
+  const workDir = manifestDir(manifestPath);
+  const manifest = await readManifest(manifestPath);
+  const tools = resolveToolPaths(o.tools);
+  const all = await unusedShots(await montagePlan(manifestPath), manifest, await readTags(workDir), tools);
+  const sheets = Math.ceil(all.length / CANDIDATES_PER_SHEET);
+  const page = all.slice((sheet - 1) * CANDIDATES_PER_SHEET, sheet * CANDIDATES_PER_SHEET);
+  if (!page.length) throw new Error(`There are ${sheets} sheets of candidates.`);
+  const images: string[] = [];
+  const candidates = page.map((c, i) => {
+    const frames = manifest.clips.find((x) => x.id === c.clipId)!.scenes.flatMap((s) => s.frames);
+    const inside = spread(frames.filter((f) => f.time >= c.start && f.time <= c.end), PICTURES);
+    // A piece between two thumbnails shows the clip's nearest one; its time tells.
+    const shown = inside.length ? inside : [nearest(frames, (c.start + c.end) / 2)!];
+    for (let k = 0; k < PICTURES; k++) images.push(join(workDir, shown[Math.min(k, shown.length - 1)]!.file));
+    return {
+      tile: i + 1, clipId: c.clipId, start: c.start, end: c.end, pictures: shown.map((f) => f.time), score: c.score,
+      framing: c.framing && labelName(c.framing, o.lang), tag: c.tag && labelName(c.tag, o.lang), ...(c.flagged && { doubt: c.flagged }),
+    };
+  });
+  const dir = join(workDir, MONTAGE_SHEET_DIR);
+  const path = join(dir, `candidates-${sheet}.jpg`);
+  // A folder of its own: clients ask for several sheets at once.
+  await buildContactSheet(images, path, 3 * PICTURES, join(dir, `.candidates-${sheet}`), tools, TILE);
+  return { sheet, sheets, candidates, path };
+}
+
+/**
+ * The montage shot by shot, in cut order, with what the local model sees in each; how many sheets of unused shots there
+ * are (getCandidates); and contact sheets of the cut, PER_SHEET tiles each, left to right, top to bottom, one tile per shot.
  */
 export async function getMontage(manifestPath: string, o: { tools?: Partial<ToolPaths>; lang?: "en" | "zh" } = {}) {
   const workDir = manifestDir(manifestPath);
   const plan = await montagePlan(manifestPath);
   const manifest = await readManifest(manifestPath);
-  const content = existsSync(join(workDir, CONTENT_FILE)) ? await readContent(join(workDir, CONTENT_FILE)) : null;
+  const content = await readTags(workDir);
   const name = (id: string | null | undefined) => (id ? labelName(id, o.lang) : null);
   let at = 0;
   const shots = plan.segments.map((s, index) => {
-    const f = frameAt(content, s.clipId, (s.start + s.end) / 2);
+    const f = nearest(content?.clips.find((c) => c.clipId === s.clipId)?.frames ?? [], (s.start + s.end) / 2);
     const shot = {
       index, clipId: s.clipId, start: s.start, end: s.end, cutAt: r3(at), sec: r3(s.end - s.start),
       framing: name(f?.framing.id), tags: f?.tags.map((t) => name(t.id)) ?? [],
@@ -55,12 +106,8 @@ export async function getMontage(manifestPath: string, o: { tools?: Partial<Tool
     at += s.end - s.start;
     return shot;
   });
-  const used = (clipId: string, start: number, end: number) => plan.segments.some((s) => s.clipId === clipId && s.start < end && start < s.end);
   const tools = resolveToolPaths(o.tools);
-  const turned = await doubtedTurns(manifest.clips, async (file) => (await probeColor(file, tools)).camera);
-  const candidates = montageShots(content, sortClips(manifest.clips, "time").clips, turned)
-    .filter((c) => !used(c.clipId, c.start, c.end))
-    .map((c) => ({ clipId: c.clipId, start: c.start, end: c.end, score: c.score, framing: name(c.framing), tag: name(c.tag), ...(c.flagged && { doubt: c.flagged }) }));
+  const unused = (await unusedShots(plan, manifest, content, tools)).length;
 
   const dir = join(workDir, MONTAGE_SHEET_DIR);
   const sheets: { path: string; shots: [number, number] }[] = [];
@@ -68,7 +115,7 @@ export async function getMontage(manifestPath: string, o: { tools?: Partial<Tool
   for (let i = 0; i < tiles.length; i += PER_SHEET) {
     const page = tiles.slice(i, i + PER_SHEET);
     const path = join(dir, `sheet-${sheets.length + 1}.jpg`);
-    await buildContactSheet(page.map((s) => s.thumb!), path, COLUMNS, join(dir, ".tiles"), tools, { width: 240, height: 134 });
+    await buildContactSheet(page.map((s) => s.thumb!), path, COLUMNS, join(dir, ".tiles"), tools, TILE);
     sheets.push({ path, shots: [page[0]!.index, page.at(-1)!.index] });
   }
   return {
@@ -79,7 +126,8 @@ export async function getMontage(manifestPath: string, o: { tools?: Partial<Tool
     songs: plan.music?.map((m) => ({ file: m.file, bpm: m.bpm, at: m.at, length: m.length ?? null })) ?? [],
     chapters: plan.chapters ?? [],
     shots: shots.map(({ thumb, ...s }) => s),
-    candidates,
+    candidates: unused,
+    candidateSheets: Math.ceil(unused / CANDIDATES_PER_SHEET),
     sheets,
     untiled: shots.filter((s) => !s.thumb).map((s) => s.index),
   };

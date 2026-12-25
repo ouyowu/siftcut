@@ -31,7 +31,7 @@ export * from "./schema.ts";
 export { compileDirection } from "./compile.ts";
 export type { CompileInput, DirectionProblem } from "./compile.ts";
 export { materialReport } from "./report.ts";
-export { getMontage, replaceShots, MONTAGE_SHEET_DIR, type ShotChange } from "./montage.ts";
+export { getCandidates, getMontage, replaceShots, MONTAGE_SHEET_DIR, type ShotChange } from "./montage.ts";
 
 // What an AI director reads and writes. Nothing here calls a model or touches the footage.
 

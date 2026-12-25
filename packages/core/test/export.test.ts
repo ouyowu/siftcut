@@ -456,12 +456,24 @@ describe.each(COMBINATIONS)("Premiere XML is consistent: $name", (c) => {
 // Final Cut Pro refuses files that break Apple's DTD. It is Apple's file, so it is not in the repo.
 const DTD = process.env.SIFTCUT_FCPXML_DTD;
 it.skipIf(!DTD)("golden FCPXML files match Apple's DTD (SIFTCUT_FCPXML_DTD)", () => {
-  for (const c of [...COMBINATIONS, { name: "montage-29.97-9x16" }]) execFileSync("xmllint", ["--noout", "--nonet", "--dtdvalid", DTD!, join(GOLDEN, `${c.name}.fcpxml`)]);
+  for (const c of [...COMBINATIONS, { name: "montage-29.97-9x16" }]) {
+    const file = join(GOLDEN, `${c.name}.fcpxml`);
+    const version = /<fcpxml version="1\.(\d+)"/.exec(readFileSync(file, "utf8"))![1];
+    execFileSync("xmllint", ["--noout", "--nonet", "--dtdvalid", DTD!.replace(/v1_\d+/, `v1_${version}`), file]);
+  }
 });
 
 describe("timeline details", () => {
   const build = (segments: CutSegment[], fps?: string, aspect: CutPlan["params"]["aspect"] = "16:9") =>
     buildTimeline(planWith(aspect, segments), MEDIA, { name: "t", fps: fps ? parseFps(fps) : undefined });
+
+  it("writes FCPXML 1.11 only with HDR clips: Final Cut converts their colour from that version on", () => {
+    const version = (color: ExportMedia["color"]) => {
+      const media = new Map([["phone", { ...MEDIA.get("phone")!, color }]]);
+      return /<fcpxml version="([^"]+)"/.exec(toFcpxml(buildTimeline(planWith("16:9", [seg("phone", 1, 2)]), media, { name: "t" })))![1];
+    };
+    expect([version("rec709"), version("hlg"), version("pq")]).toEqual(["1.10", "1.11", "1.11"]);
+  });
 
   it("joins touching segments into one piece, with each segment's marker where it starts", () => {
     const t = build([seg("phone", 1, 2), seg("phone", 2, 4), seg("phone", 5, 6), seg("phone", 3, 4)]);
@@ -520,6 +532,7 @@ describe("timeline details", () => {
     const tw = await taiwanese();
     expect(tw("这个视频的软件，坐出租车去大阪城，70元人民币")).toBe("這個影片的軟體，坐計程車去大阪城，70元人民幣");
     expect(tw("大家投的最多的还是它的性能，性能很强")).toBe("大家投的最多的還是它的性能，性能很強");
+    expect(tw("这家是性价比最高的")).toBe("這家是性價比最高的");
     expect(subtitleLines(tw("我们在机场里party time一下再去买Lululemon"))).toEqual(["我們在機場裡party time", "一下再去買Lululemon"]);
   });
 

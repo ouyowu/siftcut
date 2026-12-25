@@ -5,7 +5,7 @@ import { END_FADE_SEC, sameRate, sourceStart, zoomKeys, type ExportMedia, type P
 import { MOTION_SCALE, PUNCH_SCALE } from "../plan/schema.ts";
 
 /**
- * FCPXML 1.10 (for DaVinci Resolve 18+ and Final Cut Pro). The DTD fixes the order of child elements; check
+ * FCPXML 1.10, or 1.11 with HDR clips (`versionFor`), for DaVinci Resolve 18+ and Final Cut Pro. The DTD fixes the order of child elements; check
  * changes with scripts/reference/check_exports.py, because Final Cut Pro refuses a file that breaks it.
  */
 
@@ -14,6 +14,12 @@ const COLOR_SPACES: Record<ExportMedia["color"], string> = {
   hlg: "9-18-9 (Rec. 2020 HLG)",
   pq: "9-16-9 (Rec. 2020 PQ)",
 };
+
+/**
+ * 1.10 cannot say how a clip's colour is conformed, and Final Cut then converts nothing: HLG clips in the Rec. 709
+ * timeline are blown out. From 1.11 on, a file that says nothing gets its automatic conversion (imported both ways into 13.0.1).
+ */
+const versionFor = (media: Iterable<ExportMedia>) => ([...media].some((m) => m.color !== "rec709") ? "1.11" : "1.10");
 
 /** The only values the DTD allows for conform-rate/srcFrameRate. */
 const SOURCE_RATES = ["23.98", "24", "25", "29.97", "30", "47.95", "48", "50", "59.94", "60"];
@@ -245,7 +251,7 @@ export function toFcpxml(t: Timeline): string {
   const spine = element("spine", {}, [...pieces, ...(endFade > 0n ? [crossDissolve(t.duration - endFade, endFade)] : [])]);
   const sequence = element("sequence", { format: sequenceFormat, duration: time(t.duration, t.fps), tcStart: "0s", tcFormat: "NDF", audioLayout: "stereo", audioRate: "48k" }, [spine]);
   const event = element("event", { name: t.name }, [element("project", { name: t.name }, [sequence])]);
-  const root = element("fcpxml", { version: "1.10" }, [element("resources", {}, resources), element("library", {}, [event])]);
+  const root = element("fcpxml", { version: versionFor(assets.keys()) }, [element("resources", {}, resources), element("library", {}, [event])]);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n\n${root}\n`;
 }
 
@@ -335,6 +341,6 @@ export function toEventFcpxml(name: string, clips: EventClip[]): string {
       ...ratings.map((k) => element("rating", { ...range(k), value: k.value, note: k.note ?? null })),
     ]);
   });
-  const root = element("fcpxml", { version: "1.10" }, [element("resources", {}, resources), element("event", { name }, items)]);
+  const root = element("fcpxml", { version: versionFor(clips.map((c) => c.media)) }, [element("resources", {}, resources), element("event", { name }, items)]);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n\n${root}\n`;
 }

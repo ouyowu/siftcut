@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { LessonInputSchema, getLessons, saveLessons, CUT_PLAN_FILE, DirectionSchema, EXPORT_DIR, SEAM_DIR, SummaryInputSchema, VERSION, manifestDir, readSeams, applyEdit, createMontage, getMontage, replaceShots, getClip, getPlanMaterial, getProject, loadReview, measureFilmPacing, resolveManifestPath, SeriesInputSchema, readCatalog, reviewModel, saveSeries, seriesDir, saveClipSummary, saveDirection, saveReviewedPlan, type ReviewEdit } from "@siftcut/core";
+import { LessonInputSchema, getLessons, saveLessons, CUT_PLAN_FILE, DirectionSchema, EXPORT_DIR, SEAM_DIR, SummaryInputSchema, VERSION, manifestDir, readSeams, applyEdit, createMontage, getCandidates, getMontage, replaceShots, getClip, getPlanMaterial, getProject, loadReview, measureFilmPacing, resolveManifestPath, SeriesInputSchema, readCatalog, reviewModel, saveSeries, seriesDir, saveClipSummary, saveDirection, saveReviewedPlan, type ReviewEdit } from "@siftcut/core";
 import { z } from "zod";
 import { CUTTING, DIRECTING, LEARNING, MONTAGE, SORTING } from "./mcp-guides.ts";
 
@@ -191,8 +191,16 @@ export function createMcpServer(): McpServer {
 
   server.registerTool(
     "get_montage",
-    { description: "The montage in cut_plan.json: every shot in cut order (index, clip, times, place in the cut, framing and tags from the local model), unused usable shots as candidates (one with a `doubt` is a last resort: nearly black, a swinging camera, or a rotation mark that may have laid it on its side), and contact sheets of the cut as images (40 shots each, left to right, top to bottom; sheets[n].shots gives the first and last index).", inputSchema: { footage }, annotations: { ...writes, idempotentHint: true, destructiveHint: false } },
+    {
+      description: "The montage in cut_plan.json: every shot in cut order (index, clip, times, place in the cut, framing and tags from the local model) and contact sheets of the cut as images (40 shots each, left to right, top to bottom; sheets[n].shots gives the first and last index). With candidates, that sheet of the usable shots not in the cut, in recording order: 3 candidates a row, 8 rows, three pictures each from its start to its end (the same one again where there are fewer; pictures gives their seconds in the clip). A candidate with a `doubt` is a last resort, on the last sheets: nearly black, a swinging camera, or a picture that may lie on its side.",
+      inputSchema: { footage, candidates: z.number().int().positive().optional().describe("A sheet of candidates, 1 to candidateSheets. Leave out for the cut itself.") },
+      annotations: { ...writes, idempotentHint: true, destructiveHint: false },
+    },
     async (a) => {
+      if (a.candidates !== undefined) {
+        const { path, ...page } = await getCandidates(resolveManifestPath(a.footage), a.candidates);
+        return { content: [...json(page).content, { type: "image" as const, data: (await readFile(path)).toString("base64"), mimeType: "image/jpeg" }] };
+      }
       const m = await getMontage(resolveManifestPath(a.footage));
       const images = await Promise.all(m.sheets.map(async (s) => ({ type: "image" as const, data: (await readFile(s.path)).toString("base64"), mimeType: "image/jpeg" })));
       return { content: [...guided(MONTAGE, { ...m, sheets: m.sheets.map((s) => ({ shots: s.shots })) }).content, ...images] };
@@ -223,7 +231,7 @@ export function createMcpServer(): McpServer {
         changes: z.array(z.strictObject({
           index: z.number().int().nonnegative().describe("The shot's index from get_montage."),
           clipId: z.string(),
-          start: z.number().nonnegative().describe("Seconds in the clip where the new shot starts (a candidate's start, or later)."),
+          start: z.number().nonnegative().describe("Seconds in the clip where the new shot starts (a candidate's start, or later: at one of its pictures, with the slot's length left before its end)."),
           reason: z.string().trim().min(1).describe("Why, in the user's terms; it goes into decisions.md."),
           lessons: z.array(z.string()).optional().describe("Ids of the lessons (get_montage) this choice follows."),
         })).min(1),

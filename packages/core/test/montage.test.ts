@@ -13,7 +13,7 @@ import { MAX_SHOT_SEC, MAX_STRETCHES, MIN_SLOT_SEC, PER_MOMENT, TURNED_WHY, beat
 import { clampCenter, placeWindow, windowWidth } from "../src/content/reframe.ts";
 import { setMusic, type Music } from "../src/music/index.ts";
 import { checkCutPlan, readCutPlan } from "../src/plan/index.ts";
-import { getMontage, replaceShots } from "../src/director/montage.ts";
+import { getCandidates, getMontage, replaceShots } from "../src/director/montage.ts";
 import { scanFolder } from "../src/scan.ts";
 import { FOOTAGE_DIR } from "../../../scripts/gen-fixtures.ts";
 
@@ -555,8 +555,25 @@ describe("siftcut montage", () => {
     const shown = Math.min(40, plan.segments.length);
     expect(size.streams[0]!.width).toBe(Math.min(8, shown) * 244 + 4);
     expect(size.streams[0]!.height).toBe(Math.ceil(shown / 8) * 138 + 4);
-    // Candidates are usable shots not in the cut.
-    for (const c of m.candidates) expect(plan.segments.some((s) => s.clipId === c.clipId && s.start < c.end && c.start < s.end)).toBe(false);
+    // Candidates are usable shots not in the cut that fill a slot, three pictures each, 3 across; the doubtful ones last.
+    expect(m.candidateSheets).toBe(Math.ceil(m.candidates / 24));
+    // All at once, as clients ask for them, and with the cut itself.
+    const [pages] = await Promise.all([Promise.all(Array.from({ length: m.candidateSheets }, (_, i) => getCandidates(manifestPath, i + 1))), getMontage(manifestPath)]);
+    const candidates = pages.flatMap((p) => p.candidates);
+    expect(candidates).toHaveLength(m.candidates);
+    expect(candidates.length).toBeGreaterThan(0);
+    const shortest = Math.min(...plan.segments.map((s) => s.end - s.start));
+    for (const c of candidates) {
+      expect(plan.segments.some((s) => s.clipId === c.clipId && s.start < c.end && c.start < s.end)).toBe(false);
+      expect(c.end - c.start).toBeGreaterThanOrEqual(shortest - 0.002);
+      expect(c.pictures.length).toBeGreaterThan(0);
+      if (c.pictures.length > 1) for (const t of c.pictures) expect(t >= c.start && t <= c.end, `${c.clipId} ${t}`).toBe(true);
+    }
+    const doubts = candidates.map((c) => !!c.doubt);
+    expect(doubts).toEqual([...doubts].sort((a, b) => Number(a) - Number(b)));
+    const page = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=width,height", "-of", "json", pages[0]!.path], { encoding: "utf8" })) as { streams: { width: number; height: number }[] };
+    expect(page.streams[0]).toMatchObject({ width: Math.min(3, pages[0]!.candidates.length) * 3 * 244 + 4, height: Math.ceil(pages[0]!.candidates.length / 3) * 138 + 4 });
+    await expect(getCandidates(manifestPath, m.candidateSheets + 1)).rejects.toThrow(/sheets of candidates/);
 
     const unused = manifest.clips.find((c) => c.video && c.durationSec >= 3 && !plan.segments.some((s) => s.clipId === c.id))!;
     expect(unused).toBeDefined();
