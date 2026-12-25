@@ -50,6 +50,8 @@ npx skills add ouyowu/siftcut
 
 ## 工具
 
+AI 客户端会截短服务器的自我说明（Claude Code 只留前 2048 或 4096 个字符，看版本），所以那段话只列步骤。每一步的规则跟着素材一起给：`get_catalog` 开头是怎么给一趟旅行归类，`get_project` 开头是怎么过一遍素材，`get_plan_material` 开头是怎么搭整条片子，`get_montage` 和 `get_lessons` 也各有各的。
+
 | 工具 | 作用 |
 |---|---|
 | `get_project` | 剪辑配方和素材清单 |

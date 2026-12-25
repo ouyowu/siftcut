@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { noopProgress, type ProgressHandler } from "../events.ts";
@@ -34,6 +34,8 @@ export const OUTLINE_FILE = "outline.json";
 const [COLS, ROWS] = [3, 8];
 const FRAMES = [0.15, 0.5, 0.85];
 const LISTEN_SEC = 30;
+/** Clips this long are also heard for as long from their middle on: on the first real trip a 154 s clip opened on the hotel and spent the rest on sandflies, and was sorted by its opening. */
+const LONG_CLIP_SEC = 90;
 
 export const seriesDir = (footageDir: string) => join(defaultWorkDir(footageDir), SERIES_DIR);
 
@@ -108,21 +110,40 @@ export async function makeCatalog(footageDir: string, o: CatalogOptions = {}): P
       const heard = clips.filter((c) => c.hasAudio && !c.copyOf && c.durationSec >= 2);
       let listened = 0;
       await mapLimit(heard, 2, async (c) => {
-        const wav = join(tmp, `${c.id}.wav`);
-        await run(tools.ffmpeg, ["-nostdin", "-v", "error", "-y", "-t", String(LISTEN_SEC), "-i", c.file, "-vn", "-ac", "1", "-ar", "16000", wav]);
-        const words = dropKnownHallucinations(dropSoundTags(await runWhisper(wav, tools, { modelPath, language: o.language! })));
-        const text = words.reduce((t, w) => joinText(t, w.text), "").trim();
-        c.opening = text ? (text.length > 160 ? `${text.slice(0, 160)}…` : text) : null;
-        await rm(wav, { force: true });
+        const hear = async (from: number) => {
+          const wav = join(tmp, `${c.id}.wav`);
+          await run(tools.ffmpeg, ["-nostdin", "-v", "error", "-y", "-ss", from.toFixed(2), "-t", String(LISTEN_SEC), "-i", c.file, "-vn", "-ac", "1", "-ar", "16000", wav]);
+          const words = dropKnownHallucinations(dropSoundTags(await runWhisper(wav, tools, { modelPath, language: o.language! })));
+          await rm(wav, { force: true });
+          const text = words.reduce((t, w) => joinText(t, w.text), "").trim();
+          return text ? (text.length > 160 ? `${text.slice(0, 160)}…` : text) : null;
+        };
+        c.opening = await hear(0);
+        const later = c.durationSec >= LONG_CLIP_SEC ? await hear(c.durationSec / 2) : null;
+        if (later) c.later = later;
         emit({ type: "progress", stage: "listening", done: ++listened, total: heard.length, item: c.relPath });
       });
     }
+    dropInvented(clips);
     const catalog = CatalogSchema.parse({ schema: "siftcut.catalog", version: 1, footageDir: dir, sheets, clips });
     const path = join(out, CATALOG_FILE);
     await writeFile(path, `${JSON.stringify(catalog, null, 2)}\n`);
     return { catalog, path };
   } finally {
     await rm(tmp, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Over water, wind or music whisper writes the same line into clip after clip ("我可以看到你了" was all it heard in 10 of
+ * 238). The same words and nothing else in three clips or more are taken out; a bare "OK" said that often sorts nothing.
+ */
+export function dropInvented(clips: Pick<CatalogClip, "id" | "opening" | "later">[]): void {
+  const said = new Map<string, Set<string>>();
+  for (const c of clips) for (const t of [c.opening, c.later]) if (t) said.set(t, (said.get(t) ?? new Set()).add(c.id));
+  for (const c of clips) {
+    if (c.opening && said.get(c.opening)!.size >= 3) c.opening = null;
+    if (c.later && said.get(c.later)!.size >= 3) delete c.later;
   }
 }
 
@@ -164,6 +185,8 @@ export async function saveSeries(footageDir: string, raw: SeriesInput, o: { chec
       await rm(join(folder, links[i]!), { force: true });
       await symlink(c.file, join(folder, links[i]!));
     }
+    // A plan saved again may have moved clips to another episode: their old links would be scanned here too.
+    for (const f of await readdir(folder, { withFileTypes: true })) if (f.isSymbolicLink() && !links.includes(f.name)) await rm(join(folder, f.name));
     // The ids scan will give them: it lists the folder in natural order.
     const listed = (await discoverMedia(folder)).map((f) => f.relPath);
     const scanned = makeClipIds(listed);

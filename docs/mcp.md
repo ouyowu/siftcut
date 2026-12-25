@@ -52,6 +52,8 @@ To compare with the rule-based version: first make a copy of the AI's `cut_plan.
 
 ## Tools
 
+AI clients shorten what a server says about itself (Claude Code keeps the first 2048 or 4096 characters, depending on its version), so that text only names the steps. The rules for a step come with its material: `get_catalog` begins with how to sort a trip, `get_project` with how to go through the clips, `get_plan_material` with how to build the film, `get_montage` and `get_lessons` with theirs.
+
 | Tool | What it does |
 |---|---|
 | `get_project` | The edit preset and the list of clips |

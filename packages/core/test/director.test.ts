@@ -111,8 +111,8 @@ describe("what the director reads", () => {
     const m = await getPlanMaterial(manifestPath);
     expect(m.missingSummaries).toEqual([]);
     const talk = m.clips.find((c) => c.id === TALK)!;
-    expect(talk.usable[2]).toMatchObject({ text: "Now it takes ten minutes.", start: 14, end: 16 });
-    expect(talk.longPauses.map((p) => p.between)).toEqual(["s1 and s2", "s2 and s3", "inside s3", "s3 and s4"]);
+    expect(talk.usable[2]).toMatchObject({ text: expect.stringMatching(/^s\d+ [\d.]+–[\d.]+: Now it takes ten minutes\.$/), start: 14, end: 16 });
+    expect(talk.longPauses.map((p) => p.replace(/^[\d.]+–[\d.]+ /, ""))).toEqual(["after s1", "after s2", "in s3", "after s3"]);
     expect(m.repeatedLines.map((g) => g.takes.map((t) => t.clipId).sort())).toEqual([[OTHER, TALK]]);
   });
 });

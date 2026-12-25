@@ -17,6 +17,8 @@ export const CatalogClipSchema = z.strictObject({
   tile: z.number().int().positive(),
   /** What is said in its first half minute, as whisper heard it; null when not listened to or nothing is said. */
   opening: z.string().nullable(),
+  /** Words from the middle of a long clip: people change the subject. */
+  later: z.string().optional(),
   /** Another copy of this clip (same size and length). */
   copyOf: z.string().optional(),
 });

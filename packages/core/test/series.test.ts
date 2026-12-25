@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chapterLines, chaptersOf } from "../src/export/review.ts";
 import type { CutPlan } from "../src/plan/schema.ts";
-import { checkOutline, checkSeries, makeCatalog, readCatalog, readOutline, saveSeries, type Catalog, type Episode, type SeriesInput } from "../src/series/index.ts";
+import { checkOutline, checkSeries, dropInvented, makeCatalog, readCatalog, readOutline, saveSeries, type Catalog, type Episode, type SeriesInput } from "../src/series/index.ts";
 
 const clip = (id: string, min = 5) => ({ id, file: `/f/${id}.mp4`, relPath: `${id}.mp4`, durationSec: min * 60, recordedAt: null, hasAudio: true, sheet: 1, tile: 1, opening: null });
 const CATALOG: Catalog = { schema: "siftcut.catalog", version: 1, footageDir: "/f", sheets: [], clips: ["plane", "hotel", "drone", "lunch", "board", "dinner", "advice"].map((id) => clip(id)) };
@@ -64,6 +64,15 @@ describe("a cut against its outline", () => {
     // YouTube wants the first at 0:00 and 10 s between them: a short hook belongs to the first section.
     expect(chapterLines([{ at: 6, title: "Boards" }, { at: 65, title: "Food" }], "Intro")).toBe("0:00 Boards\n1:05 Food\n");
     expect(chapterLines([], "Intro")).toBeNull();
+  });
+});
+
+describe("what was heard for the catalogue", () => {
+  it("leaves out a line whisper wrote into clip after clip, not one said twice", () => {
+    const clip = (id: string, opening: string | null, later?: string) => ({ id, opening, ...(later && { later }) });
+    const clips = [clip("a", "I can see you", "The hotel"), clip("b", "I can see you"), clip("c", "Here we are", "I can see you"), clip("d", "Take two"), clip("e", "Take two"), clip("f", null)];
+    dropInvented(clips);
+    expect(clips).toEqual([clip("a", null, "The hotel"), clip("b", null), clip("c", "Here we are"), clip("d", "Take two"), clip("e", "Take two"), clip("f", null)]);
   });
 });
 
@@ -125,6 +134,14 @@ describe("a catalogue of real files", () => {
     const text = await readFile(join(folder, "..", "..", "series.md"), "utf8");
     expect(text).toContain("| 1 | Bay |");
     expect(existsSync(join(folder, "..", "..", "series_plan.json"))).toBe(true);
+
+    // Saved again with a clip taken out: its link goes, files that are not links stay.
+    await writeFile(join(folder, "notes.txt"), "mine");
+    plan.episodes[0]!.sections[0]!.clips = ["IMG_9"];
+    plan.unused![0]!.clips.push("drone__IMG_9");
+    expect((await saveSeries(join(dir, "trip"), plan)).problems).toEqual([]);
+    expect((await readdir(folder)).sort()).toEqual(["DJI_20260318120000_0001_D.MP4", "IMG_9.MOV", "notes.txt", "outline.json"]);
+    expect(existsSync(join(dir, "trip", "drone", "IMG_9.MOV"))).toBe(true);
   });
 
   it("has no outline in an ordinary folder", async () => {

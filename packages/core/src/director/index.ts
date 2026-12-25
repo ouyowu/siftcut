@@ -167,7 +167,7 @@ export async function getClip(manifestPath: string, clipId: string) {
 }
 
 /** Saves one clip's summary and updates report.md. With problems, nothing is saved. */
-export async function saveClipSummary(manifestPath: string, raw: SummaryInput): Promise<{ problems: DirectionProblem[]; summaryPath: string; reportPath: string }> {
+export async function saveClipSummary(manifestPath: string, raw: SummaryInput): Promise<{ problems: DirectionProblem[]; summaryPath: string | null; reportPath: string | null }> {
   const input = SummaryInputSchema.parse(raw);
   const { workDir, manifest, clip, transcript } = await findClip(manifestPath, input.clipId);
   const spans = transcript ? speechSpans(transcript) : [];
@@ -179,7 +179,7 @@ export async function saveClipSummary(manifestPath: string, raw: SummaryInput): 
     if (!ids.length) {
       const { start, end } = part;
       if (start === undefined || end === undefined) problems.push({ at, message: "needs sentenceIds, or start and end" });
-      else if (end <= start || end > clip.durationSec) problems.push({ at, message: `${start}–${end} is not a range within the clip (0–${clip.durationSec})` });
+      else if (end <= start || end > clip.durationSec + 0.0015) problems.push({ at, message: `${start}–${end} is not a range within the clip (0–${clip.durationSec})` });
       return { ...part, sentenceIds: ids, start: start ?? 0, end: end ?? 0 };
     }
     if (part.start !== undefined || part.end !== undefined) problems.push({ at, message: "has sentenceIds, so leave out start and end" });
@@ -211,7 +211,7 @@ export async function saveClipSummary(manifestPath: string, raw: SummaryInput): 
 
   const summaryPath = join(workDir, SUMMARY_DIR, `${clip.id}.json`);
   const reportPath = join(workDir, REPORT_FILE);
-  if (problems.length) return { problems, summaryPath, reportPath };
+  if (problems.length) return { problems, summaryPath: null, reportPath: null };
 
   const summary = ClipSummarySchema.parse({ schema: "siftcut.summary", version: 1, clipId: clip.id, basis: basisOf(clip, transcript), summary: input.summary, usable, dropped, shots } satisfies ClipSummary);
   await mkdir(join(workDir, SUMMARY_DIR), { recursive: true });
@@ -228,7 +228,8 @@ export async function getPlanMaterial(manifestPath: string) {
   const brief = await briefFor(workDir);
   const summaries = await readSummaries(ctx.manifest, ctx.transcripts, workDir);
   const candidates = ctx.manifest.clips.filter((c) => c.status === "candidate");
-  const textOf = (clipId: string, ids: string[]) => (ctx.transcripts.get(clipId)?.sentences ?? []).filter((s) => ids.includes(s.id)).map((s) => s.text).join(" ");
+  // One sentence a line with its id and times, to name it or cut a range by it without fetching the clip again.
+  const textOf = (clipId: string, ids: string[]) => (ctx.transcripts.get(clipId)?.sentences ?? []).filter((s) => ids.includes(s.id)).map((s) => `${s.id} ${round3(s.start)}–${round3(s.end)}: ${s.text}`).join("\n");
   return {
     brief,
     lessons: await lessonsFor(brief.presetId),
@@ -239,7 +240,7 @@ export async function getPlanMaterial(manifestPath: string) {
       const spans = ctx.transcripts.has(c.id) ? speechSpans(ctx.transcripts.get(c.id)!) : [];
       const pauses = spans.slice(1).flatMap((span, i) => {
         const before = spans[i]!;
-        return span.start - before.end > brief.params.maxPauseSec ? [{ start: round3(before.end), end: round3(span.start), between: before.id === span.id ? `inside ${span.id}` : `${before.id} and ${span.id}` }] : [];
+        return span.start - before.end > brief.params.maxPauseSec ? [`${round3(before.end)}–${round3(span.start)} ${before.id === span.id ? "in" : "after"} ${before.id}`] : [];
       });
       return [{
         id: c.id,

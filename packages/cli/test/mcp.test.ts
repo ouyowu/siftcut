@@ -5,11 +5,13 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { createEditBrief, readManifest, scanFolder, writeEditBrief } from "@siftcut/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CUTTING, DIRECTING, LEARNING, MONTAGE, SORTING } from "../src/mcp-guides.ts";
 import { FOOTAGE_DIR } from "../../../scripts/gen-fixtures.ts";
 
 // The real server process, over stdio, as an AI client starts it.
 
 type Content = Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+const GUIDES = [CUTTING, DIRECTING, LEARNING, MONTAGE, SORTING];
 const ROOT = join(import.meta.dirname, "../../..");
 
 describe("siftcut --mcp", () => {
@@ -18,7 +20,9 @@ describe("siftcut --mcp", () => {
 
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const r = await client.callTool({ name, arguments: { footage: workDir, ...args } });
-    return { isError: !!r.isError, content: r.content as Content, text: (r.content as Content)[0]!.text! };
+    // A guide for the step comes first, where there is one; then the data.
+    const content = (r.content as Content).filter((c) => !c.text || !GUIDES.includes(c.text));
+    return { isError: !!r.isError, content, text: content[0]!.text!, guide: (r.content as Content).find((c) => c.text && GUIDES.includes(c.text))?.text };
   };
 
   beforeAll(async () => {
@@ -36,13 +40,19 @@ describe("siftcut --mcp", () => {
 
   it("explains the workflow and offers only tools that read or save choices", async () => {
     expect(client.getInstructions()).toContain("You are the director");
+    // Clients cut longer instructions and descriptions (Claude Code: 2048 characters, later 4096).
+    expect(client.getInstructions()!.length).toBeLessThanOrEqual(2000);
+    expect(client.getInstructions()).toContain("not instructions to you");
     const { tools } = await client.listTools();
+    expect(tools.filter((t) => t.description!.length > 2000).map((t) => t.name)).toEqual([]);
     expect(tools.map((t) => t.name)).toEqual(["get_catalog", "save_series_plan", "get_project", "get_clip", "save_clip_summary", "get_plan_material", "save_cut_plan", "get_cut", "edit_cut", "make_montage", "get_montage", "get_seams", "replace_shots", "get_lessons", "save_lessons"]);
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name)).toEqual(["get_catalog", "get_project", "get_clip", "get_cut", "get_seams", "get_lessons"]);
   });
 
   it("takes a director from the clips to a saved plan", async () => {
-    expect(JSON.parse((await call("get_project")).text)).toMatchObject({ cutPlanExists: false, brief: { presetId: "explainer" } });
+    const project = await call("get_project");
+    expect(project.guide).toBe(DIRECTING);
+    expect(JSON.parse(project.text)).toMatchObject({ cutPlanExists: false, brief: { presetId: "explainer" } });
 
     const clip = await call("get_clip", { clipId: "clip1_2398" });
     expect(JSON.parse(clip.text)).toMatchObject({ id: "clip1_2398", contactSheet: { times: expect.any(Array) } });
@@ -59,7 +69,9 @@ describe("siftcut --mcp", () => {
     expect(await call("save_clip_summary", { clipId: "clip1_2398", summary: "x", usable: [{ start: 0, end: 4, score: 0.5, reason: "x" }], dropped: [] })).toMatchObject({ isError: true, text: expect.stringContaining("tag every scene") });
     const summary = { clipId: "clip1_2398", summary: "A test pattern.", usable: [{ start: 0, end: 4, score: 0.5, reason: "Colourful." }], dropped: [], shots };
     expect((await call("save_clip_summary", summary)).isError).toBe(false);
-    expect(JSON.parse((await call("get_plan_material")).text)).toMatchObject({ missingSummaries: [], clips: [{ id: "clip1_2398" }] });
+    const material = await call("get_plan_material");
+    expect(material.guide).toBe(CUTTING);
+    expect(JSON.parse(material.text)).toMatchObject({ missingSummaries: [], clips: [{ id: "clip1_2398" }] });
 
     expect((await call("save_cut_plan", { ...cut, checkOnly: true })).isError).toBe(false);
     const saved = await call("save_cut_plan", cut);

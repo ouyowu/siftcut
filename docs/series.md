@@ -10,7 +10,7 @@ A trip comes home as one folder with hundreds of clips: flights, meals, diving, 
 siftcut catalog ~/Footage/trip -l en      # -l zh for Mandarin; leave -l out to skip listening
 ```
 
-Three pictures of every clip on contact sheets, in the order they were recorded (folders inside the folder count too), and with `-l` the first 30 seconds said in each, transcribed on your computer. Nothing is scanned or changed. 238 clips (289 minutes, 4K) took 3 minutes for the pictures and under 10 with the words on an Apple M5 Pro. Second copies of a file are named as such.
+Three pictures of every clip on contact sheets, in the order they were recorded (folders inside the folder count too), and with `-l` the first 30 seconds said in each (of a clip of 90 seconds or more also 30 from its middle, as people change the subject), transcribed on your computer. Nothing is scanned or changed. 238 clips (289 minutes, 4K) took 3 minutes for the pictures and under 10 with the words on an Apple M5 Pro. Second copies of a file are named as such.
 
 ## 2. Sort it
 
@@ -34,9 +34,11 @@ siftcut series ~/Footage/trip plan.json
 
 ## 3. Cut each episode
 
-Each episode becomes a folder of links to its clips (nothing is copied or moved) with its `outline.json`. Treat it like any footage folder: `siftcut scan`, `transcribe`, then let the director cut it. Every shot says which section it is in; a cut that goes back to an earlier subject, puts a clip under another one or skips a section is not saved or exported. Up to 15 seconds of `hook` shots may come first, from any section.
+Each episode becomes a folder of links to its clips (nothing is copied or moved) with its `outline.json`. Treat it like any footage folder: `siftcut scan`, `transcribe`, then let the director cut it. Its brief (`siftcut brief`): "Travel / lifestyle vlog with narration" suits most episodes, a guide in which you talk to the camera too. Every shot says which section it is in; a cut that goes back to an earlier subject, puts a clip under another one or skips a section is not saved or exported. Up to 15 seconds of `hook` shots may come first, from any section.
 
 `siftcut export` marks where each section begins and writes `chapters.txt`, the lines YouTube reads from a description.
+
+The words heard for sorting are only samples. When the full transcripts show that a clip belongs elsewhere, save the plan again: moved within an episode, nothing has to be scanned again; an episode that gets a clip has to be.
 
 ## Limits
 
