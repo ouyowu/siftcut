@@ -85,6 +85,7 @@ describe("siftcut --mcp", () => {
     const bad = await call("edit_cut", { edits: [{ op: "ok", key: marked.key }, { op: "move", key: marked.key, after: "nope" }] });
     expect(bad).toMatchObject({ isError: true, text: expect.stringContaining("edits[1]") });
     expect(JSON.parse((await call("edit_cut", { edits: [{ op: "ok", key: marked.key }], checkOnly: true })).text)).toMatchObject({ saved: false, toReview: 0 });
+    expect(await call("edit_cut", { edits: [{ op: "cut_words", key: marked.key, text: "x" }] })).toMatchObject({ isError: true, text: expect.stringContaining("Words cannot be cut out of this line") });
     expect(JSON.parse(await readFile(join(workDir, "cut_plan.json"), "utf8")).segments[0].review).toBe(true);
     expect(JSON.parse((await call("edit_cut", { edits: [{ op: "ok", key: marked.key }] })).text)).toMatchObject({ saved: true, toReview: 0 });
     expect(JSON.parse(await readFile(join(workDir, "cut_plan.json"), "utf8")).segments[0].review).toBe(false);

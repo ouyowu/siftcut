@@ -527,6 +527,24 @@ describe("timeline details", () => {
     expect(build(quiet).pieces.map((p) => p.punchIn ?? false)).toEqual([false, false, false]);
   });
 
+  it("lets no speaker flash up for a few frames beside B-roll", () => {
+    const run = [seg("phone", 1, 5), seg("phone", 7, 11)];
+    const lay = (shots: { lead: number; start: number; end: number; line?: number; clipId?: string }[]) => {
+      const cutaways = shots.map((c) => ({ over: { clipId: "phone", sentenceId: "s1", at: run[c.line ?? 0]!.start + c.lead }, clipId: c.clipId ?? "film", start: c.start, end: c.end, reason: "x" }));
+      const t = buildTimeline({ ...planWith("16:9", run), cutaways }, MEDIA, { name: "t", fps: parseFps("25"), cutawayLead: (c, line) => c.over.at! - line.start });
+      return t.overlays!.map((v) => [v.offset, v.offset + v.duration].map((f) => toNumber(framesToSeconds(f, t.fps))));
+    };
+    // The breath before the first word, and the last frames before the next cut.
+    expect(lay([{ lead: 0.12, start: 0, end: 2 }])).toEqual([[0, 2.12]]);
+    expect(lay([{ lead: 0.12, start: 0, end: 3.6 }])).toEqual([[0, 4]]);
+    // Between two shots of B-roll.
+    expect(lay([{ lead: 0.6, start: 0, end: 1 }, { lead: 1.8, start: 4, end: 5 }])).toEqual([[0.6, 1.8], [1.8, 2.8]]);
+    // Long enough to look at the speaker: as planned.
+    expect(lay([{ lead: 0.6, start: 0, end: 2 }, { lead: 1, line: 1, start: 4, end: 6 }])).toEqual([[0.6, 2.6], [5, 7]]);
+    // The file ends (10 s): it still begins on the cut.
+    expect(lay([{ lead: 0.12, start: 8, end: 10, clipId: "pal" }])).toEqual([[0, 2]]);
+  });
+
   it("explains an empty plan", () => expect(() => build([])).toThrow(/no segments/));
 
   it("turns subtitles into Traditional Chinese with Taiwan's words when asked", async () => {

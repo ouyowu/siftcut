@@ -17,13 +17,14 @@ This opens a web page on your own computer (`http://127.0.0.1:4600/`; only your 
 - The black and red bar under the video is the whole rough cut (black = kept, red = to check). Click it to jump to that sentence.
 - **Move a line** with its ↑ / ↓ buttons (or Shift+↑ / Shift+↓).
 - **Long pauses** show under the line they follow, as recorded and as kept: **Shorter**, **Longer** or **Keep all**. Your choice is saved as a marked pause, so planning again keeps it.
+- **Cut words out of a line** (Chinese only): select it, and the phrases it was said in are listed as buttons. Click one to cut it out, again to bring it back. The cut goes where the voice dips between two phrases, so words stay whole; on a real Mandarin vlog that held at 24 of 24 places, heard again by whisper. It is a cut in running speech, so play the line and listen. The words go out of the subtitles too, and onto the rejects timeline. A caption or B-roll that was to appear on the words you cut goes with them (Undo brings it back). English lines have no such buttons: whisper's times for single English words were wrong too often (right at 5 of 30 places).
 - **Undo** (⌘Z) undoes one step at a time. **Export timelines** writes the DaVinci Resolve, Final Cut and Premiere timelines, the rejects and `decisions.md` straight away (it does not re-render `preview.mp4`; the review page is the preview).
 
 ## Where changes are saved
 
-Every change first goes through the same checks as `plan --check`, then is written to `cut_plan.json` at once. There is no need to save, and closing the page loses nothing. Running `plan` again later will not overwrite it (unless you add `--force`, which makes a backup first). If the cut plan is changed somewhere else (for example the AI director makes a new version), the page refreshes when you come back to it.
+Every change first goes through the same checks as `plan --check`, then is written to `cut_plan.json` at once. There is no need to save, and closing the page loses nothing. Running `plan` again later will not overwrite it (unless you add `--force`, which makes a backup first, and brings back words you cut out of lines). A change touches only the place it is made in: pauses elsewhere stay as they are, also in a plan made by an earlier version or edited by hand. If the cut plan is changed somewhere else (for example the AI director makes a new version), the page refreshes when you come back to it.
 
 ## Not there yet
 
-- Dragging cuts: cuts are already placed on pauses automatically, so the first version has no manual fine-tuning.
+- Dragging cuts: cuts are placed on pauses, or on the dip between two phrases, automatically; there is no manual fine-tuning.
 - Played and edited in a real browser on one real project (a 10-minute episode: 225 lines, 74 clips). The sound and phone-width layout have not been checked. On a long project, making the review copies the first time takes a few minutes.

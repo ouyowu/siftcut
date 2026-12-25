@@ -51,7 +51,7 @@ reference data in `scripts/reference/` (dev only), committed to `packages/core/t
   with pauses becomes several segments that must follow each other. A pause is shortened only where that saves
   `MIN_PAUSE_CUT_SEC` (0.5 s): 59 cuts of 0.02–0.4 s inside shots read as stutter (a real-footage test). Nor where it leaves less than `MIN_PIECE_SEC` (1 s) of a shot between two cuts, if playing the pause whole adds ≤ `MAX_PAUSE_BACK_SEC` (1.5 s) and nobody marked it: 24 → 6 such flashes on three real cuts, 1 % longer. `speech.ts` turns sentences into these parts. Adjacent segments may touch (`a.end ===
   b.start`): that is one continuous piece, so export must not fade between them. `validate.ts` checks plans from the
-  rules, the director or a human. `keepPauses` holds the human's marks and survives re-planning; a plan is never
+  rules, the director or a human. `words.ts` (2026-12-25): words cut out of a line that stays, `cut_plan.cutWords`; transcript files never change, everything that works from a plan reads the lines through `withCutWords` (from `ctx.said`, so it can be asked again), as if there were a pause there of which nothing is kept (`pauses[].cut`, `padFrom` / `padTo`). Cut points (`cutPoint`): the quietest 50 ms within 0.35 s of whisper's phrase edge: words whole on both sides at 24 of 24 places of a Mandarin vlog, heard again by whisper; English word times (base.en) 5 of 30, so only `UNSPACED_LANGUAGES`, tried in Chinese only. A whole new plan loses them. `keepPauses` holds the human's marks and survives re-planning; a plan is never
   overwritten without `--force`, which makes a backup. `transcribe/restarts.ts` finds restart phrases ("sorry", "take
   two") and the unfinished line before them; `plan` drops both when `dropRetakes` is on. It also reads shooting commands
   said as a sentence of their own (`docs/shooting.md`): "cut" drops the line before, "keep" ranks that take
@@ -87,7 +87,7 @@ reference data in `scripts/reference/` (dev only), committed to `packages/core/t
 - `core/src/review/` + `cli/src/review-cmd.ts` + `review-page.html` — `siftcut review`: a page on 127.0.0.1. `model.ts` lists
   every line once in cut order (left-out lines after the latest kept line recorded before them; lost takes only with
   the kept take); `edit.ts` applies keep / leave out / swap take / move / pause / checked through `assemblePlan` and the validator,
-  and the server writes `cut_plan.json` after every edit. `makeReviewCopies` makes 540p H.264 copies (`review/`, same
+  and the server writes `cut_plan.json` after every edit. `editPlan` = `applyEdit` plus `cut_words` (measured in the clip's audio first; `reshoot` splits `asShot` ranges); captions and B-roll on a moment that is cut go with it, one ≤ 0.5 s ahead of words that stay moves to them (`LEAD_SEC`). Only pauses beside the change are laid out again (`assemblePlan`'s `changed`): until 2026-12-25 any edit laid out all of them, and one edit of an older plan changed ten other places. `makeReviewCopies` makes 540p H.264 copies (`review/`, same
   colour conversion as the preview) because browsers cannot play most camera files.
 - `cli/src/go-cmd.ts` — `siftcut go <folder>`: scan (with `--fix-vfr`) → brief (asked only when missing) → transcribe →
   rules `plan` (only when there is no `cut_plan.json`, which may hold edits) → review page, by calling the same command
@@ -106,7 +106,7 @@ reference data in `scripts/reference/` (dev only), committed to `packages/core/t
   only, the cut showed the speaker throughout): `Timeline.overlays` from the line's measured speech start (whisper's start was 0.5 s late, REPORT-4 §c), picture only, trimmed by the
   next one; FCPXML a connected clip (lane 1) in the piece it starts in, xmeml a second video track, OTIO track V2 (gaps
   to the end), the preview overlays them; plus an `extra` blue marker a frame after the line's own (Resolve keeps one
-  marker per frame) and a decisions.md list. Teaser: keeps with `teaser: true` (ranges, first) become `muted` + `teaser` segments (only those are the teaser, not muted shots after them: EP1-V2 §6.1; older plans: the leading muted ones)
+  marker per frame) and a decisions.md list. An overlay that begins or ends < `MIN_FLASH_SEC` (0.5 s) from a cut or the next overlay reaches it, as far as its file goes (`closeFlashes`; two finished vlogs: the speaker flashed up 11 times beside 28 overlays, for 1–10 frames). Teaser: keeps with `teaser: true` (ranges, first) become `muted` + `teaser` segments (only those are the teaser, not muted shots after them: EP1-V2 §6.1; older plans: the leading muted ones)
   (no own sound; Piece media with audioChannels 0); `musicUnder` puts music.json's first song under them from its
   `songSection`, each end moved to the nearest beat (`teaserMovement`: segment `motion` push in / pull out in turn, `MOTION_SCALE`
   1.03↔1.13, FCPXML scale keyframes, preview `perspective` (sub-pixel; zoompan steps), xmeml / OTIO reason only; dissolves

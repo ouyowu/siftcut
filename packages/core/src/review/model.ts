@@ -4,6 +4,7 @@ import { DROP_KINDS, dropClassifier } from "../export/review.ts";
 import type { CutPlan } from "../plan/schema.ts";
 import { sentenceRange, speechSpans, type Span } from "../plan/speech.ts";
 import type { PlanContext } from "../plan/validate.ts";
+import { phrasesOf, timedByPhrase, withCutWords } from "../plan/words.ts";
 import type { Take } from "../takes/schema.ts";
 
 /**
@@ -43,6 +44,8 @@ export interface ReviewItem {
   parts: Array<{ start: number; end: number }>;
   /** The take in the cut first, then the others; empty when the line was recorded once. */
   takes: ReviewTake[];
+  /** A kept line's phrases, where words can be cut out of it (Chinese; whisper times those by phrase): `out` are cut out. */
+  phrases: Array<{ sentenceId: string; text: string; out: boolean }>;
   /** For footage without speech: the shots the AI director tagged in what it plays ("0:04–0:09 long · harbour"). */
   shots: string[];
   /** For footage without speech: its contact sheet (tiles left to right, top to bottom, at `times` seconds). */
@@ -76,7 +79,16 @@ export function planUnits(plan: Pick<CutPlan, "segments">): Unit[] {
 
 export const lineKey = (clipId: string, sentenceIds: string[]) => `${clipId}#${sentenceIds.join("+") || "*"}`;
 
-export function reviewModel(plan: CutPlan, ctx: PlanContext, clipShots: ReadonlyMap<string, ClipSummary["shots"]> = new Map()): ReviewModel {
+export function reviewModel(plan: CutPlan, context: PlanContext, clipShots: ReadonlyMap<string, ClipSummary["shots"]> = new Map()): ReviewModel {
+  const ctx = withCutWords(context, plan);
+  const cuts = plan.cutWords ?? [];
+  const phrasesIn = (clipId: string, ids: string[]): ReviewItem["phrases"] => {
+    const t = ctx.said!.get(clipId);
+    if (!t || !timedByPhrase(t)) return [];
+    return t.sentences
+      .filter((s) => ids.includes(s.id))
+      .flatMap((s) => phrasesOf(t, s).map((w, i) => ({ sentenceId: s.id, text: w.text.trim(), out: cuts.some((c) => c.clipId === clipId && c.sentenceId === s.id && i >= c.first && i <= c.last) })));
+  };
   const sheetOf = (clipId: string, ids: string[]) => {
     const sheet = ids.length ? null : clips.get(clipId)?.clip.contactSheet;
     return sheet ? { columns: sheet.columns, times: sheet.times } : null;
@@ -136,6 +148,7 @@ export function reviewModel(plan: CutPlan, ctx: PlanContext, clipShots: Readonly
       cutAt,
       parts: segs.map((x) => ({ start: x.start, end: x.end })),
       takes: takesList,
+      phrases: phrasesIn(s.clipId, s.sentenceIds),
       shots: shotsIn(s.clipId, s.sentenceIds, s.start, segs.at(-1)!.end),
       sheet: sheetOf(s.clipId, s.sentenceIds),
       // A pause starts where this line's speech stops, so inside the line or at its (shortened) end.
@@ -167,6 +180,7 @@ export function reviewModel(plan: CutPlan, ctx: PlanContext, clipShots: Readonly
         pauses: [],
         sheet: sheetOf(d.clipId, d.sentenceIds),
         takes: [],
+        phrases: [],
         order: entry?.order ?? Number.MAX_SAFE_INTEGER,
       };
     });

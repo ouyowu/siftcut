@@ -301,7 +301,7 @@ export function buildTimeline(
     const spareB = mul(framesToSeconds(b.sourceFrame, b.media.fps), fps);
     if (half > 0n && spareA.num / spareA.den >= half && spareB.num / spareB.den >= half && half * 2n < a.duration && half * 2n < b.duration) b.dissolveIn = half * 2n;
   });
-  // B-roll: from where its line starts or the moment it names (`cutawayLead` into its segment), as long as planned, within its file and the cut, cut short by the next one.
+  // B-roll: from where its line starts or the moment it names (`cutawayLead` into its segment), as long as planned, within its file and the cut, cut short by the next one; up to a cut that is only a flash away.
   const overlays: Piece[] = [];
   for (const c of plan.cutaways ?? []) {
     const line = cutawayLine(plan.segments, c);
@@ -321,6 +321,7 @@ export function buildTimeline(
     if (next && v.offset + v.duration > next.offset) v.duration = next.offset - v.offset;
   });
   const placed = overlays.filter((v) => v.duration > 0n);
+  closeFlashes(placed, [...pieces.map((p) => p.offset), offset], fps);
   // A jump cut (the same file on both sides, its own sound on both, no dissolve, no B-roll over it): every second piece
   // of a run is pushed in, so the speaker does not just twitch.
   pieces.forEach((p, i) => {
@@ -331,6 +332,34 @@ export function buildTimeline(
   });
   for (const p of pieces) if (!p.motion) placeZooms(p, plan.zooms ?? [], fps);
   return { name: o.name, fps, ...size, duration: offset, pieces, ...(placed.length && { overlays: placed }) };
+}
+
+/** The speaker seen for less than this between a cut and B-roll, or between two shots of B-roll, is a flash, not a look at them. */
+export const MIN_FLASH_SEC = 0.5;
+
+/**
+ * B-roll that begins or ends within a flash of a cut takes it in, as far as its file goes on. It is placed on the line's
+ * first word and a cut leaves a breath before it: in two finished vlogs with 28 shots of B-roll the speaker flashed up 11
+ * times beside them, for 1–10 frames.
+ */
+function closeFlashes(shots: Piece[], cuts: readonly bigint[], fps: Rational): void {
+  const isFlash = (frames: bigint) => frames > 0n && toNumber(framesToSeconds(frames, fps)) < MIN_FLASH_SEC;
+  shots.forEach((v, i) => {
+    const rest = mul(framesToSeconds(v.media.frames - v.sourceFrame, v.media.fps), fps);
+    const lengthen = (frames: bigint) => {
+      const most = rest.num / rest.den;
+      v.duration = v.duration + frames < most ? v.duration + frames : most > v.duration ? most : v.duration;
+    };
+    const before = [...cuts, ...(i ? [shots[i - 1]!.offset + shots[i - 1]!.duration] : [])].filter((c) => c <= v.offset).reduce((a, b) => (b > a ? b : a), 0n);
+    const lead = v.offset - before;
+    if (isFlash(lead)) {
+      v.offset = before;
+      lengthen(lead);
+    }
+    const end = v.offset + v.duration;
+    const after = [...cuts, ...shots.slice(i + 1, i + 2).map((n) => n.offset)].filter((c) => c >= end).reduce((a, b) => (b < a ? b : a));
+    if (isFlash(after - end)) lengthen(after - end);
+  });
 }
 
 /** The plan's zooms inside a piece: one it ends in does not move back out, one it begins in is there already. They take the place of a jump cut's punch-in. */

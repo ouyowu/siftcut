@@ -13,6 +13,7 @@ import type { PlanWarning } from "./assemble.ts";
 import { buildCutPlan, type SortMode } from "./build.ts";
 import { CutPlanSchema, KeepPauseSchema, type CutPlan, type KeepPause } from "./schema.ts";
 import { validateCutPlan, type PlanContext, type PlanProblem } from "./validate.ts";
+import { withCutWords } from "./words.ts";
 
 export * from "./schema.ts";
 export { buildCutPlan, isFillerOnly, sortClips } from "./build.ts";
@@ -92,6 +93,6 @@ export async function readCutPlan(path: string): Promise<CutPlan> {
 /** Checks a plan, for example after editing it by hand. Default: the cut_plan.json next to the manifest. */
 export async function checkCutPlan(manifestPath: string, planPath = join(manifestDir(manifestPath), CUT_PLAN_FILE)): Promise<{ plan: CutPlan; problems: PlanProblem[]; context: PlanContext }> {
   const plan = await readCutPlan(planPath);
-  const context = await loadContext(manifestPath);
+  const context = withCutWords(await loadContext(manifestPath), plan);
   return { plan, problems: validateCutPlan(plan, context), context };
 }

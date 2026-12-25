@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, join } from "node:path";
-import { applyEdit, clipShots, exportCutPlan, loadReview, makeReviewCopies, readManifest, resolveFolders, reviewModel, run, saveReviewedPlan, type CutPlan, type ProgressEvent, type ReviewEdit } from "@siftcut/core";
+import { clipShots, editPlan, exportCutPlan, loadReview, makeReviewCopies, readManifest, resolveFolders, reviewModel, run, saveReviewedPlan, type CutPlan, type ProgressEvent, type ReviewEdit, type WordsRequest } from "@siftcut/core";
 
 /**
  * `siftcut review`: a page in the browser to go through the cut line by line. Serves only this computer
@@ -60,7 +60,7 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
         if (!req.headers["content-type"]?.startsWith("application/json") || !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host ?? "")) return json(res, 403, { error: "Not allowed." });
         const body = JSON.parse((await readBody(req)) || "{}");
         if (url.pathname === "/api/edit") {
-          const next = applyEdit(state.plan, state.context, body as ReviewEdit);
+          const next = await editPlan(state.plan, state.context, state.workDir, body as ReviewEdit | WordsRequest);
           undo.push(state.plan);
           await change(next);
           return json(res, 200, await payload());

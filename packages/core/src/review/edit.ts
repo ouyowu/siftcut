@@ -1,7 +1,8 @@
 import { assemblePlan, newSegment, type Placed } from "../plan/assemble.ts";
-import type { CutPlan, CutSegment, Cutaway } from "../plan/schema.ts";
+import type { CutPlan, CutSegment, CutWords, Cutaway, Title } from "../plan/schema.ts";
 import { paddedRange, sentenceRange, speechSpans, type Span } from "../plan/speech.ts";
 import { validateCutPlan, type PlanContext } from "../plan/validate.ts";
+import { findCutWords, plain, withCutWords } from "../plan/words.ts";
 import type { EditBrief } from "../presets/schema.ts";
 import type { Take } from "../takes/schema.ts";
 import { relayMusic } from "../director/compile.ts";
@@ -17,16 +18,65 @@ export type ReviewEdit =
   | { op: "take"; key: string; take: number; reason?: string }
   | { op: "move"; key: string; after: string | null }
   | { op: "pause"; clipId: string; time: number; keepSec: number }
+  /** What is cut out of these sentences of a clip wherever they play: all of `whole` (only out of a longer range), and `cuts`. Made by `editPlan`. */
+  | { op: "words"; clipId: string; sentenceIds: string[]; cuts: CutWords[]; whole: string[] }
   | { op: "cutaway"; over: Cutaway["over"]; clipId: string; start: number; end: number; reason: string }
   | { op: "no_cutaway"; over: Cutaway["over"] };
+
+/**
+ * Cuts words out of a kept line: `text` as the line says it, added to what is cut out of it already; or `phrases`, all
+ * that is to be out (indices into the item's `phrases`; none brings every word back).
+ */
+export type WordsRequest = { op: "cut_words"; key: string; text: string } | { op: "cut_words"; key: string; phrases: number[] };
+
+/** A caption or B-roll comes up at most this long before the words it is about. */
+const LEAD_SEC = 0.5;
+
+/** applyEdit, for edits that need the clip's sound first: where to cut words out is measured there. */
+export async function editPlan(plan: CutPlan, ctx: PlanContext, workDir: string, edit: ReviewEdit | WordsRequest): Promise<CutPlan> {
+  if (edit.op !== "cut_words") return applyEdit(plan, ctx, edit);
+  const item = reviewModel(plan, ctx).items.find((i) => i.key === edit.key);
+  if (!item || item.state === "drop") throw new Error(`No line "${edit.key}" in the cut.`);
+  const { phrases } = item;
+  if (!phrases.length) throw new Error("Words cannot be cut out of this line: only where whisper times speech phrase by phrase (Chinese; not English).");
+  let out: Set<number>;
+  if ("phrases" in edit) out = new Set(edit.phrases);
+  else {
+    out = new Set(phrases.flatMap((p, i) => (p.out ? [i] : [])));
+    const runs: number[][] = [];
+    for (let a = 0; a < phrases.length; a++)
+      for (let b = a, said = ""; b < phrases.length && said.length < plain(edit.text).length; b++) {
+        said += plain(phrases[b]!.text);
+        if (said && said === plain(edit.text)) runs.push(Array.from({ length: b - a + 1 }, (_, k) => a + k));
+      }
+    if (runs.length !== 1) throw new Error(`${runs.length ? `The line says "${edit.text}" ${runs.length} times: give the words around it too` : `"${edit.text}" does not begin and end where the line can be cut`}. It can be cut at each |: ${phrases.map((p) => p.text).join(" | ")}`);
+    for (const i of runs[0]!) out.add(i);
+  }
+  const cuts: CutWords[] = [];
+  const whole: string[] = [];
+  for (const id of item.sentenceIds) {
+    const own = phrases.flatMap((p, i) => (p.sentenceId === id ? [i] : []));
+    if (!own.length) continue;
+    if (own.every((i) => out.has(i))) whole.push(id);
+    else cuts.push(...(await findCutWords(ctx, workDir, item.clipId, id, new Set(own.flatMap((i, n) => (out.has(i) ? [n] : []))), plan.params.padSec)));
+  }
+  if (whole.length === item.sentenceIds.length) throw new Error("That is all the line says: leave the line out instead.");
+  return applyEdit(plan, ctx, { op: "words", clipId: item.clipId, sentenceIds: item.sentenceIds, cuts, whole });
+}
 
 /**
  * Applies one edit and returns the new plan, made the way every plan is (assemblePlan shortens the pauses between
  * lines that now play in a row) and checked by the validator; throws on an edit that would make it invalid.
  * Segments next to the change get their padded edges back first, so a pause that no longer plays is not left cut short.
  */
-export function applyEdit(input: CutPlan, ctx: PlanContext, edit: ReviewEdit): CutPlan {
+export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit): CutPlan {
   const plan = structuredClone(input);
+  if (edit.op === "words") {
+    const rest = (plan.cutWords ?? []).filter((w) => w.clipId !== edit.clipId || !edit.sentenceIds.includes(w.sentenceId));
+    plan.cutWords = [...rest, ...edit.cuts];
+    if (!plan.cutWords.length) delete plan.cutWords;
+  }
+  const ctx = withCutWords(context, plan);
   // B-roll over a line: set or taken away, all of the line's, or only the one at `at`; the segments stay as they are.
   if (edit.op === "cutaway" || edit.op === "no_cutaway") {
     const over = (c: Cutaway) => c.over.clipId === edit.over.clipId && c.over.sentenceId === edit.over.sentenceId && (edit.over.at === undefined || c.over.at === edit.over.at);
@@ -46,7 +96,7 @@ export function applyEdit(input: CutPlan, ctx: PlanContext, edit: ReviewEdit): C
     if (!found) throw new Error(`No line "${key}" in the plan; reload the page.`);
     return found;
   };
-  const item = edit.op === "pause" ? null : find(edit.key);
+  const item = edit.op === "pause" || edit.op === "words" ? null : find(edit.key);
   const clips = new Map(ctx.manifest.clips.map((c) => [c.id, c]));
   const spans = new Map<string, Span[]>(Array.from(ctx.transcripts, ([id, t]) => [id, speechSpans(t)]));
   const pad = plan.params.padSec;
@@ -95,6 +145,67 @@ export function applyEdit(input: CutPlan, ctx: PlanContext, edit: ReviewEdit): C
     });
   const unit = item ? unitOf(item) : undefined;
 
+  /**
+   * A range kept as shot, without the words cut out of it: the pieces of it that still say something. `at`: its first
+   * segment; earlier cuts, given back now, are where the next one goes on after them.
+   */
+  const reshoot = (at: number, whole: string[]): { count: number; parts: Placed[] } => {
+    const first = placed[at]!.segment;
+    const { clipId } = first;
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.0015;
+    const was = (input.cutWords ?? []).filter((w) => w.clipId === clipId);
+    let count = 1;
+    let { start, end } = first;
+    for (let n = placed[at + 1]?.segment; n?.asShot && n.clipId === clipId && was.some((w) => near(w.start, end) && near(w.end, n!.start)); n = placed[at + count]?.segment) {
+      end = n.end;
+      count++;
+    }
+    const ids = new Set(placed.slice(at, at + count).flatMap((p) => p.segment.sentenceIds));
+    const said = speechSpans(ctx.said!.get(clipId)!);
+    const duration = clips.get(clipId)!.durationSec;
+    for (const w of was) {
+      if (near(w.end, start)) start = Math.min(start, sentenceRange(said, w.sentenceId, pad, duration).start);
+      if (near(w.start, end)) end = Math.max(end, sentenceRange(said, w.sentenceId, pad, duration).end);
+    }
+    const own = spans.get(clipId)!;
+    const holes = (plan.cutWords ?? []).filter((w) => w.clipId === clipId).map((w) => ({ start: w.start, end: w.end }));
+    for (const id of whole) {
+      const mine = own.flatMap((s, i) => (s.id === id ? [i] : []));
+      if (mine.length) holes.push({ start: mine[0]! ? paddedRange(own, mine[0]! - 1, pad, duration).end : 0, end: own[mine.at(-1)! + 1] ? paddedRange(own, mine.at(-1)! + 1, pad, duration).start : duration });
+    }
+    let pieces = [{ start, end }];
+    for (const h of holes) pieces = pieces.flatMap((p) => (p.end <= h.start || p.start >= h.end ? [p] : [{ start: p.start, end: Math.min(p.end, h.start) }, { start: Math.max(p.start, h.end), end: p.end }].filter((x) => x.end > x.start)));
+    const parts = pieces.flatMap((p): Placed[] => {
+      const says = [...new Set(own.filter((s) => s.end > p.start + 0.0015 && s.start < p.end - 0.0015 && ids.has(s.id) && !whole.includes(s.id)).map((s) => s.id))];
+      return says.length ? [{ index: -1, segment: { ...first, ...p, sentenceIds: says } }] : [];
+    });
+    for (const p of parts.slice(1)) {
+      p.segment.alternatives = [];
+      delete p.segment.transition;
+    }
+    return { count, parts };
+  };
+
+  if (edit.op === "words") {
+    for (let i = 0; i < placed.length; ) {
+      const s = placed[i]!.segment;
+      if (s.clipId !== edit.clipId || s.muted || !s.sentenceIds.some((id) => edit.sentenceIds.includes(id))) {
+        i++;
+        continue;
+      }
+      let [count, parts] = [1, [] as Placed[]];
+      if (s.asShot) ({ count, parts } = reshoot(i, edit.whole));
+      else {
+        while (placed[i + count]?.segment.clipId === s.clipId && !placed[i + count]!.segment.asShot && placed[i + count]!.segment.sentenceIds.join() === s.sentenceIds.join()) count++;
+        const { transition, alternatives, ...same } = s;
+        parts = segmentsFor(s.clipId, s.sentenceIds, s.reason).map(({ index, segment }, k) => ({ index, segment: { ...same, alternatives: k ? [] : alternatives, ...(!k && transition && { transition }), start: segment.start, end: segment.end, reason: segment.reason } }));
+      }
+      splice(i, count, parts);
+      i += parts.length;
+    }
+    if (edit.whole.length) plan.dropped.push({ clipId: edit.clipId, sentenceIds: edit.whole, reason: "Cut out of a longer shot in review." });
+  }
+
   if (edit.op === "ok") {
     if (!unit) throw new Error("Only a kept line can be marked as checked.");
     for (let i = unit.first; i <= unit.last; i++) plan.segments[i]!.review = false;
@@ -130,8 +241,9 @@ export function applyEdit(input: CutPlan, ctx: PlanContext, edit: ReviewEdit): C
     // The gap between two spoken parts of the clip that holds `time`; it must play, so both sides are in the cut in a row.
     const own = spans.get(edit.clipId) ?? [];
     const i = own.findIndex((x, k) => k + 1 < own.length && edit.time >= x.end && edit.time <= own[k + 1]!.start);
-    const plays = i >= 0 && placed.some((p, k) => p.segment.clipId === edit.clipId && p.index === i && placed[k + 1]?.segment.clipId === edit.clipId && placed[k + 1]!.index === i + 1);
-    if (!plays) throw new Error(`No pause at ${edit.time}s in ${edit.clipId} between two lines that play one after the other.`);
+    const beside = i < 0 ? [] : placed.flatMap((p, k) => (p.segment.clipId === edit.clipId && p.index === i && placed[k + 1]?.segment.clipId === edit.clipId && placed[k + 1]!.index === i + 1 ? [p, placed[k + 1]!] : []));
+    for (const p of beside) fresh.add(p);
+    if (!beside.length) throw new Error(`No pause at ${edit.time}s in ${edit.clipId} between two lines that play one after the other.`);
     const [from, to] = [own[i]!.end, own[i + 1]!.start];
     plan.keepPauses = [...plan.keepPauses.filter((k) => k.clipId !== edit.clipId || k.time < from || k.time > to), { clipId: edit.clipId, time: edit.time, keepSec: edit.keepSec }];
   } else if (edit.op === "take") {
@@ -164,10 +276,26 @@ export function applyEdit(input: CutPlan, ctx: PlanContext, edit: ReviewEdit): C
     Object.assign(p.segment, paddedRange(spans.get(clip.id)!, p.index, pad, clip.durationSec));
   }
   const brief = { presetId: plan.briefPresetId, params: plan.params } as EditBrief;
-  const assembled = assemblePlan({ placed, spans, brief, dropped: plan.dropped, keepPauses: plan.keepPauses, createdAt: plan.createdAt, warnings: [] });
+  const assembled = assemblePlan({ placed, spans, brief, dropped: plan.dropped, keepPauses: plan.keepPauses, createdAt: plan.createdAt, changed: fresh, warnings: [] });
   // The director's B-roll suggestions stay; one over a line that is left out now is listed as such at export.
   // What an edit does not make again stays: the B-roll, the episode's clips, the music (laid again over the new length).
   const next: CutPlan = { ...plan, ...assembled };
+  // A caption on a moment of a shot goes when the cut no longer shows it (refused for it, such a line could not be left
+  // out), and so does B-roll that was to begin on words that are cut out. One put just ahead of words that stay moves to them.
+  const shows = (p: CutPlan, clipId: string, at: number) => p.segments.some((s) => s.clipId === clipId && s.start <= at && at < s.end);
+  const moments = <T extends { over: Title["over"] | Cutaway["over"] }>(list: T[] | undefined): T[] | undefined => {
+    const left = list?.flatMap((x) => {
+      const { clipId, at, sentenceId } = x.over as { clipId: string; at?: number; sentenceId?: string };
+      if (at === undefined || shows(next, clipId, at) || !shows(input, clipId, at)) return [x];
+      const resumes = edit.op === "words" ? next.segments.find((s) => s.clipId === clipId && s.start > at && s.start <= at + LEAD_SEC && (!sentenceId || s.sentenceIds.includes(sentenceId))) : undefined;
+      return resumes ? [{ ...x, over: { ...x.over, at: resumes.start } }] : [];
+    });
+    return left?.length ? left : undefined;
+  };
+  next.titles = moments(next.titles);
+  if (!next.titles) delete next.titles;
+  if (edit.op === "words") next.cutaways = moments(next.cutaways);
+  if (!next.cutaways) delete next.cutaways;
   // A line that now comes first has nothing to dissolve from.
   delete next.segments[0]?.transition;
   relayMusic(next);

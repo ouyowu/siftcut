@@ -5,6 +5,9 @@ export interface Span {
   id: string;
   start: number;
   end: number;
+  /** Beside words the plan cuts out: its padding may not reach before `from` or past `to`. */
+  from?: number;
+  to?: number;
 }
 
 export const round3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -26,7 +29,11 @@ export function speechSpans(t: Transcript): Span[] {
   return t.sentences.flatMap((s, i) => {
     const { id, start, end } = spans[i]!;
     const pauses = s.pauses.filter((p) => p.start > start && p.end < end);
-    return [...pauses, null].map((p, k) => ({ id, start: k ? pauses[k - 1]!.end : start, end: p ? p.start : end }));
+    return [...pauses, null].map((p, k) => {
+      const [before, after] = [pauses[k - 1], p];
+      const [from, to] = [before ? (before.cut && before.end) : s.padFrom, after ? (after.cut && after.start) : s.padTo];
+      return { id, start: before ? before.end : start, end: after ? after.start : end, ...(from && { from }), ...(to && { to }) };
+    });
   });
 }
 
@@ -40,7 +47,7 @@ export function sentenceRange(spans: Span[], id: string, padSec: number, duratio
 /** Span `i` with `padSec` around it, never reaching past the middle of the gap to a neighbour. */
 export function paddedRange(spans: Span[], i: number, padSec: number, durationSec: number): { start: number; end: number } {
   const s = spans[i]!;
-  const before = i > 0 ? (spans[i - 1]!.end + s.start) / 2 : 0;
-  const after = i + 1 < spans.length ? (s.end + spans[i + 1]!.start) / 2 : Math.max(durationSec, s.end);
+  const before = s.from ?? (i > 0 ? (spans[i - 1]!.end + s.start) / 2 : 0);
+  const after = s.to ?? (i + 1 < spans.length ? (s.end + spans[i + 1]!.start) / 2 : Math.max(durationSec, s.end));
   return { start: round3(Math.max(before, s.start - padSec)), end: round3(Math.min(after, s.end + padSec)) };
 }

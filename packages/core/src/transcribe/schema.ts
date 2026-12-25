@@ -15,7 +15,13 @@ export const SentenceSchema = z.object({
   cutIn: z.number(),
   cutOut: z.number(),
   /** Measured pauses inside the sentence; the only places it may be cut. */
-  pauses: z.array(z.object({ start: z.number(), end: z.number() })).default([]),
+  pauses: z.array(z.object({ start: z.number(), end: z.number(), cut: z.literal(true).optional() })).default([]),
+  /**
+   * Never in a file; set, like a pause's `cut`, where the plan cuts words out (plan/words.ts): the padding before or
+   * after the line may not reach further.
+   */
+  padFrom: z.number().optional(),
+  padTo: z.number().optional(),
   ng: z.boolean(),
   ngReason: z.enum(["false_start", "repeated_line"]).nullable(),
   retakeOf: z.string().nullable(),

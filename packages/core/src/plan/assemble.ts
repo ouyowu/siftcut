@@ -1,6 +1,6 @@
 import type { EditBrief } from "../presets/schema.ts";
 import { CutPlanSchema, type CutPlan, type CutSegment, type KeepPause } from "./schema.ts";
-import { round3, type Span } from "./speech.ts";
+import { paddedRange, round3, type Span } from "./speech.ts";
 
 /** Below this confidence a human should look. */
 export const REVIEW_BELOW = 0.6;
@@ -34,12 +34,14 @@ export interface AssembleInput {
   dropped: CutPlan["dropped"];
   keepPauses: KeepPause[];
   createdAt?: string;
+  /** After an edit: only the pauses beside these are laid out again; the others stay as the plan has them (made by earlier rules, or moved by hand). */
+  changed?: ReadonlySet<Placed>;
   /** Receives marks that match no pause. */
   warnings: PlanWarning[];
 }
 
 /** The last step of every plan, whoever chose the segments: shortens the pauses and adds everything up. */
-export function assemblePlan({ placed, spans, brief, dropped, keepPauses, createdAt, warnings }: AssembleInput): CutPlan {
+export function assemblePlan({ placed, spans, brief, dropped, keepPauses, createdAt, changed, warnings }: AssembleInput): CutPlan {
   const { params } = brief;
   // Pauses between (or inside) sentences that play one after the other, as they were recorded.
   const pauses: CutPlan["pauses"] = [];
@@ -58,6 +60,13 @@ export function assemblePlan({ placed, spans, brief, dropped, keepPauses, create
     if (b.segment.clipId !== clipId || a.index < 0 || b.index !== a.index + 1) continue;
     const s = spans.get(clipId)!;
     const [from, to] = [s[a.index]!.end, s[b.index]!.start];
+    const stays = changed && !changed.has(a) && !changed.has(b);
+    if (s[a.index]!.to !== undefined || s[b.index]!.from !== undefined) {
+      // Not a pause: words the plan cuts out lie between them.
+      a.segment.end = paddedRange(s, a.index, params.padSec, Infinity).end;
+      b.segment.start = paddedRange(s, b.index, params.padSec, Infinity).start;
+      continue;
+    }
     const gap = to - from;
     const marks = keepPauses.filter((k) => k.clipId === clipId && k.time >= from && k.time <= to);
     for (const m of marks) found.add(m);
@@ -65,9 +74,9 @@ export function assemblePlan({ placed, spans, brief, dropped, keepPauses, create
     // A pause is only shortened where it saves at least MIN_PAUSE_CUT_SEC: a cut inside one shot is a visible jump, and
     // 59 cuts of 0.02–0.4 s in a 4-minute vlog played as stutter (found on real footage).
     const shorter = Math.min(gap, params.maxPauseSec);
-    const kept = mark ? Math.min(gap, mark.keepSec ?? gap) : gap - shorter >= MIN_PAUSE_CUT_SEC ? shorter : gap;
-    lay(i, kept);
-    if (kept < gap) cuts.set(i, { gap, adds: gap - kept, marked: !!mark });
+    const kept = stays ? a.segment.end - from + to - b.segment.start : mark ? Math.min(gap, mark.keepSec ?? gap) : gap - shorter >= MIN_PAUSE_CUT_SEC ? shorter : gap;
+    if (!stays) lay(i, kept);
+    if (!stays && kept < gap) cuts.set(i, { gap, adds: gap - kept, marked: !!mark });
     if (gap > params.maxPauseSec) pauses.push({ clipId, start: round3(from), end: round3(to), keptSec: round3(kept) });
   }
   // A guide's shots opened on 0.3 s of "OK" and jumped, and one line of an EP1 jumped four times in 3 s.

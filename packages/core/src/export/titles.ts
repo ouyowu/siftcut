@@ -1,4 +1,5 @@
 import type { CaptionStyle, CutPlan, Title } from "../plan/schema.ts";
+import { matchLetters, phrasesOf } from "../plan/words.ts";
 import { framesToSeconds, fromSecondsFloat, secondsToFrames, toNumber, toString } from "../time/rational.ts";
 import type { Transcript } from "../transcribe/schema.ts";
 import type { ExportMedia, Piece, Timeline, TimelineCaption } from "./timeline.ts";
@@ -174,9 +175,9 @@ const letters = (s: string) => s.replace(/[\s\u200b]/g, "").length;
  * line starts with the next word and ends with the one before. Null when the words do not spell the sentence.
  */
 function spokenAt(sentence: Transcript["sentences"][number], words: Transcript["words"]): { phrases: string[]; at: (place: number, edge: "start" | "end") => number } | null {
-  const own = words.filter((w) => w.start >= sentence.start - 0.05 && w.end <= sentence.end + 0.05 && letters(w.text) > 0);
+  const own = phrasesOf({ words }, sentence);
   const total = own.reduce((n, w) => n + letters(w.text), 0);
-  if (!total || own.map((w) => w.text.replace(/\s/g, "")).join("") !== sentence.text.replace(/\s/g, "")) return null;
+  if (!total) return null;
   const at = (place: number, edge: "start" | "end") => {
     const target = Math.min(1, Math.max(0, place)) * total;
     let before = 0;
@@ -203,14 +204,7 @@ function spokenAt(sentence: Transcript["sentences"][number], words: Transcript["
 function alignLetters(original: string, fixed: string): (place: number, edge: "start" | "end") => number {
   const [a, b] = [[...original.replace(/[\s\u200b]/g, "")], [...fixed.replace(/[\s\u200b]/g, "")]];
   const [n, m] = [a.length, b.length];
-  const lcs = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) lcs[i]![j] = a[i] === b[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
-  const match = new Int32Array(m).fill(-1);
-  for (let i = 0, j = 0; i < n && j < m; ) {
-    if (a[i] === b[j]) match[j++] = i++;
-    else if (lcs[i + 1]![j]! >= lcs[i]![j + 1]!) i++;
-    else j++;
-  }
+  const match = matchLetters(a, b);
   return (place, edge) => {
     if (edge === "start") {
       for (let j = Math.round(place); j < m; j++) if (match[j]! >= 0) return match[j]!;

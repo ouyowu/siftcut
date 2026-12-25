@@ -99,6 +99,20 @@ export const KeepPauseSchema = z.strictObject({
 });
 export type KeepPause = z.infer<typeof KeepPauseSchema>;
 
+/**
+ * Words cut out of a line the cut keeps (an edit's; plan/words.ts), wherever the line plays: its phrases `first`–`last`,
+ * as the transcript times them, and where in the clip the picture and sound leave off and go on again.
+ */
+export const CutWordsSchema = z.strictObject({
+  clipId: z.string(),
+  sentenceId: z.string(),
+  first: z.number().int().nonnegative(),
+  last: z.number().int().nonnegative(),
+  text: z.string().min(1),
+  ...Range,
+});
+export type CutWords = z.infer<typeof CutWordsSchema>;
+
 export const PlannedPauseSchema = z.strictObject({
   clipId: z.string(),
   ...Range,
@@ -213,6 +227,7 @@ export const CutPlanSchema = z.strictObject({
   titles: z.array(TitleSchema).optional(),
   subtitles: z.array(SubtitleFixSchema).optional(),
   zooms: z.array(ZoomSchema).optional(),
+  cutWords: z.array(CutWordsSchema).optional(),
   captionStyle: CaptionStyleSchema.optional(),
   titleSounds: TitleSoundsSchema.optional(),
   /**

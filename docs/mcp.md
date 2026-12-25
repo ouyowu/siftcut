@@ -68,9 +68,9 @@ AI clients shorten what a server says about itself (Claude Code keeps the first 
 | (in `save_cut_plan`) `muted` on a keep | A shot without its own sound anywhere in the cut (a start–end range): B-roll between lines, a shop's sign and products. With `music.json`, its songs play in turn under the whole cut after the teaser, 15 dB lower; with two songs or more, the last one ends the cut (put an outro last). Only shots marked `teaser` are the teaser: muted shots after them are not |
 | (in `save_cut_plan`) `clips` | For one episode of a series cut from one footage folder: the clips the episode is made from. Only these need a summary and are listed as left out; keeps and cutaways must use them. Leave it out for a single film |
 | `get_cut` | The current cut, the same as you see in `siftcut review`: each line's key, status, reason, place in the rough cut, number of takes, and shortened pauses |
-| `edit_cut` | Changes only part of it: drop a line or bring one back, swap a take, move a line, set how long a pause stays, mark as checked, lay B-roll over a line or take it away. The changes apply in order, all or none. It doesn't re-cut the whole film, and the changes you made on the review page are kept |
+| `edit_cut` | Changes only part of it: drop a line or bring one back, cut words out of a line or bring them back (Chinese only, between the phrases it was said in; see `review.md`), swap a take, move a line, set how long a pause stays, mark as checked, lay B-roll over a line or take it away. The changes apply in order, all or none. It doesn't re-cut the whole film, and the changes you made on the review page are kept |
 
-Just tell the AI "move the third line to the start", "keep that pause a bit longer" or "use the second take for the opening". It will call `get_cut` first, then `edit_cut`.
+Just tell the AI "move the third line to the start", "keep that pause a bit longer", "cut the bit about the price out of that line" or "use the second take for the opening". It will call `get_cut` first, then `edit_cut`.
 
 ### Montages
 

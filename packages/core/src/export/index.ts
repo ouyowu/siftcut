@@ -8,6 +8,7 @@ import { noopProgress, type ProgressHandler } from "../events.ts";
 import type { Clip } from "../manifest/schema.ts";
 import { probeMedia } from "../media/probe.ts";
 import { CUT_PLAN_FILE, type CutPlan, type PlanProblem, type Song, type TitleSounds } from "../plan/index.ts";
+import { captionsWithoutCut } from "../plan/words.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 import { framesToSeconds, fromSecondsFloat, mul, parseRational, secondsToFrames, toNumber } from "../time/rational.ts";
 import { resolveToolPaths, type ToolPaths } from "../tools.ts";
@@ -162,7 +163,8 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
   if (repeats) warnings.push(repeats);
   // Titles: where each goes, and those already rendered (titles/ in the work folder) on a third video track.
   const convert = o.taiwan ? await taiwanese() : undefined;
-  const titles = placeTitles(plan, context.transcripts, timeline, convert);
+  const said = { ...plan, ...captionsWithoutCut(plan, context) };
+  const titles = placeTitles(said, context.transcripts, timeline, convert);
   const rendered: Parameters<typeof titlePieces>[0] = [];
   for (const title of titles.filter((x) => existsSync(join(workDir, x.file))))
     try {
@@ -171,7 +173,7 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
       warnings.push({ code: "titles", message: `${title.file} is left off: ${(e as Error).message}` });
     }
   if (rendered.length) timeline.titles = titlePieces(rendered, timeline);
-  const cues = montage ? [] : subtitleCues(plan, context.transcripts, timeline, convert);
+  const cues = montage ? [] : subtitleCues(said, context.transcripts, timeline, convert);
   const unrendered = titles.filter((x) => !rendered.some((r) => r.title === x));
   const captions = timelineCaptions(unrendered, cues, plan.captionStyle, timeline);
   if (captions.length) timeline.captions = captions;

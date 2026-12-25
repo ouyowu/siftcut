@@ -5,6 +5,7 @@ import { checkOutline } from "../series/check.ts";
 import type { Episode } from "../series/schema.ts";
 import type { CutPlan, KeepPause } from "./schema.ts";
 import { speechSpans, type Span } from "./speech.ts";
+import { phrasesOf, stillSays, withCutWords } from "./words.ts";
 
 export interface PlanProblem {
   code:
@@ -19,6 +20,7 @@ export interface PlanProblem {
     | "missing_alternatives"
     | "pause_not_kept"
     | "outline"
+    | "cut_words"
     | "wrong_total";
   /** Where in the plan, e.g. "segments[3]". */
   at: string;
@@ -28,6 +30,8 @@ export interface PlanProblem {
 export interface PlanContext {
   manifest: Manifest;
   transcripts: ReadonlyMap<string, Transcript>;
+  /** The transcripts as they are on disk, when `transcripts` leaves out the words a plan cuts out (withCutWords). */
+  said?: ReadonlyMap<string, Transcript>;
   takes: TakeGroup[];
   /** The outline of the episode these clips are for, when the folder is one of a series. */
   outline?: Episode | null;
@@ -40,7 +44,8 @@ const EPS = 0.0015;
  * Checks a plan (from the rules, a director or a human) against the footage. Schema errors, such as a missing
  * reason or confidence, are caught earlier by `CutPlanSchema`. Returns every problem; an empty list means valid.
  */
-export function validateCutPlan(plan: CutPlan, ctx: PlanContext): PlanProblem[] {
+export function validateCutPlan(plan: CutPlan, context: PlanContext): PlanProblem[] {
+  const ctx = withCutWords(context, plan);
   const problems: PlanProblem[] = [];
   // A montage cuts pictures to music: speech may be cut anywhere, so only clips and ranges are checked.
   const speech = plan.kind !== "montage";
@@ -184,6 +189,12 @@ export function validateCutPlan(plan: CutPlan, ctx: PlanContext): PlanProblem[] 
     const clip = clips.get(c.clipId);
     if (!clip) add("unknown_clip", at, `no clip "${c.clipId}" in the manifest`);
     else if (c.end <= c.start || c.end > clip.durationSec + EPS) add("bad_range", at, `${c.start}–${c.end} is not a range within the clip (0–${clip.durationSec})`);
+  });
+
+  (plan.cutWords ?? []).forEach((w, i) => {
+    const t = ctx.said!.get(w.clipId);
+    const s = t?.sentences.find((x) => x.id === w.sentenceId);
+    if (!t || !s || !stillSays(phrasesOf(t, s), w)) add("cut_words", `cutWords[${i}]`, `${w.clipId} ${w.sentenceId} no longer says "${w.text}" there (transcribed again?): take it out of cutWords and cut the words again`);
   });
 
   (plan.zooms ?? []).forEach((zoom, i) => {

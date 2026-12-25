@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { LessonInputSchema, getLessons, saveLessons, CUT_PLAN_FILE, DirectionSchema, EXPORT_DIR, SEAM_DIR, SummaryInputSchema, VERSION, manifestDir, readSeams, applyEdit, createMontage, getCandidates, getMontage, replaceShots, getClip, getPlanMaterial, getProject, loadReview, measureFilmPacing, resolveManifestPath, SeriesInputSchema, readCatalog, reviewModel, saveSeries, seriesDir, saveClipSummary, saveDirection, saveReviewedPlan, type ReviewEdit } from "@siftcut/core";
+import { LessonInputSchema, getLessons, saveLessons, CUT_PLAN_FILE, DirectionSchema, EXPORT_DIR, SEAM_DIR, SummaryInputSchema, VERSION, manifestDir, readSeams, editPlan, createMontage, getCandidates, getMontage, replaceShots, getClip, getPlanMaterial, getProject, loadReview, measureFilmPacing, resolveManifestPath, SeriesInputSchema, readCatalog, reviewModel, saveSeries, seriesDir, saveClipSummary, saveDirection, saveReviewedPlan, type ReviewEdit, type WordsRequest } from "@siftcut/core";
 import { z } from "zod";
 import { CUTTING, DIRECTING, LEARNING, MONTAGE, SORTING } from "./mcp-guides.ts";
 
@@ -113,6 +113,12 @@ export function createMcpServer(): McpServer {
     z.strictObject({ op: z.literal("take").describe("Play another take of the line."), key, take: z.number().int().positive().describe("Index in the line's takes; 0 is the one in the cut."), reason }),
     z.strictObject({ op: z.literal("move").describe("Play a line after another one."), key, after: z.string().nullable().describe("Key of the line to play it after; null to play it first.") }),
     z.strictObject({
+      op: z.literal("cut_words").describe("Cut words out of a kept line, or a sentence out of a longer shot; the rest of it stays. For Chinese, not English. It cuts between the phrases the speaker said; when the text does not begin and end at one, you are told where the line can be cut."),
+      key,
+      text: z.string().trim().min(1).describe("The words, as the line says them (punctuation does not matter)."),
+    }),
+    z.strictObject({ op: z.literal("restore_words").describe("Bring back all the words cut out of a line."), key }),
+    z.strictObject({
       op: z.literal("pause").describe("Keep this much of a pause between two lines that play one after the other."),
       clipId: z.string(),
       time: z.number().nonnegative().describe("Seconds in the clip, inside the pause (get_cut's pauses)."),
@@ -139,7 +145,7 @@ export function createMcpServer(): McpServer {
         totalDurationSec: m.totalSec,
         targetSec: m.targetSec,
         problems: problems.map((p) => `${p.at}: ${p.message}`),
-        lines: m.items.map(({ key: k, state, clipId, text, reason: why, cutAt, takes }) => ({ key: k, state, clipId, text, reason: why, cutAt, ...(takes.length && { takes: takes.map((t) => ({ clipId: t.clipId, sentenceIds: t.sentenceIds, score: t.score })) }) })),
+        lines: m.items.map(({ key: k, state, clipId, text, reason: why, cutAt, takes, phrases }) => ({ key: k, state, clipId, text, ...(phrases.some((p) => p.out) && { cutOut: phrases.filter((p) => p.out).map((p) => p.text).join(" ") }), reason: why, cutAt, ...(takes.length && { takes: takes.map((t) => ({ clipId: t.clipId, sentenceIds: t.sentenceIds, score: t.score })) }) })),
         pauses: plan.pauses,
       });
     },
@@ -154,17 +160,19 @@ export function createMcpServer(): McpServer {
     },
     async ({ footage: folder, edits, checkOnly }) => {
       const manifestPath = resolveManifestPath(folder);
-      const { plan, context } = await loadReview(manifestPath);
+      const { plan, context, workDir } = await loadReview(manifestPath);
       let next = plan;
       for (const [i, e] of edits.entries()) {
         try {
-          next = applyEdit(next, context, e as ReviewEdit);
+          next = await editPlan(next, context, workDir, e.op === "restore_words" ? { op: "cut_words", key: e.key, phrases: [] } : (e as ReviewEdit | WordsRequest));
         } catch (err) {
           return result({ problems: [{ at: `edits[${i}]`, message: (err as Error).message }] });
         }
       }
       if (!checkOnly) await saveReviewedPlan(manifestPath, next);
-      return result({ problems: [], saved: !checkOnly, totalDurationSec: next.totalDurationSec, toReview: next.segments.filter((s) => s.review).length, pauses: next.pauses });
+      const kept = new Set((next.titles ?? []).map((t) => JSON.stringify(t)));
+      const captions = (plan.titles ?? []).filter((t) => !kept.has(JSON.stringify(t))).map((t) => t.text);
+      return result({ problems: [], saved: !checkOnly, totalDurationSec: next.totalDurationSec, toReview: next.segments.filter((s) => s.review).length, pauses: next.pauses, ...(captions.length && { captionsGoneWithTheirMoment: captions }) });
     },
   );
 

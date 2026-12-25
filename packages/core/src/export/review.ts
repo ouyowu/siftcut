@@ -79,21 +79,22 @@ export interface RejectedSegment {
   kind: DropKind;
 }
 
-export function rejectedSegments(plan: Pick<CutPlan, "segments" | "dropped">, ctx: PlanContext): RejectedSegment[] {
+export function rejectedSegments(plan: Pick<CutPlan, "segments" | "dropped" | "cutWords">, ctx: PlanContext): RejectedSegment[] {
   const kept = keptSentences(plan);
   const kindOf = dropClassifier(ctx);
   const out: RejectedSegment[] = [];
   for (const clip of ctx.manifest.clips) {
     if (!clip.video) continue;
     const drops = plan.dropped.filter((d) => d.clipId === clip.id);
-    if (!drops.length) continue;
+    const words = (plan.cutWords ?? []).filter((w) => w.clipId === clip.id);
+    if (!drops.length && !words.length) continue;
     const whole = drops.find((d) => !d.sentenceIds.length);
     if (whole && !kept.has(clip.id) && !plan.segments.some((s) => s.clipId === clip.id)) {
       out.push({ segment: segment(clip.id, [], 0, clip.durationSec, whole.reason), kind: kindOf(clip, null, whole) });
       continue;
     }
     const sentences = sentenceMap(ctx, clip.id);
-    const parts: RejectedSegment[] = [];
+    const parts = words.map((w): RejectedSegment => ({ segment: segment(clip.id, [w.sentenceId], w.start, w.end, `Cut out of its line: "${w.text}"`), kind: "editorial" }));
     for (const d of drops)
       for (const id of d.sentenceIds) {
         const s = sentences.get(id);
@@ -319,8 +320,9 @@ export function decisionLedger({ plan, ctx, timeline, planName, rejectsFiles, cu
       if (first) {
         const { s, at } = first;
         const label = s.review ? `REVIEW ${s.confidence.toFixed(2)}` : `KEEP ${s.confidence.toFixed(2)}`;
+        const out = (plan.cutWords ?? []).filter((w) => w.clipId === clip.id && w.sentenceId === sentence.id).map((w) => ` Cut out of it: "${w.text}".`).join("");
         const take = s.takeRank ? ` Take ${s.takeRank} of ${s.alternatives.length + 1}.` : "";
-        rows.push({ start: sentence.cutIn, end: sentence.cutOut, at, decision: label, line: sentence.text, reason: `${s.reason}${take}` });
+        rows.push({ start: sentence.cutIn, end: sentence.cutOut, at, decision: label, line: sentence.text, reason: `${s.reason}${take}${out}` });
         if (s.review) reviews.push(`- ${clock(at ?? 0)} in the cut — ${cell(clip.relPath, 40)} — "${cell(sentence.text, 60)}": ${cell(s.reason, 120)}`);
       } else if (reason || wholeClip.has(clip.id)) {
         droppedSentences++;

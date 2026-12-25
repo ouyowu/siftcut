@@ -77,6 +77,25 @@ describe("review page model", () => {
   });
 });
 
+describe("pauses away from an edit", () => {
+  it("stay as the plan has them, whatever the rules would make of them now", () => {
+    const ctx = input();
+    const { plan } = buildCutPlan(ctx);
+    // Laid by hand, or by an earlier version: 0.2 s kept of the pause in b's last line, where the rules keep 0.45.
+    const [x, y] = plan.segments.slice(-2);
+    x!.end = 5.6;
+    y!.start = 6.4;
+    plan.pauses[0]!.keptSec = 0.2;
+    plan.totalDurationSec = Math.round(plan.segments.reduce((sum, s) => sum + s.end - s.start, 0) * 1000) / 1000;
+    const next = edit(plan, ctx, { op: "drop", key: "a#s1" });
+    expect(next.segments.slice(-2).map((s) => [s.start, s.end])).toEqual([[x!.start, 5.6], [6.4, y!.end]]);
+    expect(next.pauses[0]!.keptSec).toBe(0.2);
+    // The pause itself can still be changed.
+    const longer = edit(next, ctx, { op: "pause", clipId: "b", time: 6, keepSec: 0.8 });
+    expect(longer.pauses[0]!.keptSec).toBe(0.8);
+  });
+});
+
 describe("shots on the review page", () => {
   it("lists the tagged shots in footage without speech, not on lines", () => {
     const ctx = setup({ a: { sentences: [A] }, broll: { durationSec: 9 } });
