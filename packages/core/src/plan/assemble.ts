@@ -6,6 +6,10 @@ import { round3, type Span } from "./speech.ts";
 export const REVIEW_BELOW = 0.6;
 /** A pause is shortened only if that saves this much; otherwise it plays whole. */
 export const MIN_PAUSE_CUT_SEC = 0.5;
+/** Two cuts in one shot this close leave a flash of it ("OK", then a jump): the smaller pause beside it plays whole… */
+export const MIN_PIECE_SEC = 1;
+/** …if that costs no more than this: a flash is better than seconds of nothing. */
+export const MAX_PAUSE_BACK_SEC = 1.5;
 
 export interface PlanWarning {
   code: "story_order" | "unreliable_time" | "not_transcribed" | "over_target" | "pause_not_found" | "no_music" | "music_repeats" | "not_chosen";
@@ -40,6 +44,14 @@ export function assemblePlan({ placed, spans, brief, dropped, keepPauses, create
   // Pauses between (or inside) sentences that play one after the other, as they were recorded.
   const pauses: CutPlan["pauses"] = [];
   const found = new Set<KeepPause>();
+  /** The cuts inside a shot, by the index of the segment after them, and what playing the pause whole would add. */
+  const cuts = new Map<number, { gap: number; adds: number; marked: boolean }>();
+  const lay = (i: number, kept: number) => {
+    const [a, b] = [placed[i - 1]!, placed[i]!];
+    const [from, to] = [spans.get(a.segment.clipId)![a.index]!.end, spans.get(a.segment.clipId)![b.index]!.start];
+    a.segment.end = round3(from + kept / 2);
+    b.segment.start = kept === to - from ? a.segment.end : round3(to - kept / 2);
+  };
   for (let i = 1; i < placed.length; i++) {
     const [a, b] = [placed[i - 1]!, placed[i]!];
     const { clipId } = a.segment;
@@ -54,11 +66,28 @@ export function assemblePlan({ placed, spans, brief, dropped, keepPauses, create
     // 59 cuts of 0.02–0.4 s in a 4-minute vlog played as stutter (found on real footage).
     const shorter = Math.min(gap, params.maxPauseSec);
     const kept = mark ? Math.min(gap, mark.keepSec ?? gap) : gap - shorter >= MIN_PAUSE_CUT_SEC ? shorter : gap;
-    const whole = kept === gap;
-    const half = kept / 2;
-    a.segment.end = round3(from + half);
-    b.segment.start = whole ? a.segment.end : round3(to - half);
+    lay(i, kept);
+    if (kept < gap) cuts.set(i, { gap, adds: gap - kept, marked: !!mark });
     if (gap > params.maxPauseSec) pauses.push({ clipId, start: round3(from), end: round3(to), keptSec: round3(kept) });
+  }
+  // A guide's shots opened on 0.3 s of "OK" and jumped, and one line of an EP1 jumped four times in 3 s.
+  const touches = (i: number) => i > 0 && i < placed.length && placed[i]!.segment.clipId === placed[i - 1]!.segment.clipId && placed[i]!.segment.start === placed[i - 1]!.segment.end;
+  for (let i = 0; i < placed.length; ) {
+    let last = i;
+    while (touches(last + 1)) last++;
+    const sec = placed[last]!.segment.end - placed[i]!.segment.start;
+    const back = [i, last + 1].filter((k) => cuts.has(k) && !cuts.get(k)!.marked && cuts.get(k)!.adds <= MAX_PAUSE_BACK_SEC).sort((a, b) => cuts.get(a)!.adds - cuts.get(b)!.adds)[0];
+    if (sec >= MIN_PIECE_SEC || back === undefined) {
+      i = last + 1;
+      continue;
+    }
+    const { gap } = cuts.get(back)!;
+    cuts.delete(back);
+    lay(back, gap);
+    const from = round3(spans.get(placed[back]!.segment.clipId)![placed[back]!.index - 1]!.end);
+    pauses.find((p) => p.clipId === placed[back]!.segment.clipId && p.start === from)!.keptSec = round3(gap);
+    // The piece it joined may still be short: look again from where that one begins.
+    while (touches(i)) i--;
   }
   for (const k of keepPauses) {
     if (found.has(k)) continue;

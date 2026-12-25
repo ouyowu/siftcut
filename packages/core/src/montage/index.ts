@@ -81,7 +81,7 @@ export interface Shot {
   shake?: number;
   /** Recording order. */
   order: [number, number];
-  /** Nearly black as scan measured it, or the camera swinging (why): used only when
+  /** Nearly black as scan measured it, the camera swinging, or the picture not upright (why): used only when
    * no other shot fits, and the cut is shortened rather than filled with it. */
   flagged?: string;
   /** Its middle lies in a stretch `tag` found unusable (why): picked only over clearly weaker shots. */
@@ -152,10 +152,12 @@ export function montageShots(content: Content | null, clips: Clip[], turned: Rea
     if (unusableClip(clip)) return;
     const tagged = content?.clips.find((c) => c.clipId === clip.id);
     const perSecond = clip.measures.video?.shake ?? [];
-    // Nearly black stretches scan measured (a black room between two thumbnails), and seconds in which the camera swings.
+    // Nearly black stretches scan measured (a black room between two thumbnails), seconds in which the camera
+    // swings, and stretches `tag` saw lying on their side or upside down.
     const bad = [
       ...(clip.measures.video?.dark ?? []).map((d) => ({ ...d, why: "nearly black" })),
       ...perSecond.flatMap((x, i) => (x > SWINGING ? [{ start: i, end: i + 1, why: "the camera swings" }] : [])),
+      ...(tagged?.turned ?? []).map((t) => ({ start: t.start, end: t.end, why: `the picture is not upright (turning it ${t.turn}° clockwise would put it right)` })),
     ];
     const quality = (clip.quality.sharpness ?? 1) * (clip.quality.exposure ?? 1);
     const scenes = clip.scenes.length ? clip.scenes : [{ start: 0, end: clip.durationSec, frames: [] }];
@@ -330,7 +332,7 @@ export function pickShots(shots: Shot[], slots: Slot[]): { shot: Shot; slot: Slo
     if (j !== undefined) sizes[j]!++;
   }
   const describe = (s: Shot, first = false) =>
-    `${first ? "Opens a moment of the shoot: " : ""}${s.tag ? `${s.tag}, ` : ""}${s.framing ?? "shot"}; quality ${s.score.toFixed(2)}.${s.flagged ? ` Scan measured: ${s.flagged}; no other shot fitted: check it.` : s.doubtful ? ` The local model thought it may be unusable (${s.doubtful}): check it.` : ""}`;
+    `${first ? "Opens a moment of the shoot: " : ""}${s.tag ? `${s.tag}, ` : ""}${s.framing ?? "shot"}; quality ${s.score.toFixed(2)}.${s.flagged ? ` Measured: ${s.flagged}; no other shot fitted: check it.` : s.doubtful ? ` The local model thought it may be unusable (${s.doubtful}): check it.` : ""}`;
   const used = new Set<Shot>();
   const uses = new Map<Shot, number>();
   // Seconds of each shot the picks take; what is left can be another stretch (set-small: 34 of its 50 scenes were
@@ -687,7 +689,7 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
       const allBad = !why && own.length > 0 && own.every((s) => s.flagged);
       return {
         clipId: c.id, sentenceIds: [],
-        reason: why ?? (allBad ? `Scan measured: ${[...new Set(own.map((s) => s.flagged))].join(", ")} throughout.` : "Not picked: other shots fit the song better."),
+        reason: why ?? (allBad ? `Measured: ${[...new Set(own.map((s) => s.flagged))].join(", ")} throughout.` : "Not picked: other shots fit the song better."),
         ...((why || allBad) && { badFootage: true }),
       };
     });

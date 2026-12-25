@@ -166,6 +166,7 @@ export async function getClip(manifestPath: string, clipId: string) {
     ...(tagged && {
       localTags: tagged.frames.map((f) => ({ time: f.time, shows: f.tags.map((t) => `${t.id} ${t.score.toFixed(2)}`), framing: f.framing.id, unusable: f.unusable })),
       unusableStretches: tagged.unusable,
+      ...(tagged.turned?.length && { notUpright: tagged.turned.map((t) => ({ start: t.start, end: t.end, turnClockwise: t.turn })) }),
     }),
     contactSheet: clip.contactSheet && { path: join(workDir, clip.contactSheet.file), columns: clip.contactSheet.columns, times: clip.contactSheet.times },
   };

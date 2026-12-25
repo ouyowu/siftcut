@@ -206,6 +206,12 @@ function marker(s: CutSegment, at: bigint): TimelineMarker {
   };
 }
 
+/** The segment a cutaway begins in: the one that plays its `at` (or comes next, where a pause there was cut), else its line's first. */
+export function cutawayLine(segments: readonly CutSegment[], { over }: Pick<Cutaway, "over">): CutSegment | undefined {
+  const line = segments.filter((s) => s.clipId === over.clipId && s.sentenceIds.includes(over.sentenceId));
+  return (over.at === undefined ? undefined : line.find((s) => s.end > over.at!)) ?? line[0];
+}
+
 /**
  * Lays the plan's segments out on whole frames. Segments that touch in the same file are one piece, so there is no
  * cut (and no fade) between them. Source and timeline run at the same speed whatever their frame rates.
@@ -295,10 +301,10 @@ export function buildTimeline(
     const spareB = mul(framesToSeconds(b.sourceFrame, b.media.fps), fps);
     if (half > 0n && spareA.num / spareA.den >= half && spareB.num / spareB.den >= half && half * 2n < a.duration && half * 2n < b.duration) b.dissolveIn = half * 2n;
   });
-  // B-roll: from where its line starts (`cutawayLead` into its segment), as long as planned, within its file and the cut, cut short by the next one.
+  // B-roll: from where its line starts or the moment it names (`cutawayLead` into its segment), as long as planned, within its file and the cut, cut short by the next one.
   const overlays: Piece[] = [];
   for (const c of plan.cutaways ?? []) {
-    const line = plan.segments.find((s) => s.clipId === c.over.clipId && s.sentenceIds.includes(c.over.sentenceId));
+    const line = cutawayLine(plan.segments, c);
     const found = media.get(c.clipId);
     if (!line || !found) continue;
     const m = { ...found, audioChannels: 0 };

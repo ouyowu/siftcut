@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ALL_LABELS, CONTENT_FILE, UNUSABLE_AT, decodeEmbedding, findShots, labelName, readContent, tagContent, unusableStretches, type ClipModel } from "../src/content/index.ts";
+import { ALL_LABELS, CONTENT_FILE, UNUSABLE_AT, decodeEmbedding, findShots, labelName, readContent, tagContent, turnedStretches, unusableStretches, type ClipModel } from "../src/content/index.ts";
 import { defaultModelsDir } from "../src/paths.ts";
 import { getClip } from "../src/director/index.ts";
 import { scanFolder } from "../src/scan.ts";
@@ -26,6 +26,18 @@ describe("unusable stretches", () => {
   it("have names in English and Chinese", () => {
     expect([labelName("back"), labelName("back", "zh"), labelName("food", "zh")]).toEqual(["someone's back", "别人的背影", "美食"]);
     expect(new Set(ALL_LABELS.map((l) => l.id)).size).toBe(ALL_LABELS.length);
+  });
+});
+
+describe("stretches that are not upright", () => {
+  const at = (time: number, score: number, turn: 90 | 180 | 270 = 180) => ({ time, turned: { score, turn } });
+  it("run between the upright frames around them, and need three frames in a row", () => {
+    // Clip 0066 of the island shoot, a worn camera: upright for a minute, then hanging, with one unsure frame between.
+    const hung = [at(56.5, 0.08), at(61, 0.08), at(64.5, 0.86), at(68.5, 0.95), at(72.5, 0.96, 90), at(110, 0.98), at(111.5, 0.07), at(113, 0.98), at(115, 0.83), at(118, 0.12)];
+    expect(turnedStretches(hung, 275.9)).toEqual([{ start: 61, end: 111.5, turn: 180 }]);
+    expect(turnedStretches([at(0.5, 0.97, 90), at(4, 0.97, 90), at(10.5, 0.97, 90)], 21)).toEqual([{ start: 0, end: 21, turn: 90 }]);
+    // Two are not believed: a sign on a wall in Japan, upright, read as turned.
+    expect(turnedStretches([at(0.5, 0.95, 90), at(3.5, 0.95, 90)], 5)).toEqual([]);
   });
 });
 
@@ -86,6 +98,19 @@ describe("siftcut tag", () => {
     await tagContent(manifestPath, { model: standIn(calls) });
     expect(calls).toEqual([]);
     expect(await readFile(path, "utf8")).toBe(before);
+
+    // Tags from before the orientation check: only that is added, CLIP is not asked again.
+    const older = structuredClone(content);
+    for (const c of older.clips) { delete c.turned; for (const f of c.frames) delete f.turned; }
+    await writeFile(path, JSON.stringify(older));
+    const long = content.clips.find((c) => c.frames.length >= 3 && manifest.clips.find((x) => x.id === c.clipId)!.status === "candidate")!;
+    const upright = { look: async (paths: string[]) => paths.map((p) => ({ score: long.frames.some((f) => p.endsWith(f.file)) ? 0.95 : 0.05, turn: 90 as const })) };
+    const { content: again } = await tagContent(manifestPath, { model: standIn(calls), upright });
+    expect(calls).toEqual([]);
+    const duration = manifest.clips.find((c) => c.id === long.clipId)!.durationSec;
+    for (const c of again.clips) expect(c.turned, c.clipId).toEqual(c.clipId === long.clipId ? [{ start: 0, end: duration, turn: 90 }] : []);
+    expect((await getClip(manifestPath, long.clipId)).notUpright).toEqual([{ start: 0, end: duration, turnClockwise: 90 }]);
+    expect(forDirector.notUpright).toBeUndefined();
   }, 120_000);
 
   it("finds shots by a description, in English or by a label's Chinese name", async () => {

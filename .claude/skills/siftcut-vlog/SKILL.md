@@ -13,7 +13,7 @@ their language (Chinese or English). Commands are `siftcut …` when installed, 
 
 - Footage is read-only. Everything generated goes to `SIFTCUT_HOME` (if set) or the footage folder's `.siftcut/`.
   If the user wants nothing written next to their footage, ask them where `SIFTCUT_HOME` should point first.
-- Nothing is uploaded, published or paid for. The local model downloads once (~150 MB): say so before the first `tag`.
+- Nothing is uploaded, published or paid for. The local models download once (~230 MB): say so before the first `tag`.
 - Show the plan before the final export: the user looks at `report.md` / the review page first.
 - Say what you did not check. A local tag or score is a hint, not a fact: look at the contact sheet.
 

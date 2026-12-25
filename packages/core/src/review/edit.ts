@@ -27,11 +27,11 @@ export type ReviewEdit =
  */
 export function applyEdit(input: CutPlan, ctx: PlanContext, edit: ReviewEdit): CutPlan {
   const plan = structuredClone(input);
-  // B-roll over a line, one per line: set or taken away; the segments stay as they are.
+  // B-roll over a line: set or taken away, all of the line's, or only the one at `at`; the segments stay as they are.
   if (edit.op === "cutaway" || edit.op === "no_cutaway") {
-    const over = (c: Cutaway) => c.over.clipId === edit.over.clipId && c.over.sentenceId === edit.over.sentenceId;
+    const over = (c: Cutaway) => c.over.clipId === edit.over.clipId && c.over.sentenceId === edit.over.sentenceId && (edit.over.at === undefined || c.over.at === edit.over.at);
     const rest = (plan.cutaways ?? []).filter((c) => !over(c));
-    if (edit.op === "no_cutaway" && rest.length === (plan.cutaways ?? []).length) throw new Error("There is no B-roll over that line.");
+    if (edit.op === "no_cutaway" && rest.length === (plan.cutaways ?? []).length) throw new Error("There is no B-roll over that line, or none at that time.");
     const { op: _, ...cutaway } = edit;
     const cutaways = edit.op === "cutaway" ? [...rest, cutaway as Cutaway] : rest;
     if (cutaways.length) plan.cutaways = cutaways;

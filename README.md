@@ -68,13 +68,14 @@ source ~/.zshrc
 ```
 
 **Models.** Each is downloaded once, on first use, from huggingface.co into the models folder; no account is needed, and
-afterwards SiftCut works offline. A montage needs about 210 MB of them. No progress is shown, so a slow connection can
+afterwards SiftCut works offline. A montage needs about 290 MB of them. No progress is shown, so a slow connection can
 look like a stop:
 
 | Model | For | Size |
 |---|---|---|
 | whisper `base.en` / `large-v3-turbo-q5_0` | English / Mandarin speech (`transcribe`) | 148 MB / 547 MB |
 | CLIP ViT-B/32, 8-bit | what each shot shows, unusable stretches (`tag`) | ~150 MB |
+| deep-image-orientation-detection (MIT) | shots on their side or upside down (`tag`) | 80 MB |
 | DETR ResNet-50, 8-bit | the subject, for vertical cuts of landscape footage | ~43 MB |
 | Beat This! small | the beats of a song (`music`) | 10 MB |
 
@@ -145,7 +146,15 @@ A small image model (CLIP, downloaded once, ~150 MB) runs on your computer and t
 street, food, people, performance… It also marks stretches that look unusable: the camera carried or set down, out of
 focus, too dark. Each frame also gets a shot size (wide, medium, close-up). Marked only, nothing is removed; the AI director gets them
 as hints. On real travel footage most of these marks were wrong, so the montage only prefers other shots to them, never
-holds them back. Nothing is uploaded. Then `siftcut find ~/Footage/trip "dancers in costume"` finds shots by what they show
+holds them back.
+
+A second model (80 MB, downloaded once) looks at which way up each frame is: a camera worn on the body or hung somewhere
+keeps the rotation it had when recording began, so half a clip can be upside down. The montage holds such stretches back
+as it does nearly black ones: used only when nothing else fits. It can be wrong under water, straight down, in the dark
+and on pictures of pictures. SiftCut does not turn them; do that in your editor. Tagging takes longer with it: about 0.2 s
+a frame on an M-series Mac.
+
+Nothing is uploaded. Then `siftcut find ~/Footage/trip "dancers in costume"` finds shots by what they show
 (English, or a tag name such as 美食).
 
 ### Optional: a whole trip, several films

@@ -397,6 +397,20 @@ describe("the director's cut", () => {
     expect(applyEdit(swapped, context, { op: "no_cutaway", over: cutaway.over }).cutaways).toBeUndefined();
     expect(() => applyEdit(plan!, context, { ...other, end: 99 })).toThrow(/does not fit/);
     expect(() => applyEdit(plan!, context, { op: "no_cutaway", over: { clipId: TALK, sentenceId: "s1" } })).toThrow(/no B-roll/);
+    // A second one later in the same line, at the moment it names something (s3 is spoken at 6–7 and 9–10).
+    const later = { op: "cutaway" as const, ...cutaway, over: { ...cutaway.over, at: 9.4 }, start: 1, end: 1.5 };
+    const both = applyEdit(plan!, context, later);
+    expect(both.cutaways).toHaveLength(2);
+    expect(applyEdit(both, context, { ...later, end: 1.4 }).cutaways).toEqual([cutaway, expect.objectContaining({ end: 1.4 })]);
+    expect(applyEdit(both, context, { op: "no_cutaway", over: later.over }).cutaways).toEqual([cutaway]);
+    expect(applyEdit(both, context, { op: "no_cutaway", over: cutaway.over }).cutaways).toBeUndefined();
+    expect(() => applyEdit(plan!, context, { ...later, over: { ...cutaway.over, at: 12 } })).toThrow(/12 is not inside s3, spoken at 6–10/);
+    await writeFile(join(workDir, "cut_plan.json"), JSON.stringify(both));
+    const two = (await exportCutPlan(manifestPath, { formats: ["fcpxml"], preview: false })).timeline;
+    const second = two.pieces.find((p) => toNumber(framesToSeconds(p.sourceFrame, p.media.fps)) > 7.5 && p.media.clipId === TALK && toNumber(framesToSeconds(p.sourceFrame, p.media.fps)) < 9)!;
+    const inClip = toNumber(framesToSeconds(two.overlays![1]!.offset - second.offset, two.fps)) + toNumber(framesToSeconds(second.sourceFrame, second.media.fps));
+    expect(inClip).toBeCloseTo(9.4, 1);
+    await writeFile(join(workDir, "cut_plan.json"), JSON.stringify(plan));
 
     const { timeline } = await exportCutPlan(manifestPath, { formats: ["fcpxml"], preview: false });
     expect(timeline.pieces.every((p) => p.media.clipId !== SILENT)).toBe(true); // not in the main track

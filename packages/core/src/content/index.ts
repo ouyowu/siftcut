@@ -5,12 +5,15 @@ import { z } from "zod";
 import { noopProgress, type ProgressHandler } from "../events.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 import { CLIP_MODEL, loadClip, type ClipModel } from "./clip.ts";
+import { loadUpright, type UprightModel } from "./upright.ts";
 import { ALL_LABELS, CONTENT_LABELS, FRAMING_LABELS, UNUSABLE_LABELS } from "./labels.ts";
 
 export { CLIP_MODEL, loadClip } from "./clip.ts";
 export type { ClipModel, ClipResult } from "./clip.ts";
 export { ALL_LABELS, CONTENT_LABELS, FRAMING_LABELS, UNUSABLE_LABELS } from "./labels.ts";
 export type { ContentLabel } from "./labels.ts";
+export { UPRIGHT_MODEL, loadUpright } from "./upright.ts";
+export type { Turned, UprightModel } from "./upright.ts";
 
 /**
  * `siftcut tag`: what each scene frame shows (local CLIP, no upload), and stretches nobody meant to shoot or that cannot
@@ -19,6 +22,13 @@ export type { ContentLabel } from "./labels.ts";
  * most 0.37, on labels written for any footage.
  */
 export const UNUSABLE_AT = 0.5;
+/** A frame counts as turned (on its side, upside down) when the model is at least this sure. */
+export const TURNED_AT = 0.5;
+/**
+ * Turned frames in a row before a stretch is believed. On 2,219 frames of two shoots, stretches of two were mostly
+ * wrong (under water, a beach from above); four clips really turned had stretches of 5, 12, 13 and 44.
+ */
+export const TURNED_RUN = 3;
 export const CONTENT_FILE = "content.json";
 const TOP_TAGS = 3;
 
@@ -36,6 +46,8 @@ export const ContentFrameSchema = z.object({
   framing: z.object({ id: z.string(), score: Score }),
   /** CLIP image vector, base64 Float32, unit length: for finding look-alike shots and searching by text. */
   embedding: z.string(),
+  /** How sure the model is that the picture is not upright, and the degrees clockwise that would put it right. */
+  turned: z.object({ score: Score, turn: z.union([z.literal(90), z.literal(180), z.literal(270)]) }).optional(),
 });
 export type ContentFrame = z.infer<typeof ContentFrameSchema>;
 
@@ -51,6 +63,8 @@ export const ContentSchema = z.object({
       frames: z.array(ContentFrameSchema),
       /** Runs of unusable frames: from the first one to the next usable frame (or the clip's end). */
       unusable: z.array(z.object({ start: z.number(), end: z.number(), why: z.string() })),
+      /** Stretches that lie on their side or upside down (`turnedStretches`). */
+      turned: z.array(z.object({ start: z.number(), end: z.number(), turn: z.number() })).optional(),
     }),
   ),
 });
@@ -77,6 +91,25 @@ export function unusableStretches(frames: Pick<ContentFrame, "time" | "unusable"
   return out;
 }
 
+/**
+ * Stretches whose picture lies on its side or upside down, from frames in time order: at least TURNED_RUN in a row. They
+ * reach to the upright frames around them, as nobody knows when in between the camera turned.
+ */
+export function turnedStretches(frames: Pick<ContentFrame, "time" | "turned">[], durationSec: number): NonNullable<ClipContent["turned"]> {
+  const out: NonNullable<ClipContent["turned"]> = [];
+  const is = (i: number) => (frames[i]?.turned?.score ?? 0) >= TURNED_AT;
+  for (let i = 0; i < frames.length; i++) {
+    if (!is(i)) continue;
+    const first = i;
+    while (is(i + 1)) i++;
+    const run = frames.slice(first, i + 1);
+    if (run.length < TURNED_RUN) continue;
+    const count = (t: number) => run.filter((f) => f.turned!.turn === t).length;
+    out.push({ start: frames[first - 1]?.time ?? 0, end: frames[i + 1]?.time ?? durationSec, turn: [90, 180, 270].reduce((a, b) => (count(b) > count(a) ? b : a)) });
+  }
+  return out;
+}
+
 export async function readContent(path: string): Promise<Content> {
   return ContentSchema.parse(JSON.parse(await readFile(path, "utf8")));
 }
@@ -86,6 +119,8 @@ export interface TagOptions {
   onProgress?: ProgressHandler;
   /** For tests: a stand-in for CLIP. */
   model?: ClipModel;
+  /** For tests: a stand-in for the orientation model. With a stand-in for CLIP and none here, every frame is upright. */
+  upright?: UprightModel;
 }
 
 /** Tags every scene frame of every clip; clips whose frames are unchanged are reused from the last run. */
@@ -101,21 +136,28 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
   const bad = new Set(UNUSABLE_LABELS.map((l) => l.id));
   const clips = manifest.clips.filter((c) => c.scenes.some((s) => s.frames.length));
   let model = o.model;
+  let upright = o.upright ?? (o.model && { look: async (paths: string[]) => paths.map(() => ({ score: 0, turn: 90 as const })) });
   emit({ type: "stage", stage: "tag", message: `${clips.length} clips` });
   for (const [n, clip] of clips.entries()) {
     const frames = clip.scenes.flatMap((s) => s.frames).sort((a, b) => a.time - b.time);
     const old = usable?.clips.find((c) => c.clipId === clip.id);
+    const round = (x: number) => Math.round(x * 1000) / 1000;
+    const paths = frames.map((f) => join(workDir, f.file));
+    const withTurns = async (c: ClipContent): Promise<ClipContent> => {
+      const turns = await (upright ??= await loadUpright({ modelsDir: o.modelsDir })).look(paths);
+      const seen = c.frames.map((f, i) => ({ ...f, turned: { score: round(turns[i]!.score), turn: turns[i]!.turn } }));
+      return { ...c, frames: seen, turned: turnedStretches(seen, clip.durationSec) };
+    };
     if (old && old.frames.map((f) => `${f.time} ${f.file}`).join() === frames.map((f) => `${f.time} ${f.file}`).join()) {
-      content.clips.push(old);
+      content.clips.push(old.turned ? old : await withTurns(old)); // tagged before the orientation check: only that is added
     } else {
       model ??= await loadClip([ALL_LABELS.map((l) => l.prompt), FRAMING_LABELS.map((l) => l.prompt)], { modelsDir: o.modelsDir });
-      const results = await model.classify(frames.map((f) => join(workDir, f.file)));
+      const results = await model.classify(paths);
       const tagged = frames.map((f, i): ContentFrame => {
         const [p, size] = results[i]!.probs as [Float32Array, Float32Array];
         const framing = FRAMING_LABELS.map((l, k) => ({ id: l.id, score: size[k]! })).reduce((a, b) => (b.score > a.score ? b : a));
         const scored = ALL_LABELS.map((l, k) => ({ id: l.id, score: p[k]! }));
         const unusable = scored.filter((s) => bad.has(s.id));
-        const round = (x: number) => Math.round(x * 1000) / 1000;
         return {
           time: f.time,
           file: f.file,
@@ -126,7 +168,7 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
           embedding: encode(results[i]!.embedding),
         };
       });
-      content.clips.push({ clipId: clip.id, frames: tagged, unusable: unusableStretches(tagged, clip.durationSec) });
+      content.clips.push(await withTurns({ clipId: clip.id, frames: tagged, unusable: unusableStretches(tagged, clip.durationSec) }));
     }
     emit({ type: "progress", stage: "tag", done: n + 1, total: clips.length, item: clip.relPath });
   }

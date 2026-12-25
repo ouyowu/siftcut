@@ -176,6 +176,11 @@ export function validateCutPlan(plan: CutPlan, ctx: PlanContext): PlanProblem[] 
     const at = `cutaways[${i}]`;
     if (!clips.has(c.over.clipId)) add("unknown_clip", at, `no clip "${c.over.clipId}" in the manifest`);
     else if (!spans.get(c.over.clipId)?.some((s) => s.id === c.over.sentenceId)) add("unknown_sentence", `${at}.over`, `clip ${c.over.clipId} has no sentence "${c.over.sentenceId}"`);
+    else if (c.over.at !== undefined) {
+      const line = spans.get(c.over.clipId)!.filter((s) => s.id === c.over.sentenceId);
+      const [from, to] = [line[0]!.start, line.at(-1)!.end];
+      if (c.over.at < from - EPS || c.over.at >= to) add("bad_range", `${at}.over`, `${c.over.at} is not inside ${c.over.sentenceId}, spoken at ${from}–${to}`);
+    }
     const clip = clips.get(c.clipId);
     if (!clip) add("unknown_clip", at, `no clip "${c.clipId}" in the manifest`);
     else if (c.end <= c.start || c.end > clip.durationSec + EPS) add("bad_range", at, `${c.start}–${c.end} is not a range within the clip (0–${clip.durationSec})`);

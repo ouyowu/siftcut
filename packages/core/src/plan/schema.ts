@@ -109,12 +109,16 @@ export type PlannedPause = z.infer<typeof PlannedPauseSchema>;
 
 /** cut_plan.json: what `plan` or the director proposes and a human edits. Export reads `segments`, in order. */
 /**
- * B-roll over a kept line: placed on a second video track from where the line starts (picture only; the line's sound
- * goes on), with a blue marker and a line in decisions.md, so the editor can move or delete it.
+ * B-roll over a kept line: placed on a second video track from where the line starts, or from `at` (picture only; the
+ * line's sound goes on), with a blue marker and a line in decisions.md, so the editor can move or delete it.
  */
 export const CutawaySchema = z.strictObject({
   /** The line it would cover. */
-  over: z.strictObject({ clipId: z.string(), sentenceId: z.string() }),
+  over: z.strictObject({
+    clipId: z.string(),
+    sentenceId: z.string(),
+    at: z.number().nonnegative().optional().describe("Seconds in the line's clip, inside the line: where the B-roll begins (the moment the thing is named, in a long line). Default: where the line's speech starts."),
+  }),
   clipId: z.string(),
   ...Range,
   reason: Reason,

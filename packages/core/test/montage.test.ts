@@ -224,7 +224,7 @@ describe("picking shots", () => {
     expect(ids(pickShots([bad, b], slots(1)))).toEqual(["b"]);
     const more = pickShots([b, bad], slots(2));
     expect(ids(more)).toEqual(["b", "c"]);
-    expect(more[1]!.why).toMatch(/Scan measured: nearly black; no other shot fitted: check it\./);
+    expect(more[1]!.why).toMatch(/Measured: nearly black; no other shot fitted: check it\./);
     const doubted = shot("d", 1, 1, "wide", { doubtful: "wall" });
     expect(ids(pickShots([doubted, shot("c", 2, 0.8, "close"), shot("e", 3, 0.7, "close")], slots(2)))).toEqual(["c", "e"]);
     const picks = pickShots([doubted, shot("c", 2, 0.3, "close")], slots(2));
@@ -528,6 +528,18 @@ describe("siftcut montage", () => {
     // One second of it: the rest of the shot stays, without that second.
     const parts = shaking(Array.from({ length: secs }, (_, i) => (i === 1 ? 3.5 : 0.1)));
     expect(parts.map((s) => [s.start, s.flagged ?? null])).toEqual([[0, null], [1, "the camera swings"], [2, null]]);
+  }, 20_000);
+
+  it("holds back the part of a shot that lies on its side or upside down", () => {
+    const clip = manifest.clips.find((c) => c.status === "candidate" && c.video && c.scenes.length === 1 && c.durationSec >= 4)!;
+    const calm = { ...clip, measures: { ...clip.measures, video: { ...clip.measures.video!, dark: [], shake: [] } } };
+    const tagged = content.clips.find((c) => c.clipId === clip.id)!;
+    const shots = (turned: { start: number; end: number; turn: number }[]) => montageShots({ ...content, clips: [{ ...tagged, unusable: [], turned }] }, [calm]);
+    expect(shots([]).map((s) => s.flagged ?? null)).toEqual([null]);
+    const parts = shots([{ start: 2, end: clip.durationSec, turn: 180 }]);
+    expect(parts.map((s) => s.start)).toEqual([0, 2]);
+    expect(parts[0]!.flagged).toBeUndefined();
+    expect(parts[1]!.flagged).toMatch(/not upright \(turning it 180° clockwise/);
   }, 20_000);
 
   it("lets the director see the whole montage and swap shots, each keeping its slot's length", async () => {

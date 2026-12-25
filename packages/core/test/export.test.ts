@@ -202,6 +202,11 @@ describe("names in subtitles", () => {
     expect(subtitleLines(said[0]! + "最夯最全的旅游攻略它来了", names)).toEqual(["马来西亚我认为最美的海岛", "浪中岛最夯最全的旅游攻略它来了"]);
     expect(splitNames(said.slice(0, 2)).size).toBe(0); // twice may be chance
   });
+
+  it("break after a colon, but not inside a time", () => {
+    expect(subtitleLines("第一我们来聊一下出行篇:如何到达浪中岛")).toEqual(["第一我们来聊一下出行篇:", "如何到达浪中岛"]);
+    expect(subtitleLines("我们的飞机是早上10:30从曼谷起飞去吉隆坡").join("|")).toContain("10:30");
+  });
 });
 
 describe("subtitles follow the words", () => {

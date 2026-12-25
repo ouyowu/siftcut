@@ -240,6 +240,20 @@ describe("pauses", () => {
     expect(p.pauses).toEqual([{ clipId: "a", start: 3, end: 3.8, keptSec: 0.8 }]);
   });
 
+  it("leaves no flash of a shot between two cuts: the smaller pause beside it plays whole, unless that is seconds of nothing", () => {
+    // "OK." (0.3 s), a pause of 1.3 s, a line: the shot would open on a flash and jump.
+    const open = (pause: number) => plan(setup({ a: { sentences: [["OK.", 1, 1.3], ["This is where we stayed for four days.", 1.3 + pause, 5 + pause]] } })).plan;
+    expect(pieces(open(1.3))[0]![1]).toBe(pieces(open(1.3))[1]![0]);
+    expect(open(1.3).pauses).toEqual([{ clipId: "a", start: 1.3, end: 2.6, keptSec: 1.3 }]);
+    expect(open(3).pauses[0]!.keptSec).toBe(0.45); // 3 s of nothing is worse
+    // Between two cuts it joins the side that costs less, and only as far as needed.
+    const mid = plan(setup({ a: { sentences: [["Doing this by hand took all afternoon.", 1, 3], ["Really.", 4.4, 4.8], ["Now it takes ten minutes.", 5.8, 8]] } })).plan;
+    expect(mid.pauses.map((p) => p.keptSec)).toEqual([0.45, 1]);
+    // A human's mark stays.
+    const marked = plan(setup({ a: { sentences: [["OK.", 1, 1.3], ["This is where we stayed for four days.", 2.6, 6]] } }, {}, { keepPauses: [{ clipId: "a", time: 2, keepSec: 0.3 }] })).plan;
+    expect(marked.pauses[0]!.keptSec).toBe(0.3);
+  });
+
   it.each([["relaxed", 0.8, 0.15], ["tight", 0.25, 0.08]] as const)("uses the limit of %s pacing", (pacing, maxPauseSec, padSec) => {
     const { plan: p } = plan(setup(specs, { pacing, maxPauseSec, padSec }));
     expect(p.pauses.at(-1)).toMatchObject({ start: 5, keptSec: maxPauseSec });

@@ -100,7 +100,7 @@ export const DirectionSchema = z.strictObject({
   cutaways: z
     .array(CutawaySchema)
     .default([])
-    .describe("B-roll over kept lines (from the shots in the summaries), 2–4 s each: placed on a second video track from where the line starts, picture only (the line goes on being heard). Use them over lines where the picture is only someone talking, and to show what is talked about."),
+    .describe("B-roll over kept lines (from the shots in the summaries), 2–4 s each: placed on a second video track from where the line starts, or from over.at, picture only (the line goes on being heard). A long line can have several, each at the moment its thing is named. Use them over lines where the picture is only someone talking, and to show what is talked about."),
   titles: z
     .array(TitleSchema)
     .default([])

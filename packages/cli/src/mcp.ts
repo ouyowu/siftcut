@@ -119,14 +119,14 @@ export function createMcpServer(): McpServer {
       keepSec: z.number().positive(),
     }),
     z.strictObject({
-      op: z.literal("cutaway").describe("Lay B-roll over a kept line (picture only, from where its speech starts), in place of any already over it."),
-      over: z.strictObject({ clipId: z.string(), sentenceId: z.string() }).describe("The line it covers."),
+      op: z.literal("cutaway").describe("Lay B-roll over a kept line (picture only, from where its speech starts, or from over.at), in place of any already over it; with over.at, only of one at that time, so a long line can have several."),
+      over: z.strictObject({ clipId: z.string(), sentenceId: z.string(), at: z.number().nonnegative().optional().describe("Seconds in the line's clip, inside the line, where the B-roll begins.") }).describe("The line it covers."),
       clipId: z.string().describe("The B-roll clip."),
       start: z.number().nonnegative().describe("Seconds in the B-roll clip."),
       end: z.number().positive(),
       reason: z.string().trim().min(1).describe("What it shows and why here; it goes into decisions.md."),
     }),
-    z.strictObject({ op: z.literal("no_cutaway").describe("Take away the B-roll over a line."), over: z.strictObject({ clipId: z.string(), sentenceId: z.string() }) }),
+    z.strictObject({ op: z.literal("no_cutaway").describe("Take away the B-roll over a line: all of it, or with over.at the one at that time."), over: z.strictObject({ clipId: z.string(), sentenceId: z.string(), at: z.number().nonnegative().optional() }) }),
   ]);
 
   server.registerTool(

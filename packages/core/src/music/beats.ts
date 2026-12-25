@@ -1,10 +1,5 @@
 import { disableOnnxTelemetry } from "../util/onnx.ts";
-import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { checkSiftcutHome, defaultModelsDir } from "../paths.ts";
-import { download } from "../util/download.ts";
+import { ensureModel, type EnsureModelOptions } from "../util/model.ts";
 
 /**
  * Beats in two steps. Beat This! (Foscarin, Schlüter, Widmer, ISMIR 2024; JKU Linz, MIT licence), its small0
@@ -28,33 +23,15 @@ const CHUNK = 1500;
 const BORDER = 6;
 
 export const BEAT_MODEL = {
+  name: "beat model",
+  size: "10 MB",
   file: "beat_this_small0.onnx",
   url: "https://huggingface.co/jenila-ai/beat-this-small0-onnx/resolve/a1e1e4a99a55e167f4a7dc2df254ae404c2729ec/beat_this_small0.onnx",
   sha256: "1dbbac9e2410debf083d4002f2c2b12b61a42b3cde9b0f6fb27cc9e1b61e7517",
 };
 
 /** The beat model's path in the models folder; downloaded (and checked) on first use. */
-export async function ensureBeatModel(o: { modelsDir?: string; download?: boolean; log?: (s: string) => void } = {}): Promise<string> {
-  if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR) checkSiftcutHome();
-  const dir = o.modelsDir ?? defaultModelsDir();
-  const file = join(dir, BEAT_MODEL.file);
-  if (existsSync(file)) return file;
-  if (o.download === false) throw new Error(`Beat model not found in ${dir}`);
-  await mkdir(dir, { recursive: true });
-  // Its own name: two runs downloading at once (two terminals, parallel tests) must not share one partial file.
-  const tmp = `${file}.${process.pid}.part`;
-  o.log?.(`Downloading the beat model (10 MB) to ${dir} ...`);
-  try {
-    await download(BEAT_MODEL.url, tmp);
-    const sum = createHash("sha256").update(await readFile(tmp)).digest("hex");
-    if (sum !== BEAT_MODEL.sha256) throw new Error(`checksum ${sum}, expected ${BEAT_MODEL.sha256}`);
-    await rename(tmp, file);
-  } catch (e) {
-    await rm(tmp, { force: true });
-    throw new Error(`Could not download the beat model: ${(e as Error).message}`);
-  }
-  return file;
-}
+export const ensureBeatModel = (o: EnsureModelOptions = {}): Promise<string> => ensureModel(BEAT_MODEL, o);
 
 const twiddles = new Map<number, [Float64Array, Float64Array]>();
 

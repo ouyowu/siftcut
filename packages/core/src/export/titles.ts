@@ -68,7 +68,7 @@ export function subtitleLines(text: string, names: ReadonlySet<string> = new Set
   // speaker's phrase ended (PHRASE_EDGE, from the transcript): turbo writes spoken Mandarin without any punctuation,
   // and lines evened out by length alone broke inside phrases ("他們因為人 / 太多了").
   const parts = text
-    .split(/(?<=[，。！？；、,.!?;\u200b])|(?<=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]\s+)(?=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])/)
+    .split(/(?<=[，。！？；、,.!?;\u200b])|(?<=[：:])(?!\d)|(?<=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]\s+)(?=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])/)
     .map((part) => part.replaceAll(PHRASE_EDGE, ""))
     .map((part) => wordsOf(part, names).flatMap((w) => (width(w) > 16 ? Array.from({ length: Math.ceil(w.length / 16) }, (_, i) => w.slice(i * 16, (i + 1) * 16)) : [w])));
   // Lines of a stretch are balanced; short stretches share a line.
@@ -82,12 +82,13 @@ export function subtitleLines(text: string, names: ReadonlySet<string> = new Set
   return lines.map((l) => l.trim().replace(/[，。、；,;.]+$/, "")).filter(Boolean);
 }
 
-/** The words of a text by ICU's dictionary, never cut inside one of the names. */
+/** The words of a text by ICU's dictionary, never cut inside one of the names or a time (10:30). */
 function wordsOf(text: string, names: ReadonlySet<string>): string[] {
   const inside = new Set<number>();
   for (const name of names) {
     for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) for (let i = 1; i < name.length; i++) inside.add(at + i);
   }
+  for (const { index } of text.matchAll(/(?<=\d)[:：](?=\d)/g)) inside.add(index).add(index + 1);
   const words: string[] = [];
   for (const { segment, index } of WORDS.segment(text)) {
     if (inside.has(index)) words[words.length - 1] += segment;

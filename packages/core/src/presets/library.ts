@@ -97,7 +97,7 @@ const explainer: Preset = {
       type: "longtext",
       required: false,
     },
-    lengthField([["180", "3 minutes", "3 分钟"], ["480", "8 minutes", "8 分钟"], ["900", "15 minutes", "15 分钟"]], "auto"),
+    lengthField([["180", "3 minutes", "3 分钟"], ["480", "8 minutes", "8 分钟"], ["600", "10 minutes", "10 分钟"], ["900", "15 minutes", "15 分钟"]], "auto"),
     pacingField("standard"),
   ],
   defaults: { order: "story", dropRetakes: true, keepFillers: false, aspect: "16:9" },

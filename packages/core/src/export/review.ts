@@ -7,7 +7,7 @@ import { framesToSeconds, toNumber } from "../time/rational.ts";
 import { findRestarts } from "../transcribe/restarts.ts";
 import type { Sentence } from "../transcribe/schema.ts";
 import type { CutCheck } from "./qc.ts";
-import type { MarkerColor, Timeline, TimelineMarker } from "./timeline.ts";
+import { cutawayLine, type MarkerColor, type Timeline, type TimelineMarker } from "./timeline.ts";
 
 /**
  * Nothing SiftCut drops is lost: the dropped material goes on its own timeline (rejects.fcpxml / .otio), in shooting
@@ -132,19 +132,20 @@ function cutPositions(t: Timeline): number[] {
   return t.pieces.flatMap((p) => p.markers.filter((m) => !m.extra).map((m) => toNumber(framesToSeconds(p.offset + m.at, t.fps))));
 }
 
-/** The first segment that plays each suggested cutaway's line, or -1 when the line is not in the cut. */
 /**
- * Seconds into its line's segment where a cutaway starts: where the line's speech begins, as measured (a range the
+ * Seconds into its segment (cutawayLine) where a cutaway starts: at its `at`, else where the line's speech begins, as measured (a range the
  * director kept as shot may start well before it: REPORT-3 §2.5). Not whisper's start: that was 0.5 s after she began
  * (REPORT-4 §c).
  */
-export function cutawayLead(c: Cutaway, segment: Pick<CutSegment, "start">, ctx: Pick<PlanContext, "transcripts">): number {
+export function cutawayLead(c: Cutaway, segment: Pick<CutSegment, "start" | "end">, ctx: Pick<PlanContext, "transcripts">): number {
+  if (c.over.at !== undefined) return c.over.at < segment.end ? Math.max(0, c.over.at - segment.start) : 0;
   const line = ctx.transcripts.get(c.over.clipId)?.sentences.find((s) => s.id === c.over.sentenceId);
   return line ? Math.max(0, line.speechStart - segment.start) : 0;
 }
 
+/** The segment each suggested cutaway begins in, or -1 when its line is not in the cut. */
 const cutawayPlaces = (plan: Pick<CutPlan, "segments" | "cutaways">) =>
-  (plan.cutaways ?? []).map((c) => plan.segments.findIndex((s) => s.clipId === c.over.clipId && s.sentenceIds.includes(c.over.sentenceId)));
+  (plan.cutaways ?? []).map((c) => plan.segments.indexOf(cutawayLine(plan.segments, c)!));
 
 /** Markers for the director's B-roll suggestions, after the marker of the line they would cover. */
 export function cutawayMarkers(plan: Pick<CutPlan, "segments" | "cutaways">, ctx: Pick<PlanContext, "manifest">): (s: CutSegment) => Omit<TimelineMarker, "at">[] {
@@ -193,7 +194,7 @@ function cutawaySection(plan: CutPlan, ctx: PlanContext, positions: number[]): s
   return [
     "## Suggested cutaways",
     "",
-    "B-roll the director put over a line: on the second video track from where the line begins, picture only, with a blue marker.",
+    "B-roll the director put over a line: on the second video track from where the line begins or names the thing, picture only, with a blue marker.",
     "",
     "| In the cut | Over the line | B-roll | Why |",
     "|---|---|---|---|",
