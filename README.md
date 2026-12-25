@@ -90,6 +90,9 @@ echo 'export SIFTCUT_HOME=/Volumes/Work/siftcut' >> ~/.zshrc
 source ~/.zshrc
 ```
 
+One exception: on a Mac with DaVinci Resolve, `export` puts the LUTs your log and HDR clips need, and a script that
+applies them, into Resolve's own folders ([docs/export.md](docs/export.md)). `SIFTCUT_RESOLVE=off` stops that.
+
 ## Quick start
 
 A montage of a trip, cut to a song (or several, in order, for a long video). Put your own folder and song in place of

@@ -26,9 +26,13 @@ export function checkSiftcutHome(env: NodeJS.ProcessEnv = process.env): void {
 export function defaultWorkDir(footageDir: string, env: NodeJS.ProcessEnv = process.env): string {
   const abs = resolve(footageDir);
   const home = siftcutHome(env);
-  if (!home) return join(abs, ".siftcut");
-  const hash = createHash("sha256").update(abs).digest("hex").slice(0, 8);
-  return join(resolve(home), "projects", `${basename(abs) || "footage"}-${hash}`);
+  return home ? join(resolve(home), "projects", projectName(abs)) : join(abs, ".siftcut");
+}
+
+/** A footage folder's name with a hash of its path. */
+export function projectName(footageDir: string): string {
+  const abs = resolve(footageDir);
+  return `${basename(abs) || "footage"}-${createHash("sha256").update(abs).digest("hex").slice(0, 8)}`;
 }
 
 export function defaultModelsDir(env: NodeJS.ProcessEnv = process.env): string {

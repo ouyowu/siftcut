@@ -166,4 +166,4 @@ npx tsx scripts/hdr-compare.ts --out <dir> --frame name=<clip>@<seconds>
 
 - It doesn't re-encode your original files. It only makes LUTs and preview images.
 - No per-shot automatic white balance or exposure matching (could be added later).
-- FCPXML can't attach a LUT to a clip in DaVinci Resolve automatically, so for now you apply it by hand once. Attaching it automatically through Resolve's scripting API may come later.
+- FCPXML can't attach a LUT to a clip in DaVinci Resolve. On a Mac, `siftcut export` adds a script to Resolve's Scripts menu that puts the conversion LUTs on (no look); see [export.md](export.md). LUTs with a look are still applied by hand.

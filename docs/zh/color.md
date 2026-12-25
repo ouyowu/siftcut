@@ -166,4 +166,4 @@ npx tsx scripts/hdr-compare.ts --out <目录> --frame 名字=<素材>@<秒>
 
 - 不重新编码原片，只生成 LUT 和预览图。
 - 不做逐镜头的自动白平衡和曝光匹配（以后可以加）。
-- FCPXML 没法把 LUT 自动挂到达芬奇的素材上，所以目前要手动套一次。以后可以考虑用达芬奇的脚本接口自动挂。
+- FCPXML 没法把 LUT 挂到达芬奇的素材上。在 Mac 上，`siftcut export` 会往达芬奇的脚本菜单里放一个脚本，点一下就套上还原用的 LUT（不带风格），见 [export.md](export.md)。带风格的 LUT 还是要手动套。

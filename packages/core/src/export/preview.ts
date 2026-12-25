@@ -59,9 +59,9 @@ export interface RenderPreviewOptions {
 
 /**
  * Writes the LUT a clip needs (conversion only, look "none", plus its balance if there is one) and returns its file
- * name; null when it needs none.
+ * name; null when it needs none. `size` (default 33) is for LUTs shared by clips: one per balanced clip at 65 would be ~8 MB each.
  */
-export function lutWriter(o: Pick<RenderPreviewOptions, "color" | "tmpDir" | "workDir" | "balance">, warnings: PreviewWarning[]) {
+export function lutWriter(o: Pick<RenderPreviewOptions, "color" | "tmpDir" | "workDir" | "balance"> & { size?: number }, warnings: PreviewWarning[]) {
   const written = new Map<string, Promise<string | null>>();
   const unknownLog = new Map<string, { warning: PreviewWarning; clips: string[] }>();
   /** One warning per camera for clips that look like log in no known format (171 of 199 on one shoot). */
@@ -98,7 +98,7 @@ export function lutWriter(o: Pick<RenderPreviewOptions, "color" | "tmpDir" | "wo
     if (profile.support === "official-lut" && !path) return warn(` needs the manufacturer's LUT for ${profile.name.en}.`);
     const officialLut = path && profile.support === "official-lut" ? await readCube(isAbsolute(path) ? path : resolve(o.workDir, path)) : undefined;
     const name = `${key}.cube`;
-    await writeCube(join(o.tmpDir, name), buildLut({ profileId: profile.id, lookId: "none", range: c.range, size: 33, officialLut, balance }));
+    await writeCube(join(o.tmpDir, name), buildLut({ profileId: profile.id, lookId: "none", range: c.range, size: balance ? 33 : (o.size ?? 33), officialLut, balance }));
     return name;
   }
 }

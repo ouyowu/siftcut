@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, join } from "node:path";
-import { applyEdit, clipShots, exportCutPlan, loadReview, makeReviewCopies, readManifest, reviewModel, run, saveReviewedPlan, type CutPlan, type ProgressEvent, type ReviewEdit } from "@siftcut/core";
+import { applyEdit, clipShots, exportCutPlan, loadReview, makeReviewCopies, readManifest, resolveFolders, reviewModel, run, saveReviewedPlan, type CutPlan, type ProgressEvent, type ReviewEdit } from "@siftcut/core";
 
 /**
  * `siftcut review`: a page in the browser to go through the cut line by line. Serves only this computer
@@ -71,7 +71,7 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
           return json(res, 200, await payload());
         }
         if (url.pathname === "/api/export") {
-          const r = await exportCutPlan(manifestPath, { preview: false });
+          const r = await exportCutPlan(manifestPath, { preview: false, resolve: resolveFolders() });
           return json(res, 200, { files: r.files, warnings: r.warnings.map((w) => w.message) });
         }
       }

@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { CUT_PLAN_FILE, SEAM_DIR, VERIFY_FILE, VERIFY_NOTE, compareWithFinished, exportCutPlan, exportDir, manifestDir, organizeFootage, preflightCutPlan, readSeams, resolveManifestPath, resolveToolPaths, retentionLines, recordLessons, time, verifyLines, verifyPreview, writePreflight, type ExportFormat, type PreflightReport, type ProgressEvent, type VerifyResult } from "@siftcut/core";
+import { CUT_PLAN_FILE, SEAM_DIR, VERIFY_FILE, VERIFY_NOTE, compareWithFinished, exportCutPlan, exportDir, manifestDir, organizeFootage, preflightCutPlan, readSeams, resolveFolders, resolveManifestPath, resolveToolPaths, retentionLines, recordLessons, time, verifyLines, verifyPreview, writePreflight, type ExportFormat, type PreflightReport, type ProgressEvent, type VerifyResult } from "@siftcut/core";
 
 /** `--plan <file>`: as given, else in the work folder (where cut_plan.json is), so a plan's bare name works anywhere. */
 export const planFile = (manifest: string, plan: string) => (existsSync(resolve(plan)) ? resolve(plan) : join(dirname(resolveManifestPath(manifest)), plan));
@@ -32,13 +32,14 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
     if (e.type === "progress" && e.stage === "preview") process.stderr.write(`\r  preview ${e.done}/${e.total}`.padEnd(30));
     if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
   };
-  const { timeline: t, files, warnings, preflight, verify } = await exportCutPlan(manifest, {
+  const { timeline: t, files, warnings, preflight, verify, resolveLuts } = await exportCutPlan(manifest, {
     planPath: opts.plan && planFile(manifest, opts.plan),
     fps: opts.fps,
     formats: opts.format === "all" ? undefined : [opts.format as ExportFormat],
     preview: opts.preview,
     taiwan: opts.taiwan,
     verifyStills: opts.verifyStills,
+    resolve: resolveFolders(),
     onProgress,
   });
   const review = t.pieces.flatMap((p) => p.markers).filter((m) => m.review).length;
@@ -57,6 +58,8 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   if (wrote("preview.mp4")) console.log("  Watch preview.mp4; decisions.md says why each piece is there and what to check.");
   if (wrote("timeline.fcpxml")) {
     console.log(`  DaVinci Resolve: new project at ${time.toNumber(t.fps).toFixed(3)} fps, File > Import > Timeline > timeline.fcpxml.${wrote("timeline-markers.edl") ? " For the markers, right-click the timeline in the Media Pool: Timelines > Import > Timeline Markers from EDL > timeline-markers.edl." : ""}`);
+    const inCut = new Set([...t.pieces, ...(t.overlays ?? [])].map((p) => p.media.clipId));
+    if (resolveLuts?.clipIds.some((id) => inCut.has(id))) console.log(`    Then, with the timeline open, Workspace > Scripts > "${resolveLuts.menu}": it puts the LUTs on that turn log and HDR clips into normal colour, as in preview.mp4.`);
     console.log("  Final Cut Pro: File > Import > XML > timeline.fcpxml.");
   }
   if (wrote("timeline.xml")) console.log('  Premiere Pro: File > Import > timeline.xml. Not tried yet: please say how it went (https://github.com/ouyowu/siftcut/issues, "Editor import report").');

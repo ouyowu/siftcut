@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DROP_KINDS, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, splitNames, subtitleCues, subtitleLines, taiwanese, timelineCaptions, titlePieces, zoomKeys, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
+import { DROP_KINDS, lutScript, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, splitNames, subtitleCues, subtitleLines, taiwanese, timelineCaptions, titlePieces, zoomKeys, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
 import type { TakeGroup } from "../src/takes/schema.ts";
 import type { Sentence, Transcript } from "../src/transcribe/schema.ts";
 import { samplesAt } from "../src/export/timeline.ts";
@@ -14,6 +14,7 @@ import type { Manifest } from "../src/manifest/schema.ts";
 import { getClip, saveClipSummary } from "../src/director/index.ts";
 import { checkCutPlan, createCutPlan, readCutPlan, type CutPlan, type CutSegment } from "../src/plan/index.ts";
 import { PACING_TABLE, createEditBrief, writeEditBrief } from "../src/presets/index.ts";
+import { projectName } from "../src/paths.ts";
 import { scanFolder } from "../src/scan.ts";
 import { cmp, div, framesToSeconds, mul, parseRational, rat, toNumber, toString, type Rational } from "../src/time/rational.ts";
 import { buildTranscript } from "../src/transcribe/index.ts";
@@ -1006,6 +1007,43 @@ describe("exportCutPlan on generated footage", () => {
       expect(Math.abs(Number(/YAVG=([\d.]+)/.exec(log)![1]) - hlg.sdrLuma!)).toBeLessThan(6);
     }
   }, 180_000);
+
+  it("writes DaVinci Resolve's LUTs and the script that puts them on, only where told and only for clips that need one", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "siftcut-resolve-"));
+    const resolve = { scripts: join(dir, "Scripts"), luts: join(dir, "LUT") };
+    await mkdir(resolve.scripts);
+    const hlg = manifest.clips.find((c) => c.relPath === expected.find((e) => e.hdr === "hlg")!.file)!;
+    const { files, resolveLuts } = await exportCutPlan(manifestPath, { formats: [], preview: false, resolve });
+    expect(resolveLuts!.clipIds).toEqual([hlg.id]);
+    expect(files).toContain(resolveLuts!.script);
+    const name = projectName(FOOTAGE_DIR);
+    expect(readdirSync(resolve.scripts)).toEqual([`${resolveLuts!.menu}.lua`]);
+    expect(readdirSync(join(resolve.luts, "SiftCut", name))).toEqual(["hlg_legal.cube"]);
+    const lua = readFileSync(resolveLuts!.script, "utf8");
+    expect(lua).toContain(`local folder = "SiftCut/${name}/"`);
+    expect(lua.match(/^  \[.*$/gm)).toEqual([`  [${JSON.stringify(hlg.file)}] = "hlg_legal.cube",`, `  [${JSON.stringify(basename(hlg.file))}] = "hlg_legal.cube",`]);
+    // The HLG clip taken for plain footage: no LUT, so no script either.
+    const colorPath = join(workDir, "color.json");
+    const saved = readFileSync(colorPath, "utf8");
+    const color = JSON.parse(saved) as { clips: { profile: string | null }[] };
+    await writeFile(colorPath, JSON.stringify({ ...color, clips: color.clips.map((c) => (c.profile === "hlg" ? { ...c, profile: "rec709" } : c)) }));
+    expect((await exportCutPlan(manifestPath, { formats: [], preview: false, resolve })).resolveLuts).toBeUndefined();
+    expect(readdirSync(resolve.scripts)).toEqual([]);
+    await writeFile(colorPath, saved);
+    // A folder that cannot be written to costs the script, not the export.
+    const { warnings } = await exportCutPlan(manifestPath, { formats: [], preview: false, resolve: { ...resolve, scripts: join(dir, "gone") } });
+    expect(warnings.map((w) => w.code)).toContain("resolve_luts");
+    await rm(dir, { recursive: true });
+  });
+
+  it("knows a clip by its file name only when that name means one LUT", () => {
+    const lua = lutScript("SiftCut/x/", [
+      { path: "/a/C0001.MP4", lut: "slog3.cube" },
+      { path: "/b/C0001.MP4", lut: null },
+      { path: '/a/say "hi".mov', lut: "hlg.cube" },
+    ]);
+    expect(lua.match(/^  \[.*$/gm)).toEqual(['  ["/a/C0001.MP4"] = "slog3.cube",', '  ["/a/say \\"hi\\".mov"] = "hlg.cube",', '  ["say \\"hi\\".mov"] = "hlg.cube",']);
+  });
 
   it("exports another plan to its own folder, after checking that plan", async () => {
     const main = readFileSync(join(workDir, "cut_plan.json"), "utf8");
