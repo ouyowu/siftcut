@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, extname, join, resolve, sep } from "node:path";
 import { noopProgress, type ProgressHandler } from "../events.ts";
 import { localRecordingTime, resolveCreationTime } from "../media/creation-time.ts";
 import { discoverMedia, makeClipIds } from "../media/discover.ts";
@@ -12,7 +12,8 @@ import { defaultModel } from "../transcribe/index.ts";
 import { ensureModel } from "../transcribe/models.ts";
 import { loadVoice, MIN_VOICE_SEC, voiceSec } from "../transcribe/voice.ts";
 import { readWavMono16 } from "../transcribe/wav.ts";
-import { dropKnownHallucinations, dropSoundTags, joinText, runWhisper } from "../transcribe/whisper.ts";
+import { findRepetitionLoop, isLoopText } from "../transcribe/hallucination.ts";
+import { groupSentences, dropKnownHallucinations, dropSoundTags, joinText, runWhisper } from "../transcribe/whisper.ts";
 import { mapLimit, run } from "../util/exec.ts";
 import { checkSeries, type SeriesProblem } from "./check.ts";
 import { CatalogSchema, EpisodeSchema, SeriesInputSchema, SeriesPlanSchema, type Catalog, type CatalogClip, type Episode, type SeriesInput, type SeriesPlan } from "./schema.ts";
@@ -55,7 +56,7 @@ export async function makeCatalog(footageDir: string, o: CatalogOptions = {}): P
   const tools = resolveToolPaths(o.tools);
   const emit = o.onProgress ?? noopProgress;
   const found = await discoverMedia(dir, { recursive: true });
-  if (!found.length) throw new Error(`No video files in ${dir}.`);
+  if (!found.length) throw new Error(`No video files in ${dir}. Choose the folder containing the original video files.`);
   const ids = makeClipIds(found.map((f) => f.relPath));
   const now = Date.now();
   const probed = (
@@ -65,6 +66,7 @@ export async function makeCatalog(footageDir: string, o: CatalogOptions = {}): P
       return { id: ids[i]!, f, info, created: resolveCreationTime(info.formatTags, [info.video.tags, info.audio?.tags], { now, mtimeMs: f.mtimeMs }) };
     })
   ).filter((x) => x !== null);
+  if (!probed.length) throw new Error(`No readable video in ${dir}. Check the files and run siftcut doctor.`);
   // Cameras write UTC; file names often hold the local time. Their usual difference puts every clip on the place's clock.
   const named = (x: (typeof probed)[number]) => (/(?:^|\D)20\d{6}_?\d{6}/.test(basename(x.f.path)) ? localRecordingTime(x.f.path, { valid: false, value: null } as never) : null);
   const ms = (local: string) => Date.parse(`${local.replace(" ", "T")}:00Z`);
@@ -74,8 +76,12 @@ export async function makeCatalog(footageDir: string, o: CatalogOptions = {}): P
   const inOrder = probed.map((x) => ({ ...x, at: when(x) })).sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.id.localeCompare(b.id));
 
   const out = seriesDir(dir);
-  await rm(join(out, "sheets"), { recursive: true, force: true });
-  await mkdir(join(out, "sheets"), { recursive: true });
+  const sheetsDir = join(out, "sheets");
+  for (const target of [out, sheetsDir, join(out, CATALOG_FILE)]) rejectLinkedOutput(target);
+  await mkdir(sheetsDir, { recursive: true });
+  for (const entry of await readdir(sheetsDir, { withFileTypes: true })) {
+    if (entry.isFile() && /^sheet-\d+\.jpg$/.test(entry.name)) await rm(join(sheetsDir, entry.name));
+  }
   const tmp = await mkdtemp(join(tmpdir(), "siftcut-catalog-"));
   try {
     const copies = new Map<string, string>();
@@ -103,8 +109,9 @@ export async function makeCatalog(footageDir: string, o: CatalogOptions = {}): P
     for (let s = 1; s <= (clips.at(-1)?.sheet ?? 0); s++) {
       const n = clips.filter((c) => c.sheet === s).length;
       const file = `sheets/sheet-${String(s).padStart(2, "0")}.jpg`;
+      rejectLinkedOutput(join(out, file));
       // Numbered as ffmpeg's image reader wants them, from 00.
-      await run(tools.ffmpeg, ["-nostdin", "-v", "error", "-y", "-start_number", "0", "-i", join(tmp, `%02d-${s}.png`), "-vf", `tile=${COLS}x${Math.ceil(n / COLS)}`, "-frames:v", "1", "-q:v", "4", join(out, file)]);
+      await run(tools.ffmpeg, ["-nostdin", "-v", "error", "-y", "-start_number", "0", "-i", join(tmp.replaceAll("%", "%%"), `%02d-${s}.png`), "-vf", `tile=${COLS}x${Math.ceil(n / COLS)}`, "-frames:v", "1", "-q:v", "4", join(out, file)]);
       sheets.push(file);
     }
     if (o.language) {
@@ -121,6 +128,7 @@ export async function makeCatalog(footageDir: string, o: CatalogOptions = {}): P
           const words = said ? dropKnownHallucinations(dropSoundTags(await runWhisper(wav, tools, { modelPath, language: o.language! }))) : [];
           await rm(wav, { force: true });
           const text = words.reduce((t, w) => joinText(t, w.text), "").trim();
+          if (isLoopText(text) || findRepetitionLoop(groupSentences(words).map((g) => g.text))) return null;
           return text ? (text.length > 160 ? `${text.slice(0, 160)}…` : text) : null;
         };
         c.opening = await hear(0);
@@ -188,24 +196,38 @@ export async function saveSeries(footageDir: string, raw: SeriesInput, o: { chec
   const episodes: SavedEpisode[] = [];
   for (const e of plan.episodes) {
     const folder = join(out, "episodes", e.id);
+    rejectLinkedOutput(folder);
     await mkdir(folder, { recursive: true });
     const mine = e.sections.flatMap((s) => s.clips.map((id) => clips.get(id)!));
     // Links are named as the files are, so the recording time in a name is still read; two of one name get their id.
     const names = mine.map((c) => basename(c.file).toLowerCase());
     const counts = new Map<string, number>();
     for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
-    const links = mine.map((c, i) => counts.get(names[i]!)! > 1 ? `${c.id}${extname(c.file)}` : basename(c.file));
+    const taken = new Set(names);
+    const links = mine.map((c, i) => {
+      if (counts.get(names[i]!) === 1) return basename(c.file);
+      const ext = extname(c.file);
+      let name = c.id + ext;
+      // A root clip may already own its original basename.
+      for (let n = 2; name.toLowerCase() !== names[i] && taken.has(name.toLowerCase()); n++) name = c.id + "-" + n + ext;
+      taken.add(name.toLowerCase());
+      return name;
+    });
     const wanted = new Set(links.map((name) => name.toLowerCase()));
     if (wanted.size !== links.length || links.some((name) => basename(name) !== name)) throw new Error(`Conflicting clip names in ${folder}`);
-    rejectLinkedOutput(folder);
     rejectLinkedOutput(join(folder, OUTLINE_FILE));
     const existing = await readdir(folder, { withFileTypes: true });
     // Check the whole folder before removing links. Leave unrelated files and links in place.
     const oldLinks: string[] = [];
     for (const f of existing) {
       const path = join(folder, f.name);
-      if (f.isSymbolicLink() && originals.has(await readlink(path))) oldLinks.push(path);
-      else if (wanted.has(f.name.toLowerCase())) throw new Error(`Refusing to replace ${path} with a clip link.`);
+      const target = f.isSymbolicLink() ? await readlink(path) : null;
+      const wantedHere = wanted.has(f.name.toLowerCase());
+      // A new catalogue no longer lists the old location of a moved clip.
+      const moved = target && wantedHere && basename(target) === f.name && target.startsWith(resolve(footageDir) + sep)
+        && existsSync(join(folder, OUTLINE_FILE)) && !existsSync(target);
+      if (target && (originals.has(target) || moved)) oldLinks.push(path);
+      else if (wantedHere) throw new Error(`Refusing to replace ${path} with a clip link. Move the conflicting file or link aside and retry.`);
     }
     for (const path of oldLinks) await rm(path);
     for (const [i, c] of mine.entries()) await symlink(c.file, join(folder, links[i]!));

@@ -92,7 +92,7 @@ export async function loadReframer(o: { modelsDir?: string; log?: (s: string) =>
   disableOnnxTelemetry();
   const pkg = "@huggingface/transformers";
   const { pipeline, env, RawImage, AutoProcessor, CLIPVisionModelWithProjection } = await import(pkg);
-  if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR) checkSiftcutHome();
+  if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR?.trim()) checkSiftcutHome();
   env.cacheDir = join(o.modelsDir ?? defaultModelsDir(), "transformers");
   if (!existsSync(join(env.cacheDir, DETECTOR_MODEL))) o.log?.(`Downloading the model that finds each shot's subject (~43 MB, once) to ${env.cacheDir} ...`);
   const [detect, processor, vision] = await Promise.all([

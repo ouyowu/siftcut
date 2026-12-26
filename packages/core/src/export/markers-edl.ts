@@ -24,6 +24,7 @@ export function toMarkersEdl(t: Timeline): string | null {
 
 /** Every marker at its own frame, in order, with the colour as Resolve names it. */
 export function placedMarkers(t: Timeline): { frame: bigint; color: string; title: string; note: string }[] {
+  if (t.duration <= 0n) return [];
   const markers = t.pieces
     .flatMap((p) => p.markers.map((mk) => ({ mk, at: p.offset + mk.at })))
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
@@ -34,7 +35,7 @@ export function placedMarkers(t: Timeline): { frame: bigint; color: string; titl
     const latest = t.duration - BigInt(markers.length - i);
     const frame = at > latest ? latest : at < next ? next : at;
     next = frame + 1n;
-    const color = mk.color ?? (mk.review ? "RED" : "GREEN");
+    const color = mk.color || (mk.review ? "RED" : "GREEN");
     return { frame, color: color[0] + color.slice(1).toLowerCase(), title: mk.title, note: mk.note ?? "" };
   });
 }

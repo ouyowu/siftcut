@@ -1,3 +1,4 @@
+import { rejectLinkedOutput } from "../paths.ts";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { z } from "zod";
@@ -121,12 +122,13 @@ export type Playlist = z.infer<typeof PlaylistSchema>;
 /** Analyses the songs, in the order given, for a footage folder and saves music.json in its work folder. */
 export async function setMusic(manifestPath: string, files: string | string[], o: { tools?: Partial<ToolPaths>; modelsDir?: string; log?: (s: string) => void } = {}): Promise<{ music: Music; songs: Music[]; path: string }> {
   const workDir = manifestDir(manifestPath);
+  const path = join(workDir, MUSIC_FILE);
+  rejectLinkedOutput(path);
   // A song played more than once is analysed once.
   const known = new Map<string, Music>();
   const list = [files].flat().map((f) => resolve(f));
   for (const file of new Set(list)) known.set(file, await analyzeMusic(file, { tmpDir: workDir, tools: o.tools, modelsDir: o.modelsDir, log: o.log }));
   const songs = list.map((f) => known.get(f)!);
-  const path = join(workDir, MUSIC_FILE);
   await writeFile(path, `${JSON.stringify(PlaylistSchema.parse({ schema: "siftcut.playlist", version: 1, songs }))}\n`);
   return { music: songs[0]!, songs, path };
 }

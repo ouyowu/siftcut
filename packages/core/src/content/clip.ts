@@ -41,7 +41,7 @@ export async function loadClip(groups: readonly (readonly string[])[], o: { mode
   // Loaded only here: a native runtime that the other commands never need (and the npm package installs separately).
   disableOnnxTelemetry();
   const { AutoProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, RawImage, env } = await import("@huggingface/transformers");
-  if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR) checkSiftcutHome();
+  if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR?.trim()) checkSiftcutHome();
   env.cacheDir = join(o.modelsDir ?? defaultModelsDir(), "transformers");
   const [tokenizer, processor, text, vision] = await Promise.all([
     AutoTokenizer.from_pretrained(CLIP_MODEL),

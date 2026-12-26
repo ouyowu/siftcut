@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, readlink, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readlink, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chapterLines, chaptersOf } from "../src/export/review.ts";
 import type { CutPlan } from "../src/plan/schema.ts";
 import { checkOutline, checkSeries, dropInvented, makeCatalog, readCatalog, readOutline, saveSeries, type Catalog, type Episode, type SeriesInput } from "../src/series/index.ts";
@@ -161,5 +161,63 @@ describe("a catalogue of real files", () => {
   it("has no outline in an ordinary folder", async () => {
     await writeFile(join(dir, "trip", "notes.txt"), "x");
     expect(await readOutline(join(dir, "trip"))).toBeNull();
+  });
+});
+
+describe("catalogue edge cases", () => {
+  it("handles a percent in the temporary path and moved or colliding filenames", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "catalog-"));
+    const trip = join(dir, "trip");
+    try {
+      vi.stubEnv("SIFTCUT_HOME", dir);
+      const tmp = join(dir, "100%");
+      await mkdir(tmp);
+      vi.stubEnv("TMPDIR", tmp);
+      await mkdir(join(trip, "a"), { recursive: true });
+      await expect.soft(makeCatalog(trip)).rejects.toThrow(/choose|check/i);
+      const src = join(trip, "a", "x.mp4");
+      await writeFile(src, "not a video");
+      await expect(makeCatalog(trip)).rejects.toThrow(/readable video/i);
+      await rm(src);
+      const make = (path: string, n: number) => execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:d=" + n, path]);
+      make(src, 1);
+      const save = async () => {
+        const { catalog } = await makeCatalog(trip);
+        const plan = { episodes: [episode("topics", section("Shots", catalog.clips.map((c) => c.id)))] };
+        return (await saveSeries(trip, plan)).episodes[0]!.folder;
+      };
+      const folder = await save();
+      const series = join(folder, "..", "..");
+      await rename(series, series + ".bak");
+      const linked = join(dir, "linked");
+      await mkdir(join(linked, "sheets"), { recursive: true });
+      await writeFile(join(linked, "sheets", "only.txt"), "mine");
+      await symlink(linked, series);
+      await expect(makeCatalog(trip)).rejects.toThrow(/linked/);
+      expect(await readFile(join(linked, "sheets", "only.txt"), "utf8")).toBe("mine");
+      await rm(series);
+      await rename(series + ".bak", series);
+      const outside = join(dir, "outside");
+      await mkdir(outside);
+      await rename(folder, folder + ".old");
+      await symlink(outside, folder);
+      await expect(save()).rejects.toThrow(/linked/);
+      expect(await readdir(outside)).toEqual([]);
+      await rm(folder);
+      await rename(folder + ".old", folder);
+      await mkdir(join(trip, "b"));
+      const moved = join(trip, "b", "x.mp4");
+      await rename(src, moved);
+      await save();
+      expect(await readlink(join(folder, "x.mp4"))).toBe(moved);
+      make(src, 2);
+      await mkdir(join(trip, "other"));
+      make(join(trip, "other", "a__x.mp4"), 3);
+      await save();
+      expect((await readdir(folder)).filter((f) => f.endsWith(".mp4"))).toHaveLength(3);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true });
+    }
   });
 });

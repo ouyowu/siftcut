@@ -19,7 +19,7 @@ export async function ensureModel(nameOrPath: string, opts: { modelsDir?: string
     return nameOrPath;
   }
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(nameOrPath)) throw new Error(`Invalid model name: ${nameOrPath}`);
-  if (!opts.modelsDir && !process.env.SIFTCUT_MODELS_DIR) checkSiftcutHome();
+  if (!opts.modelsDir && !process.env.SIFTCUT_MODELS_DIR?.trim()) checkSiftcutHome();
   const dir = opts.modelsDir ?? defaultModelsDir();
   const file = join(dir, `ggml-${nameOrPath}.bin`);
   if (existsSync(file)) return file;

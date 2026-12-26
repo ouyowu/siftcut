@@ -92,10 +92,10 @@ export async function grabFrames(video: string, wanted: readonly number[], dir: 
 export async function writeSeams(preview: string | null, t: Timeline, dir: string, tools: Pick<ToolPaths, "ffmpeg">): Promise<Seam[]> {
   await mkdir(dir, { recursive: true });
   // Remove only our generated files, leaving notes and other exports alone.
-  for (const name of await readdir(dir)) {
-    if (name === SEAM_FILE || /^seams-\d+\.jpg$/.test(name)) await rm(join(dir, name));
-  }
-  const seams = seamList(t);
+  const old = (await readdir(dir, { withFileTypes: true })).filter(({ name }) => name === SEAM_FILE || /^seams-\d+\.jpg$/.test(name));
+  for (const entry of old) if (entry.isDirectory()) throw new Error(`Move the folder ${join(dir, entry.name)} aside before exporting.`);
+  for (const entry of old) await rm(join(dir, entry.name));
+  const seams = t.duration > 0n ? seamList(t) : [];
   if (preview && seams.length) {
     const last = Number(t.duration) - 1;
     const cuts = t.pieces.slice(1).map((p) => Number(p.offset));
@@ -135,7 +135,7 @@ export function seamSection(seams: Seam[], name: (clipId: string) => string, clo
     "",
     sheets.length
       ? `Every cut of preview.mp4, one row each, ${PER_SHEET} to a sheet: frames ${SEAM_FRAMES.join(", ")} from the cut (\`${SEAM_DIR}/${sheets[0]}\`${sheets.length > 1 ? ` to \`${sheets.at(-1)}\`` : ""}). Look for jumps in colour, exposure, framing or movement.`
-      : "No preview was made, so there are no pictures of the cuts.",
+      : "No seam pictures are available. Export with a preview and check that the frames can be read.",
     "",
     ...(marked.length
       ? ["| Cut | In the cut | From → to | Look at |", "|---|---|---|---|", ...marked.map((s) => `| ${s.n} | ${clock(s.at)} | ${name(s.from.clipId)} → ${name(s.to.clipId)} ${clock(s.to.start)} | ${s.flags.map((f) => label[f]).join("; ")} |`), ""]

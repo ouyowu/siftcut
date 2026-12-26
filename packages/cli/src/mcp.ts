@@ -53,7 +53,7 @@ export function createMcpServer(): McpServer {
 
   server.registerTool(
     "save_series_plan",
-    { description: "Sort the catalogued footage into episodes and sections. Every clip gets one place or a reason to have none. Writes series.md (show it to the user) and one folder per episode: links to its clips, and the outline its cut is checked against. With problems, nothing is written.", inputSchema: { footage, ...SeriesInputSchema.shape, checkOnly: z.boolean().default(false).describe("Only report problems.") }, annotations: writes },
+    { description: "Sort the catalogued footage into episodes and sections. Every clip gets one place or a reason to have none. Writes series.md (show it to the user) and one folder per episode: links to its clips, and the outline its cut is checked against. With problems, nothing is written.", inputSchema: z.strictObject({ footage, ...SeriesInputSchema.shape, checkOnly: z.boolean().default(false).describe("Only report problems.") }), annotations: writes },
     async ({ footage: folder, checkOnly, ...plan }) => {
       const { plan: _saved, ...rest } = await saveSeries(folder, plan, { checkOnly });
       return result(rest);
@@ -79,7 +79,7 @@ export function createMcpServer(): McpServer {
 
   server.registerTool(
     "save_clip_summary",
-    { description: "Save what one clip holds (replaces its earlier summary) and update report.md. Every sentence must be in usable or dropped, exactly once, and every scene in shots, exactly once. With problems, nothing is saved.", inputSchema: { footage, ...SummaryInputSchema.shape }, annotations: writes },
+    { description: "Save what one clip holds (replaces its earlier summary) and update report.md. Every sentence must be in usable or dropped, exactly once, and every scene in shots, exactly once. With problems, nothing is saved.", inputSchema: z.strictObject({ footage, ...SummaryInputSchema.shape }), annotations: writes },
     async ({ footage: folder, ...summary }) => result(await saveClipSummary(resolveManifestPath(folder), summary)),
   );
 
@@ -109,12 +109,12 @@ export function createMcpServer(): McpServer {
     "save_cut_plan",
     {
       description: "Check your cut and write cut_plan.json. SiftCut adds times, the ranked takes as alternatives, and what the summaries already drop. With problems, nothing is written. Pauses the user marked win over yours.",
-      inputSchema: {
+      inputSchema: z.strictObject({
         footage,
         ...DirectionSchema.shape,
         checkOnly: z.boolean().default(false).describe("Only report problems."),
         replace: z.boolean().default(false).describe("Replace an existing cut_plan.json, which may hold the user's edits (it is saved as cut_plan.backup.json, over the last backup). Only after the user agreed."),
-      },
+      }),
       annotations: { ...writes, destructiveHint: true },
     },
     async ({ footage: folder, checkOnly, replace, ...direction }) => {
@@ -173,7 +173,7 @@ export function createMcpServer(): McpServer {
     "edit_cut",
     {
       description: "Change part of the current cut and save it. The edits apply in order, all or none: if one does not fit, nothing is saved and you are told which. Get the keys from get_cut.",
-      inputSchema: { footage, edits: z.array(Edit).min(1), checkOnly: z.boolean().default(false).describe("Only check the edits.") },
+      inputSchema: z.strictObject({ footage, edits: z.array(Edit).min(1), checkOnly: z.boolean().default(false).describe("Only check the edits.") }),
       annotations: { ...writes, destructiveHint: false },
     },
     async ({ footage: folder, edits, checkOnly }) => {
@@ -198,13 +198,13 @@ export function createMcpServer(): McpServer {
     "make_montage",
     {
       description: "Cut a montage to the songs of music.json by rules (usable shots on the beats in trip order: a few moments of the shoot, about four shots each, the widest first) and write cut_plan.json. Needs siftcut tag and siftcut music.",
-      inputSchema: {
+      inputSchema: z.strictObject({
         footage,
-        length: z.number().positive().optional().describe("Seconds; default: the first song."),
+        length: z.number().positive().optional().describe("Seconds; default: all the songs, one after another."),
         aspect: z.enum(["16:9", "9:16", "1:1"]).optional().describe("Default: the brief's, else 16:9."),
         like: z.string().optional().describe("Absolute path of a finished film the user named: the cut takes its shot lengths, on these songs' beats. Default: the brief's."),
         replace: z.boolean().default(false).describe("Replace an existing cut_plan.json, which may hold the user's edits (backed up). Only after the user agreed."),
-      },
+      }),
       annotations: { ...writes, destructiveHint: true },
     },
     async (a) => {
@@ -252,7 +252,7 @@ export function createMcpServer(): McpServer {
     "replace_shots",
     {
       description: "Put other shots in slots of the montage and save cut_plan.json. Each new shot lasts as long as its slot, so it must have that much footage from start. All apply, or none.",
-      inputSchema: {
+      inputSchema: z.strictObject({
         footage,
         changes: z.array(z.strictObject({
           index: z.number().int().nonnegative().describe("The shot's index from get_montage."),
@@ -262,7 +262,7 @@ export function createMcpServer(): McpServer {
           lessons: z.array(z.string()).optional().describe("Ids of the lessons (get_montage) this choice follows."),
         })).min(1),
         checkOnly: z.boolean().default(false),
-      },
+      }),
       annotations: { ...writes, destructiveHint: false },
     },
     async ({ footage: folder, changes, checkOnly }) => {
@@ -279,7 +279,7 @@ export function createMcpServer(): McpServer {
 
   server.registerTool(
     "save_lessons",
-    { description: "Save rules for the next films of this kind, only ones the user said yes to in this conversation; retire ones they no longer want; note the ones they turned down. At most 3 from one film and 20 for a kind. With problems, nothing is saved.", inputSchema: { footage, ...LessonInputSchema.shape }, annotations: { ...writes, destructiveHint: false } },
+    { description: "Save rules for the next films of this kind, only ones the user said yes to in this conversation; retire ones they no longer want; note the ones they turned down. At most 3 from one film and 20 for a kind. With problems, nothing is saved.", inputSchema: z.strictObject({ footage, ...LessonInputSchema.shape }), annotations: { ...writes, destructiveHint: false } },
     async ({ footage: folder, ...input }) => result(await saveLessons(resolveManifestPath(folder), input)),
   );
   return server;

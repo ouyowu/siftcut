@@ -18,15 +18,17 @@ export const siftcutHome = (env: NodeJS.ProcessEnv = process.env): string | null
  */
 export function checkSiftcutHome(env: NodeJS.ProcessEnv = process.env): void {
   const home = siftcutHome(env);
+  if (home && !existsSync(home) && lstatSync(resolve(home), { throwIfNoEntry: false })?.isSymbolicLink())
+    throw new Error(`SIFTCUT_HOME is a broken link at ${home}. Connect the drive or repair the link.`);
   if (home && !existsSync(home))
     throw new Error(`SIFTCUT_HOME is ${home}, but that folder does not exist. If it is on an external drive, connect the drive; otherwise create the folder first.`);
-  if (home && !statSync(home).isDirectory()) throw new Error("SIFTCUT_HOME must be a directory. Choose a folder instead of a file.");
+  if (home && !statSync(home).isDirectory()) throw new Error(`SIFTCUT_HOME must be a directory. Choose a folder instead of the file ${home}.`);
 }
 
 /** Generated files may be overwritten. A link could instead overwrite an original. */
 export function rejectLinkedOutput(file: string): void {
-  const info = lstatSync(file, { throwIfNoEntry: false });
-  if (info?.isSymbolicLink() || (info?.isFile() && info.nlink > 1)) throw new Error(`Refusing to overwrite linked path ${file}`);
+  const info = lstatSync(resolve(file), { throwIfNoEntry: false });
+  if (info?.isSymbolicLink() || (info?.isFile() && info.nlink > 1)) throw new Error(`Refusing to overwrite linked path ${file}. Choose a separate output folder or move the link aside.`);
 }
 
 /** Work folder for a footage folder. The hash keeps two folders with the same name apart. */
@@ -43,7 +45,7 @@ export function projectName(footageDir: string): string {
 }
 
 export function defaultModelsDir(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.SIFTCUT_MODELS_DIR) return env.SIFTCUT_MODELS_DIR;
+  if (env.SIFTCUT_MODELS_DIR?.trim()) return resolve(env.SIFTCUT_MODELS_DIR);
   const home = siftcutHome(env);
   return home ? join(resolve(home), "models") : join(homedir(), ".cache", "siftcut", "models");
 }
@@ -61,4 +63,4 @@ export function resolveManifestPath(arg: string, env: NodeJS.ProcessEnv = proces
 
 /** The review page's small H.264 copy of a clip (`siftcut review` makes it), in the work folder. */
 export const REVIEW_DIR = "review";
-export const reviewCopyPath = (workDir: string, clipId: string): string => join(workDir, REVIEW_DIR, `${clipId.replace(/[^\w.-]/g, "_")}.mp4`);
+export const reviewCopyPath = (workDir: string, clipId: string): string => join(workDir, REVIEW_DIR, `${encodeURIComponent(clipId)}.mp4`);

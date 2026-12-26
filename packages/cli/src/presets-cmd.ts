@@ -180,7 +180,7 @@ async function askField(rl: Prompter, f: PresetField, lang: Lang): Promise<strin
       v = (await rl.question("> ")).trim();
     }
     if (v || !f.required) return v;
-    console.log(lang === "zh" ? "  这一项必填。" : "  This one is required.");
+    console.log(lang === "zh" ? "  这一项必填。按 Ctrl+C 退出。" : "  This one is required. Press Ctrl+C to quit.");
   }
 }
 

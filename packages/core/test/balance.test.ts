@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile, symlink } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -87,6 +87,18 @@ describe("siftcut color balance", () => {
     await detectColor(manifestPath);
   }, 180_000);
   afterAll(() => rm(workDir, { recursive: true, force: true }));
+
+  it("protects a file linked as balance.json", async () => {
+    const path = join(workDir, "balance.json"), original = join(workDir, "original");
+    await writeFile(original, "mine");
+    await symlink(original, path);
+    try {
+      await expect(balanceColor(manifestPath)).rejects.toThrow(/linked/);
+      expect(await readFile(original, "utf8")).toBe("mine");
+    } finally {
+      await rm(path);
+    }
+  });
 
   it("brightens the deliberately dark clip, darkens the overexposed one, and writes one LUT per shot", async () => {
     const { balance, luts } = await balanceColor(manifestPath);

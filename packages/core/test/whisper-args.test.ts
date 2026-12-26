@@ -1,7 +1,7 @@
 import * as exec from "../src/util/exec.ts";
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
-import { runWhisper, whisperArgs } from "../src/transcribe/whisper.ts";
+import { parseWhisperWords, hearParts, runWhisper, whisperArgs } from "../src/transcribe/whisper.ts";
 
 describe("whisperArgs", () => {
   const o = { modelPath: "m.bin", language: "en", threads: 2 };
@@ -32,4 +32,29 @@ describe("whisperArgs", () => {
   it("ignores a blank vocabulary", () => {
     expect(whisperArgs("in.wav", "out", { ...o, vocabulary: "   " })).not.toContain("--prompt");
   });
+});
+
+it.each(["（笑）今天出发（掌声）", "[笑]今天出发[掌声]", "(laugh)今天出发(music)"])("keeps speech between tags in %s", (text) => {
+  expect(parseWhisperWords({ transcription: [{ text, offsets: { from: 0, to: 2000 } }] })[0]?.text).toBe("今天出发");
+});
+
+it("skips empty batches, passes vocabulary and removes invented words from parts", async () => {
+  const audio = { samples: new Float32Array(16000), sampleRate: 16000 };
+  const opts = { modelPath: "test", language: "zh", vocabulary: "浪中岛" };
+  const tools = { whisper: "parts" };
+  const calls = vi.spyOn(exec, "run").mockImplementation(async (_, args) => {
+    if (_ === "parts" && args.includes("-of")) await writeFile(args[args.indexOf("-of") + 1] + ".json", JSON.stringify({
+      transcription: [{ text: "[BLANK_AUDIO]" }, { text: "字幕:CM" }, { text: "出发" }],
+    }));
+    return { code: 0, stdout: "", stderr: "" };
+  });
+  try {
+    expect(await hearParts(audio, [], tools, opts)).toEqual([]);
+    expect.soft(calls).not.toHaveBeenCalled();
+    expect.soft(await hearParts(audio, [{ start: 0, end: 1 }], tools, opts)).toEqual(["出发"]);
+    expect(calls.mock.calls.at(-1)![1]).toEqual(expect.arrayContaining(["--prompt", "浪中岛"]));
+    await expect(runWhisper("in.wav", { whisper: "true" }, opts)).rejects.toThrow(/whisper.*JSON/i);
+  } finally {
+    calls.mockRestore();
+  }
 });

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -88,6 +88,19 @@ describe("analyzeMusic", () => {
     expect((await readPlaylist(path)).map((x) => x.bpm)).toEqual([songs[0]!.bpm]);
     await rm(path);
   }, 60_000);
+
+  it("protects a file linked as music.json", async () => {
+    const path = join(dir, "music.json"), original = join(dir, "original");
+    await writeFile(original, "only copy");
+    await symlink(original, path);
+    try {
+      await expect(setMusic(join(dir, "manifest.json"), song)).rejects.toThrow(/linked/);
+      expect(readFileSync(original, "utf8")).toBe("only copy");
+    } finally {
+      await rm(path);
+      await rm(original);
+    }
+  });
 
   it("finds the tempo", () => {
     expect(m.bpm).toBeCloseTo(120, 0);

@@ -533,10 +533,6 @@ const selects: Preset = {
     zh: "任何素材都适用：想自己掌控剪辑，或者要快速摸清几小时素材里有什么。",
   },
   availability: "ready",
-  availabilityNote: {
-    en: "Until visual analysis lands, silent clips are kept and described from their position and length only.",
-    zh: "画面分析上线前，没有声音的片段会全部保留，说明只能写位置和时长。",
-  },
   fields: [
     {
       key: "purpose",

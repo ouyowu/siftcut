@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, writeFile, symlink, readFile, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -192,6 +192,10 @@ describe("LUTs", () => {
     for (const c of [[0.1, 0.5, 0.9], [0.33, 0.66, 0.2]] as const) sampleLut(lut, c).forEach((v, i) => close(v, c[i]!, 1e-6));
   });
 
+  it.each(["0 bad 1", "0 1e99 1", "0 1 2 3"])("rejects a malformed LUT row %s", (row) => {
+    expect(() => parseCube("LUT_3D_SIZE 2\n" + "0 0 0\n".repeat(7) + row)).toThrow(/cube/i);
+  });
+
   it("writes and parses .cube", () => {
     const lut = buildLut({ profileId: "sony-slog3-sgamut3cine", lookId: "cinematic", size: 9 });
     const back = parseCube(formatCube(lut));
@@ -327,6 +331,32 @@ describe("detect and apply on clips", () => {
     const { plan } = await detectColor(manifestPath);
     expect(plan.look).toBe("cinematic");
     expect(plan.clips.find((c) => c.relPath === "mystery_log.mp4")).toMatchObject({ profile: "sony-slog3-sgamut3cine", source: "clip-rule" });
+  });
+
+  it("protects linked colour output folders and plans", async () => {
+    const file = join(dir, "work", "color.json");
+    const original = join(dir, "original.json");
+    await detectColor(manifestPath);
+    await rename(file, original);
+    await symlink(original, file);
+    const before = await readFile(original, "utf8");
+    try {
+      await expect.soft(detectColor(manifestPath, { look: "none" })).rejects.toThrow(/linked/);
+      expect.soft(await readFile(original, "utf8") === before).toBe(true);
+    } finally {
+      await rm(file);
+      await rename(original, file);
+    }
+    const color = join(dir, "work", "color");
+    const outside = join(dir, "outside");
+    await mkdir(outside);
+    await symlink(outside, color);
+    try {
+      await expect.soft(applyColor(manifestPath, { size: 2 })).rejects.toThrow(/linked/);
+      expect(existsSync(join(outside, "luts"))).toBe(false);
+    } finally {
+      await rm(color);
+    }
   });
 
   it("writes one LUT per profile and renders before|after previews", async () => {

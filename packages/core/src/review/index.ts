@@ -30,7 +30,7 @@ export async function loadReview(manifestPath: string) {
 }
 
 /** Writes the edited plan over cut_plan.json: the human's version is the one that counts. */
-export async function saveReviewedPlan(manifestPath: string, plan: CutPlan, original?: CutPlan): Promise<string> {
+export async function saveReviewedPlan(manifestPath: string, plan: CutPlan, original: CutPlan): Promise<string> {
   const path = join(manifestDir(manifestPath), CUT_PLAN_FILE);
   await savePlan(path, plan, { editing: original });
   return path;

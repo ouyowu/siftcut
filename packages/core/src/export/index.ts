@@ -140,7 +140,7 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
   for (const clip of manifest.clips.filter((c) => used.has(c.id))) {
     media.set(clip.id, await exportMedia(clip, workDir, tools));
     if (clip.flags.vfr && !clip.proxy)
-      warnings.push({ code: "vfr", message: `${clip.relPath} has a variable frame rate, so its cuts may be off. Run \`siftcut scan --fix-vfr\`, then \`transcribe\`, and export again.` });
+      warnings.push({ code: "vfr", message: `${clip.relPath} has a variable frame rate, so its cuts may be off. Back up your edits and run siftcut scan <folder> --fix-vfr. ${plan.kind === "montage" ? "Rebuild the montage" : "Rerun transcribe and plan"} before exporting again.` });
   }
   // A montage plays the song, not the clips' own sound (wind, crowd, the camera operator).
   const montage = plan.kind === "montage" && plan.music?.length ? plan.music : null;
@@ -336,7 +336,8 @@ async function musicTracks(songs: Song[], t: Timeline, tools: ToolPaths, level: 
     if (!info.audio) throw new Error(`${s.file} has no sound.`);
     const frames = (sec: number) => secondsToFrames(fromSecondsFloat(sec), t.fps);
     const [available, start, at] = [frames(info.durationSec), frames(s.start), frames(s.at)];
-    const wanted = s.length === undefined ? t.duration - at : frames(s.length);
+    // Round shared boundaries once. Rounding the length separately can overlap the next song by one frame.
+    const wanted = s.length === undefined ? t.duration - at : frames(s.at + s.length) - at;
     const duration = [available - start, wanted, t.duration - at].reduce((a, b) => (b < a ? b : a));
     if (duration <= 0n) continue;
     // Every song at MUSIC_LUFS over the stretch played (a montage's too: REPORT-RESOLVE's was −10.3 LUFS, +0.6 dBTP as mastered).

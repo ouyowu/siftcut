@@ -29,7 +29,7 @@ type Attributes = Record<string, string | number | null>;
 export const escape = (s: string) =>
   s
     // Control characters are not allowed in XML; line breaks in attributes would be read as spaces anyway.
-    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/[\u0000-\u001f\u007f\ufffe\uffff\ud800-\udfff]+/gu, " ")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
