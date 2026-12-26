@@ -38,7 +38,26 @@ Both read the same JSON entry. Put the repository's full path in place of `<repo
 - If the server doesn't start, the app may not find Node: add `"env": { "PATH": "/opt/homebrew/bin:/usr/bin:/bin" }`
   to the entry.
 
-Taken from both products' documentation in December 2026; not yet tried with SiftCut.
+Gemini CLI can also write the entry itself (tried with 0.73.0 on 2026-12-27, project scope in a scratch folder: it
+wrote exactly the entry above):
+
+```sh
+gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages/cli/src/index.ts --mcp
+```
+
+Without `--scope user` it writes to the current folder's `.gemini/settings.json`, and refuses in a folder Gemini does
+not trust. The Antigravity steps are from its documentation in December 2026 and have not been tried with SiftCut. A
+whole cut directed from Gemini CLI has not been made either.
+
+## Install (Codex CLI)
+
+```sh
+codex mcp add siftcut -- <repo>/node_modules/.bin/tsx <repo>/packages/cli/src/index.ts --mcp
+```
+
+Tried with codex-cli 0.178.0 on 2026-12-27: it answers `Added global MCP server 'siftcut'.`, writes the entry to
+`~/.codex/config.toml` as `[mcp_servers.siftcut]`, and `codex mcp list` shows it as enabled. A whole cut directed from
+Codex has not been made.
 
 ## Usage
 

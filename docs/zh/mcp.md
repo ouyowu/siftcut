@@ -36,7 +36,21 @@ npx skills add ouyowu/siftcut
 - **Antigravity：** 智能体面板菜单 → MCP Servers → Manage MCP Servers → View raw config，加在里面。
 - 如果启动不了，可能是应用找不到 Node：在这一项里加上 `"env": { "PATH": "/opt/homebrew/bin:/usr/bin:/bin" }`。
 
-依据是两个产品 2026 年 12 月的官方文档，还没有实际接 SiftCut 试过。
+Gemini CLI 也可以自己写这一条（2026-12-27 用 0.73.0 试过，在临时文件夹里用项目范围：写出来的就是上面这一条）：
+
+```sh
+gemini mcp add --scope user siftcut <仓库>/node_modules/.bin/tsx <仓库>/packages/cli/src/index.ts --mcp
+```
+
+不加 `--scope user` 时，它写进当前文件夹的 `.gemini/settings.json`，在 Gemini 不信任的文件夹里会拒绝。Antigravity 的步骤来自它 2026 年 12 月的官方文档，还没有接 SiftCut 试过。也还没有在 Gemini CLI 里完整导演过一条片。
+
+## 安装（Codex CLI）
+
+```sh
+codex mcp add siftcut -- <仓库>/node_modules/.bin/tsx <仓库>/packages/cli/src/index.ts --mcp
+```
+
+2026-12-27 用 codex-cli 0.178.0 试过：它回答 `Added global MCP server 'siftcut'.`，把这一条写进 `~/.codex/config.toml` 的 `[mcp_servers.siftcut]`，`codex mcp list` 显示为 enabled。还没有在 Codex 里完整导演过一条片。
 
 ## 使用
 

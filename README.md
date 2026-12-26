@@ -6,10 +6,60 @@ usable shots picked and cut on the beat of your song, in the order of the trip, 
 the flubs and dead air out. Every decision is explained, nothing you shot is deleted or re-encoded, and your footage
 never leaves your computer.
 
-> **Privacy.** Analysis, transcription, image tagging and beat finding all run on your computer. Nothing is uploaded.
-> The only network use is downloading the models once (below). The optional AI director is your own AI client: it
-> reads SiftCut's summaries, transcripts and small contact-sheet images, so those go to whichever AI service that
-> client uses; the footage itself does not.
+## Install
+
+SiftCut is not on npm yet, so it runs from its source. On a Mac, open Terminal and paste these lines one by one (the
+first needs [Homebrew](https://brew.sh); whisper.cpp is only for speech):
+
+```sh
+brew install git node pnpm ffmpeg whisper-cpp
+git clone https://github.com/ouyowu/siftcut
+cd siftcut
+pnpm install
+pnpm siftcut doctor
+```
+
+`doctor` checks the tools and shows where files go. pnpm warns about ignored build scripts: leave them, SiftCut runs
+without. On Linux, install Node.js 20+, pnpm and ffmpeg your own way; `./scripts/install-whisper.sh` builds whisper.cpp.
+
+Inside this folder every command is `pnpm siftcut …`. To type just `siftcut …` from anywhere, as the rest of this page
+does, run this once, still in the folder (zsh, the Mac's default; for bash use `~/.bashrc`):
+
+```sh
+echo "alias siftcut='\"$PWD/node_modules/.bin/tsx\" \"$PWD/packages/cli/src/index.ts\"'" >> ~/.zshrc
+source ~/.zshrc
+```
+
+## Quick start
+
+A step-by-step version of this section, with the output each command printed on real footage and the common errors:
+[`docs/getting-started.md`](docs/getting-started.md) (繁體中文：[`docs/getting-started.zh-TW.md`](docs/getting-started.zh-TW.md)).
+
+A montage of a trip, cut to a song (or several, in order, for a long video). Put your own folder and song in place of
+these two; dragging one from Finder into the Terminal window types its path:
+
+```sh
+siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
+```
+
+Add `--aspect 9:16` for a vertical cut, `--lang zh` for messages in Chinese. At the end it lists the files: watch
+`preview.mp4`, then open `timeline.fcpxml` in your editor ([how](#7-export-and-open-in-your-editor)). What each file
+is for: [What you get](#what-you-get); what has and has not been tried in each editor: [Status](#status).
+
+A talking video (add `-l zh` when the speech is Mandarin; `--lang zh` only changes the language of the questions and
+messages):
+
+```sh
+siftcut go ~/Footage/tripod-video
+```
+
+It scans the footage, asks a few questions about the video (once), transcribes it, makes the rough cut with rules and
+opens the review page, where you check it and click **Export timelines**. Run it again any time: the slow
+analysis is reused, and a cut you have already edited is never replaced; a montage's colour balance and preview are
+made again (2 minutes instead of 7 for 33 clips and a 60-second cut on an M5 Pro). Outside a terminal (a script, an agent), nobody answers
+the questions: fill in the brief first with `siftcut brief <folder> --preset <id> --yes --set <field>=<value>` (every built-in
+preset has at least one required field; `siftcut presets <id>` shows them), then run `go`. The walkthrough below is the same, step by step, plus the
+AI director.
 
 ## What you get
 
@@ -43,32 +93,16 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 
 Speech: English and Mandarin (other whisper languages untested). macOS is the main platform; Linux works.
 
-## Install
+## Models, files and privacy
 
-SiftCut is not on npm yet, so it runs from its source. On a Mac, open Terminal and paste these lines one by one (the
-first needs [Homebrew](https://brew.sh); whisper.cpp is only for speech):
+> **Privacy.** Analysis, transcription, image tagging and beat finding all run on your computer. Nothing is uploaded.
+> The only network use is downloading the models once (below). The optional AI director is your own AI client: it
+> reads SiftCut's summaries, transcripts and small contact-sheet images, so those go to whichever AI service that
+> client uses; the footage itself does not.
 
-```sh
-brew install git node pnpm ffmpeg whisper-cpp
-git clone https://github.com/ouyowu/siftcut
-cd siftcut
-pnpm install
-pnpm siftcut doctor
-```
-
-`doctor` checks the tools and shows where files go. pnpm warns about ignored build scripts: leave them, SiftCut runs
-without. On Linux, install Node.js 20+, pnpm and ffmpeg your own way; `./scripts/install-whisper.sh` builds whisper.cpp.
-
-Inside this folder every command is `pnpm siftcut …`. To type just `siftcut …` from anywhere, as the rest of this page
-does, run this once, still in the folder (zsh, the Mac's default; for bash use `~/.bashrc`):
-
-```sh
-echo "alias siftcut='\"$PWD/node_modules/.bin/tsx\" \"$PWD/packages/cli/src/index.ts\"'" >> ~/.zshrc
-source ~/.zshrc
-```
 
 **Models.** Each is downloaded once, on first use, from huggingface.co (Silero VAD from GitHub) into the models folder; no account is needed, and
-afterwards SiftCut works offline. A montage needs about 290 MB of them. No progress is shown, so a slow connection can
+afterwards SiftCut works offline. A landscape montage needs about 240 MB of them, a vertical or square one about 43 MB more. No progress is shown, so a slow connection can
 look like a stop:
 
 | Model | For | Size |
@@ -94,32 +128,6 @@ source ~/.zshrc
 One exception: on a Mac with DaVinci Resolve, `export` puts an import script, and the LUTs your log and HDR clips need,
 into Resolve's own folders ([docs/export.md](docs/export.md)). `SIFTCUT_RESOLVE=off` stops that.
 
-## Quick start
-
-A montage of a trip, cut to a song (or several, in order, for a long video). Put your own folder and song in place of
-these two; dragging one from Finder into the Terminal window types its path:
-
-```sh
-siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
-```
-
-Add `--aspect 9:16` for a vertical cut, `--lang zh` for messages in Chinese. At the end it lists the files: watch
-`preview.mp4`, then open `timeline.fcpxml` in your editor ([how](#7-export-and-open-in-your-editor)).
-
-A talking video:
-
-```sh
-siftcut go ~/Footage/tripod-video
-```
-
-It scans the footage, asks a few questions about the video (once), transcribes it, makes the rough cut with rules and
-opens the review page, where you check it and click **Export timelines**. Run it again any time: the slow
-analysis is reused, and a cut you have already edited is never replaced; a montage's colour balance and preview are
-made again (2 minutes instead of 7 for 33 clips and a 60-second cut on an M5 Pro). Outside a terminal (a script, an agent), nobody answers
-the questions: fill in the brief first with `siftcut brief <folder> --preset <id> --set <field>=<value>`, or pass
-`--preset` to `go` for a preset whose fields can stay empty. The walkthrough below is the same, step by step, plus the
-AI director.
-
 ## Walkthrough
 
 ### 1. Shoot
@@ -133,7 +141,7 @@ the take to use. See [`docs/shooting.md`](docs/shooting.md) and the card for nex
 ### 2. Scan
 
 ```sh
-siftcut scan ~/Footage/tripod-video              # add --fix-vfr for phone footage
+siftcut scan ~/Footage/tripod-video              # add --fix-vfr for phone footage, -r to include subfolders
 ```
 
 One pass per clip: audio for transcription, silence, blur, exposure, black frames, scenes and a contact sheet. Misfires
@@ -177,7 +185,7 @@ siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60 --aspect 9:16   #
 
 Runs the steps below in order (scan, tag, music, montage, colour balance, export) and reuses the scan, the tags and the
 camera profiles. An
-existing `cut_plan.json` is kept, as it may hold your edits; `siftcut montage --force` cuts again. Each step is also a
+existing `cut_plan.json` is kept, as it may hold your edits; `siftcut montage ~/Footage/trip --force` cuts again (the old cut is backed up first). Each step is also a
 command of its own:
 
 ### Optional: the song to cut to
@@ -192,7 +200,7 @@ beat model (10 MB, downloaded once into the models folder). Only these numbers a
 ### Optional: a montage cut to the song
 
 ```sh
-siftcut montage ~/Footage/trip --length 60 --aspect 9:16   # after tag and music; default: the whole song, the brief's aspect
+siftcut montage ~/Footage/trip --length 60 --aspect 9:16   # after tag and music; defaults: all the songs' length, the brief's aspect or 16:9
 ```
 
 Cuts usable shots on the song's beats in the order of the trip: the shoot falls into moments (another place or time of
@@ -218,8 +226,8 @@ rules.
 siftcut brief ~/Footage/tripod-video
 ```
 
-Pick an edit recipe (explainer, commentary, review, interview, vlog, event recap, …; `siftcut presets` lists
-them, and the footage suggests one) and answer a few questions. This sets the pacing, aspect ratio and target length,
+Pick an edit recipe (`explainer`, `commentary`, `review`, `interview`, `short-clip`, `narrated-vlog`, `event-recap`,
+`selects`; `siftcut presets` lists them, `siftcut presets <id>` shows one's fields, and the footage suggests one) and answer a few questions. This sets the pacing, aspect ratio and target length,
 and writes the instructions for the AI director. Add `--like <a video you already edited>` to take the pacing from
 your own last video instead; a montage then takes its shot lengths from it too. See [`docs/presets.md`](docs/presets.md).
 
@@ -255,7 +263,7 @@ Later you can ask for small changes, such as *"use the second take of the openin
 without re-cutting everything. SiftCut never calls a model itself. **What the AI sees:** your AI client receives the
 transcripts and contact-sheet images (small grids of stills), never your original files; a client that can watch
 video (e.g. Gemini CLI) may also open the small 540p review copies. With a hosted model, all of this goes to its
-provider. Gemini CLI and Antigravity work too: see the AI director doc. Use `siftcut plan` below to keep everything on your computer. See
+provider. Codex CLI, Gemini CLI and Antigravity work too: see the AI director doc. Use `siftcut plan` below to keep everything on your computer. See
 [`docs/mcp.md`](docs/mcp.md).
 
 For a music montage, the steps are also packaged as an agent skill (Claude Code, Codex, Antigravity and other clients
@@ -274,7 +282,7 @@ itself must be installed as above.
 siftcut plan ~/Footage/tripod-video
 ```
 
-Either way the result is `cut_plan.json`, a plain file you can also edit by hand (`plan --check` validates it). It is
+Either way the result is `cut_plan.json`, a plain file you can also edit by hand (`siftcut plan ~/Footage/tripod-video --check` validates it). It is
 never overwritten by a later `plan` unless you pass `--force`, which backs it up first.
 
 ### 6. Review
@@ -285,7 +293,8 @@ siftcut review ~/Footage/tripod-video
 
 Opens a page on your own computer (nothing leaves it). Every line of the footage in cut order; left-out lines struck
 through with their reason; lines you said several times show every take with its score, to play and swap. Play the
-whole cut or one line, undo, and every change is saved to `cut_plan.json` at once. The first time it makes small H.264
+whole cut or one line, undo, and every change is saved to `cut_plan.json` at once. **Export timelines** on the page writes the timelines, the rejects
+and `decisions.md` but no `preview.mp4` (the page is the preview; `siftcut export` makes one). The first time it makes small H.264
 copies of the clips, because browsers can't play most camera files. See [`docs/review.md`](docs/review.md).
 
 ### 7. Export and open in your editor
@@ -306,6 +315,10 @@ Writes to the `export/` folder: the timelines, the `rejects` timelines, `decisio
 - **Premiere Pro:** File → Import → `timeline.xml`. Cuts are hard cuts; select all and press ⌘⇧D for default audio
   crossfades.
 
+`siftcut check ~/Footage/tripod-video` checks the cut without writing timelines. It and `export` end with exit code 0
+(every piece is bound to a file and a valid range), 2 (a draft with open gaps, listed in `preflight.json`) or 1 (cannot
+be exported).
+
 Then read the "To review" list at the top of `decisions.md`. Details and what to check on first import:
 [`docs/export.md`](docs/export.md).
 
@@ -318,6 +331,12 @@ siftcut compare ~/Footage/tripod-video finished.fcpxml
 
 See [`docs/compare.md`](docs/compare.md).
 
+Other commands, each with `--help`: `siftcut series <folder> <plan>` (episode folders from a series plan,
+[`docs/series.md`](docs/series.md)), `siftcut takes <folder>` (rank repeated takes of a line into `takes.json`),
+`siftcut organize <folder>` (every clip in one keyworded Final Cut Pro event, `organize.fcpxml`), `siftcut lessons`
+(the rules you agreed to after earlier films, for the AI director), and `siftcut color profiles`, `looks`, `lut`,
+`compare` ([`docs/color.md`](docs/color.md)).
+
 ### Optional: colour
 
 ```sh
@@ -325,7 +344,7 @@ siftcut color detect ~/Footage/tripod-video    # which log or HDR format each cl
 siftcut color apply ~/Footage/tripod-video     # LUTs per camera profile + before|after stills
 ```
 
-`siftcut color balance` brings the shots' exposure and colour close to each other first (towards the film's own
+`siftcut color balance ~/Footage/tripod-video` brings the shots' exposure and colour close to each other first (towards the film's own
 median, gently; night shots and sunsets are left as they are). Converts S-Log3, V-Log, F-Log, Canon Log 3, N-Log, Apple Log, DJI D-Log, ARRI LogC, HLG and more to normal Rec.709 using the published formulas, with
 an optional creative look. Formats without a published formula (e.g. DJI D-Log M) need the manufacturer's LUT. See
 [`docs/color.md`](docs/color.md).
@@ -346,8 +365,8 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
 
 ## Docs
 
-[Shooting](docs/shooting.md) · [a trip into episodes](docs/series.md) · [edit presets](docs/presets.md) · [AI director](docs/mcp.md) ·
-[review page](docs/review.md) · [export](docs/export.md) · [compare with the finished film](docs/compare.md) · [colour](docs/color.md). 中文版：[`docs/zh/`](docs/zh/).
+[Getting started](docs/getting-started.md) · [Shooting](docs/shooting.md) · [a trip into episodes](docs/series.md) · [edit presets](docs/presets.md) · [AI director](docs/mcp.md) ·
+[review page](docs/review.md) · [export](docs/export.md) · [compare with the finished film](docs/compare.md) · [colour](docs/color.md). 中文版：[`docs/zh/`](docs/zh/)；繁體中文：[`README.zh-TW.md`](README.zh-TW.md)。
 
 ## Development
 
