@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SiftCut 和 Eddie AI、Gling、Selects、Descript、FireCut、AutoCut、auto-editor 的比較</title>
+<meta name="description" content="每個粗剪工具是為什麼用途做的、素材在哪裡處理、交給 DaVinci Resolve、Final Cut Pro 或 Premiere 的是什麼、看不看得到它沒選的部分。依各家官網的內容整理，2026 年 12 月 27 日查看。">
+<link rel="canonical" href="https://www.siftcut.app/zh-tw/compare/">
+<link rel="alternate" hreflang="en" href="https://www.siftcut.app/compare/">
+<link rel="alternate" hreflang="zh-Hant-TW" href="https://www.siftcut.app/zh-tw/compare/">
+<link rel="alternate" hreflang="x-default" href="https://www.siftcut.app/compare/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="SiftCut 和其他粗剪工具的比較">
+<meta property="og:description" content="素材在哪裡處理、交給剪輯軟體的是什麼、看不看得到沒選上的部分。依各家官網的內容整理。">
+<meta property="og:url" content="https://www.siftcut.app/zh-tw/compare/">
+<meta property="og:image" content="https://www.siftcut.app/assets/og-zh-tw.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#232527">
+<style>
+:root{--bg:#232527;--well:#191b1c;--line:#3d4145;--ink:#f1f2f2;--mid:#b9bdc0;--dim:#9a9fa3;
+--sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);color:var(--ink);font:17px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+header{display:flex;justify-content:space-between;align-items:center;padding:0 24px;height:56px}
+.logo{font-weight:700;font-size:19px;text-decoration:none}
+header nav a{color:var(--mid);font-size:15px;text-decoration:none;padding:10px 0}header nav a:hover{color:var(--ink)}
+main{padding:28px 24px 0}
+h1{font-size:clamp(34px,4vw,56px);line-height:1.04;letter-spacing:-.035em;font-weight:680;max-width:20ch;text-wrap:balance}
+.lede{margin-top:20px;color:var(--mid);max-width:66ch}
+h2{font-size:clamp(26px,2.6vw,36px);line-height:1.1;letter-spacing:-.025em;font-weight:660;margin:88px 0 18px;max-width:26ch;text-wrap:balance}
+p{max-width:68ch}p+p{margin-top:14px}
+.scroll{overflow-x:auto;margin:36px -24px 0;padding:0 24px}
+table{border-collapse:collapse;min-width:1080px;width:100%;font-size:15px;line-height:1.45}
+th,td{text-align:left;vertical-align:top;padding:14px 18px 14px 0;border-bottom:1px solid var(--line)}
+thead th{font-weight:600;color:var(--mid);position:sticky;top:0;background:var(--bg)}
+tbody th{font-weight:600;white-space:nowrap}
+td{color:var(--mid)}td a{color:var(--dim);font-size:13px;white-space:nowrap}
+tr.us th,tr.us td{color:var(--ink);background:var(--well)}tr.us th{padding-left:12px}
+ul{padding-left:20px;max-width:68ch}li{margin-top:10px;color:var(--mid)}li b{color:var(--ink);font-weight:600}
+.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;background:var(--ink);color:#17191a;font-weight:600;text-decoration:none;border-radius:4px;margin-top:24px}
+footer{display:flex;flex-wrap:wrap;gap:8px 28px;color:var(--dim);padding:96px 24px 36px;font-size:15px}
+@media(max-width:700px){header,main{padding-inline:16px}.scroll{margin-inline:-16px;padding-inline:16px}footer{padding-inline:16px}}
+</style>
+</head>
+<body>
+<header><a class="logo" href="/zh-tw/">SiftCut</a><nav><a href="/zh-tw/">回到 SiftCut 首頁</a></nav></header>
+<main>
+<h1>SiftCut 和其他做粗剪的方法，差在哪裡。</h1>
+<p class="lede">這些工具處理的是同一件苦差事的不同半邊。多數從說話內容下手：拿掉靜音、贅字和重講的部分。少數從畫面下手。它們工作時素材會送到哪裡，也各不相同。這一頁列的是各家在自己官網上的說法，查看日期是 2026 年 12 月 27 日。沒有列價格，因為價格會變，請點連結去看。</p>
+
+<div class="scroll"><table>
+<thead><tr><th>工具</th><th>適合的用途</th><th>素材在哪裡處理</th><th>交給剪輯軟體的東西</th><th>開源</th><th>看得到沒選上的部分嗎</th></tr></thead>
+<tbody>
+<tr class="us"><th>SiftCut</th><td>很少或沒有人說話的旅行與日常素材，配音樂剪；也能剪口說 vlog</td><td>在你的電腦上。讓你自己的 AI 用戶端當導演時，逐字稿和縮圖表（小張靜態畫面排成的格子）會送到那個 AI 服務，影片素材不會</td><td>給 Resolve 和 Final Cut Pro 的 FCPXML、給 Premiere 的 XML（還沒在 Premiere 裡試過）、OTIO、標記 EDL</td><td>是，AGPL-3.0-or-later</td><td>另一條 rejects 時間軸，每支素材都附原因；另有一份清單寫下每個取捨</td></tr>
+<tr><th>Eddie AI</th><td>訪談、多機位的 Podcast、B-roll</td><td>預設在它的雲端；另有本機版，在你的電腦上執行<br><a href="https://www.heyeddie.ai/facts">事實頁</a> · <a href="https://www.heyeddie.ai/local">本機版</a></td><td>Premiere 專案或 XML、Resolve 專案或 FCPXML、Final Cut 的 FCPXML、Avid 的 AAF 或 OTIO<br><a href="https://www.heyeddie.ai/help/export-to-your-nle">匯出說明</a></td><td>官網沒寫</td><td>匯出前可以檢視被移除的內容<br><a href="https://heyeddie.ai/">首頁</a></td></tr>
+<tr><th>Gling</th><td>對著鏡頭說話的影片：講壞的段落、靜音、贅字</td><td>媒體檔會上傳後處理；桌面版的專案存在你的電腦上<br><a href="https://www.gling.ai/help/gling-privacy-policy">隱私權政策</a></td><td>Premiere 的 XML、給 Final Cut Pro 和 Resolve 的 FCPXML<br><a href="https://www.gling.ai/help/export-to-davinci-resolve">匯出說明</a></td><td>官網沒寫</td><td>被移除的說話內容可以在逐字稿裡顯示並還原<br><a href="https://www.gling.ai/help/restore-removed-speech">說明頁</a></td></tr>
+<tr><th>Selects by Cutback</th><td>對白剪輯、找鏡頭、找人臉和最好的一次（take），沒人說話的素材也行</td><td>語音轉文字在你的電腦上；AI 分析在它的伺服器上<br><a href="https://help.cutback.video/en/articles/14653045-how-ai-analysis-works-in-selects">分析怎麼運作</a></td><td>Premiere 專案、Final Cut 的 FCPXML、Resolve 專案、Avid 的 AAF<br><a href="https://help.cutback.video/en/articles/14653063-export-your-edit-to-editing-software-or-as-a-transcript-or-video">匯出說明</a></td><td>官網沒寫</td><td>官網沒提到</td></tr>
+<tr><th>Descript</th><td>用文字剪輯、Podcast、贅字和重講</td><td>專案檔會上傳到它的雲端<br><a href="https://help.descript.com/working-in-projects/project-file-management">檔案管理</a></td><td>給 Resolve 和 Premiere 的 XML、給 Final Cut Pro 的 FCPXML、Premiere 專案、AAF、EDL，限較高階的方案<br><a href="https://help.descript.com/export-and-share/timeline-exports">時間軸匯出</a></td><td>官網沒寫</td><td>標為忽略的文稿可以跟著匯出；沒提到另外一條放淘汰片段的時間軸</td></tr>
+<tr><th>FireCut</th><td>靜音、字幕、Podcast、口說錄影的第一輪剪輯</td><td>使用時需要網路連線。音訊是否上傳，我們打開的頁面沒有寫<br><a href="https://firecut.ai/pricing/davinci-resolve/">Resolve 頁面</a></td><td>不需要匯入：它在 Premiere Pro 和 DaVinci Resolve 裡面執行<br><a href="https://firecut.ai/">首頁</a></td><td>官網沒寫</td><td>它的第一輪剪輯功能會顯示每個被移除的部分和原因<br><a href="https://learn.firecut.ai/features/magic-cut">功能頁</a></td></tr>
+<tr><th>AutoCut</th><td>靜音、字幕、Podcast 依說話者切換機位</td><td>影片留在你的裝置上；轉錄和 AI 功能可能會上傳低品質的音訊<br><a href="https://www.autocut.com/en/terms-of-service/">服務條款</a></td><td>不需要匯入：它在 Premiere Pro 和 DaVinci Resolve 裡面執行<br><a href="https://www.autocut.com/en/">首頁</a></td><td>否，專有軟體</td><td>要剪掉的靜音會在剪之前先標出來；沒提到會不會留下紀錄</td></tr>
+<tr><th>auto-editor</th><td>自動剪掉沒聲音和畫面不動的部分</td><td>在你的電腦上<br><a href="https://app.auto-editor.com/">App 頁面</a></td><td>給 Premiere、Resolve、Final Cut Pro、Shotcut、Kdenlive 的時間軸<br><a href="https://auto-editor.com/docs/actions">文件</a></td><td>是，儲存庫採 Unlicense；App 另有自己的授權<br><a href="https://github.com/WyattBlue/auto-editor">儲存庫</a></td><td>可以改成匯出被剪掉的部分，而不是留下的部分；不記錄原因</td></tr>
+<tr><th>PySceneDetect</th><td>找出一個鏡頭在哪裡結束、下一個從哪裡開始</td><td>在你電腦上執行的命令列工具<br><a href="https://www.scenedetect.com/">網站</a></td><td>EDL、Final Cut Pro XML、OTIO、CSV<br><a href="https://www.scenedetect.com/features/">功能</a></td><td>是，BSD 3-Clause</td><td>一份它找到的鏡頭報告；它不在鏡頭之間做選擇</td></tr>
+<tr><th>LosslessCut</th><td>不重新編碼的修剪；依黑畫面、靜音或場景變化分段</td><td>處理本機檔案的桌面 App<br><a href="https://losslesscut.app/docs/features">功能</a></td><td>剪輯時間點，CSV 格式的 EDL；它能讀 FCPXML、OTIO 和 EDL</td><td>是，GPL v2</td><td>官網沒提到</td></tr>
+<tr><th>DaVinci Resolve 21</th><td>拿腳本對照逐字稿組出一場戲；移除靜音</td><td>在 Resolve 裡面。這些功能會不會把資料送出去，我們打開的頁面沒有寫<br><a href="https://www.blackmagicdesign.com/products/davinciresolve">產品頁</a></td><td>它本身就是剪輯軟體</td><td>否</td><td>每一次拍攝（take）都可以加標記，包括被淘汰的；替代的 take 會放在額外的軌道上</td></tr>
+<tr><th>Final Cut Pro</th><td>依說了什麼或拍到什麼來找片段；iPad 上有蒙太奇製作功能</td><td>分析在背景執行；是不是在本機，我們打開的頁面沒有寫<br><a href="https://support.apple.com/guide/final-cut-pro/find-clips-and-projects-ver65764b45/mac">說明頁</a></td><td>它本身就是剪輯軟體</td><td>否</td><td>找得到沒用到和被拒絕的片段；iPad 的蒙太奇製作功能會列出它沒選的部分</td></tr>
+</tbody></table></div>
+
+<h2>什麼時候不該選 SiftCut。</h2>
+<ul>
+<li><b>你不用終端機。</b>SiftCut 還沒有 App。Eddie AI、Gling、Selects 和 Descript 都是 App。</li>
+<li><b>你想留在 Premiere Pro 裡面。</b>FireCut 和 AutoCut 以外掛的形式在裡面運作。還沒有人在 Premiere 裡打開過 SiftCut 的時間軸。</li>
+<li><b>你的素材是一個人在說話，而你只想把停頓拿掉。</b>auto-editor 在你的電腦上一步就能做完。</li>
+<li><b>你靠剪訪談維生。</b>Eddie AI 和 Selects 就是為這個做的；SiftCut 的口說功能，測過的素材少得多。</li>
+<li><b>你用 Windows。</b>SiftCut 是在 macOS 上開發的。在 Linux 上，掃描、剪輯和匯出的測試都通過，但語音還沒在那裡試過。Windows 上完全沒試過。</li>
+</ul>
+
+<h2>什麼時候適合。</h2>
+<ul>
+<li><b>一個旅行資料夾，幾百支素材，幾乎沒人說話。</b>SiftCut 看的是畫面：晃動、模糊、太暗、鏡頭拍到什麼，並把剪輯點放在你那首歌的拍點上。</li>
+<li><b>你不想讓素材離開你的電腦。</b>照規則剪，什麼都不會送出去。</li>
+<li><b>你想知道為什麼。</b>每支沒選上的素材都在另一條時間軸上，附著原因，你可以在 Resolve 或 Final Cut Pro 裡把它拉回來。</li>
+<li><b>你想讀程式碼，或者改它。</b>全部都是 AGPL。</li>
+</ul>
+<a class="btn" href="https://github.com/ouyowu/siftcut">前往 GitHub 上的 SiftCut</a>
+
+<h2>這一頁是怎麼做的。</h2>
+<p>每一格都來自該工具自己的官網、說明頁或儲存庫，於 2026 年 12 月 27 日打開查看。頁面上沒寫的，格子裡就照實寫沒寫，不去猜。SiftCut 那一列來自它的 README。如果這裡有哪裡寫錯或過時了，請<a href="https://github.com/ouyowu/siftcut/issues">開一個 issue</a>，我們會更正。</p>
+</main>
+<footer><span>SiftCut，AGPL-3.0-or-later 授權</span><a href="/zh-tw/">首頁</a><a href="https://github.com/ouyowu/siftcut#readme">使用說明</a></footer>
+</body></html>

@@ -85,7 +85,7 @@ Z=[('<html lang="en">','<html lang="zh-Hant-TW">'),
 ('<th>The two cuts on this page</th><td>Exported, not yet opened in an editor or watched from start to end.</td>','<th>這一頁上的兩條粗剪</th><td>已經匯出，但還沒放進剪輯軟體裡從頭看到尾。</td>'),
 ('<h2>Five lines to install, one to cut.</h2><p>You need a terminal. There is no Mac app or npm package yet. On a Mac, Homebrew installs what it needs; whisper-cpp is only for speech.</p>','<h2>五行安裝，一行開剪。</h2><p>需要用終端機。目前還沒有 Mac App，也沒有 npm 套件。在 Mac 上，它需要的工具用 Homebrew 裝；whisper-cpp 只有要處理說話內容時才用得到。</p>'),
 ('id="copy">Copy</button>','id="copy">複製</button>'),('<h2>Try it on the trip you never got round to editing.</h2><a class="btn" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a>','<h2>拿那趟一直沒剪的旅行素材來試試看。</h2><a class="btn" href="https://github.com/ouyowu/siftcut">前往 GitHub</a>'),
-('<span>SiftCut, AGPL-3.0-or-later</span>','<span>SiftCut，AGPL-3.0-or-later 授權</span>'),('>Documentation</a>','>使用說明</a>'),('>How it compares</a>','>和其他工具的比較（英文）</a>'),('>Report a problem</a>','>回報問題</a>'),
+('<span>SiftCut, AGPL-3.0-or-later</span>','<span>SiftCut，AGPL-3.0-or-later 授權</span>'),('>Documentation</a>','>使用說明</a>'),('<a href="/compare/">How it compares</a>','<a href="/zh-tw/compare/">和其他工具的比較</a>'),('>Report a problem</a>','>回報問題</a>'),
 # script strings
 ("head:'50 clips, 21 minutes, 11.5 GB',used:'19 used'","head:'50 支素材，21 分鐘，11.5 GB',used:'用到 19 支'"),("head:'63 clips, 66 minutes, 20.2 GB',used:'35 used'","head:'63 支素材，66 分鐘，20.2 GB',used:'用到 35 支'"),
 ("cap:'A real cut: 50 clips from a trip to Japan, cut to one minute of a song in 24 shots. No AI service was involved. SiftCut tagged the shots locally, left out the shaky and dark stretches, and put each cut on a beat. The note under the picture is the tag and quality score it worked from.'","cap:'這條時間軸是真的剪出來的：一趟日本行的 50 支素材，配一首歌剪成 1 分鐘、24 個鏡頭。過程沒有用到任何 AI 服務。SiftCut 在本機幫鏡頭打標籤，排除晃動和太暗的部分，讓每個剪輯點都落在拍點上。畫面下方的說明，就是它依據的標籤和畫質分數。'"),
@@ -113,4 +113,5 @@ for f in os.listdir(A+'jp/v'): shutil.copy(A+'jp/v/'+f,C+'jp/v/'+f)
 for f in os.listdir(A+'v'): shutil.copy(A+'v/'+f,C+'sea/v/'+f)
 for f in os.listdir(A+'left'): shutil.copy(A+'left/'+f,C+'left/'+f)
 os.makedirs(OUT+'compare',exist_ok=True); shutil.copy(A+'compare.html',OUT+'compare/index.html')
+os.makedirs(OUT+'zh-tw/compare',exist_ok=True); shutil.copy(A+'compare.zh-tw.html',OUT+'zh-tw/compare/index.html')
 print('ok',len(en),len(zh))

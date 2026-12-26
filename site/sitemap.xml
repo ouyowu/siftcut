@@ -4,5 +4,8 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://www.siftcut.app/"/><xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://www.siftcut.app/zh-tw/"/></url>
   <url><loc>https://www.siftcut.app/zh-tw/</loc><lastmod>2026-12-27</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://www.siftcut.app/"/><xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://www.siftcut.app/zh-tw/"/></url>
-  <url><loc>https://www.siftcut.app/compare/</loc><lastmod>2026-12-27</lastmod></url>
+  <url><loc>https://www.siftcut.app/compare/</loc><lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.siftcut.app/compare/"/><xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://www.siftcut.app/zh-tw/compare/"/></url>
+  <url><loc>https://www.siftcut.app/zh-tw/compare/</loc><lastmod>2026-12-27</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.siftcut.app/compare/"/><xhtml:link rel="alternate" hreflang="zh-Hant-TW" href="https://www.siftcut.app/zh-tw/compare/"/></url>
 </urlset>
