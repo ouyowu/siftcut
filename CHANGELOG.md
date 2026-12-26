@@ -1,0 +1,66 @@
+# Changelog
+
+What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
+https://github.com/ouyowu/siftcut/releases
+
+## 0.1.2 (2026-12-27)
+
+A second audit round. Every fix was reproduced in a test before it was changed.
+
+- **MCP:** tools that write now refuse arguments they do not know. `edit_cut` with `check_only` (instead of
+  `checkOnly`) used to save the edit.
+- **Plans:** saving an edit needs the plan it began from; without it, `cut_plan.json` used to be overwritten unchecked.
+- **Scan:** a mistyped footage folder is no longer created, and an empty or failed scan keeps the old manifest.
+- **Speech:** two bracketed sound tags in one line no longer swallow the words between them. Transcripts are made
+  again once after this update.
+- **Export:** adjacent songs share a frame boundary (the audio track ran one frame longer than the picture).
+- **Review page:** works on port 0 and 80; two edits arriving together keep both undo steps.
+- **Command line:** negative lengths, fractional thread counts and the like are refused before anything is read.
+- A required question in `go` says how to leave; `catalog` drops looped whisper text.
+- `montage --length` and MCP `make_montage` say their default: all the songs, one after another.
+- `pnpm siftcut` runs through `node --import tsx`.
+
+Not tried: an import of this build into DaVinci Resolve, Final Cut Pro or Premiere; real speech for the whisper cases
+(they are tested on recorded whisper output); an external drive; Linux beyond what CI runs.
+
+Tests: 935 pass on generated footage (macOS, Node 22).
+
+## 0.1.1 (2026-12-27)
+
+The code reports the same version as the tag, and there is a package that installs without cloning (a `.tgz` on the
+release page; not on the npm registry).
+
+- Getting started, in English and Traditional Chinese, with every command run on real footage: what the first run
+  downloads (about 250 MB for a montage), vertical cuts, tags, organize, colour, catalog.
+- The README opens with install and the first command; docs corrected against the code in 24 places; five help texts
+  fixed.
+- A comparison with eleven other rough-cut tools, from each maker's own site: https://www.siftcut.app/compare/
+
+Not tried: importing this build into DaVinci Resolve, Final Cut Pro or Premiere (earlier builds were imported into
+Resolve 21 and Final Cut Pro 13; Premiere never); Windows. The package was installed on macOS with Node 22 into a
+local folder; `-g`, Node 20 and other systems were not tried.
+
+Tests: 891 pass on generated footage (macOS, Node 22).
+
+## 0.1.0 (2026-12-27)
+
+First tagged build. It runs from source.
+
+- Plans are saved safely: `cut_plan.json` is written to a temporary file and renamed, and an edit from the review page
+  or an AI client is refused if the plan on disk changed in the meantime.
+- SiftCut refuses to write through symlinks or hard links in its work folder, so a linked cache path cannot overwrite
+  an original.
+- Folders with `%` in their path no longer break thumbnails, contact sheets and seam pictures.
+- A clip whose audio runs longer than its picture is laid out by the picture's length.
+- Markers at the very end of a timeline stay inside it.
+- whisper falls back to the CPU when the GPU backend aborts.
+- The review page only answers requests from its own address.
+- Speech: lines are only kept where a voice is actually heard (Silero VAD); the AI director can look at four pictures
+  of each stretch it chose before saving.
+
+Tried: DaVinci Resolve 21 (a 200-clip, 84-minute, 45 GB trip imported with cuts, dissolves and song in place; 38 of 38
+markers and 164 of 164 reject markers through the marker EDL); Final Cut Pro 13 (imports; colour only partly checked).
+Not tried: Premiere Pro. 50 4K clips (16.5 minutes) went from scan to export in 5 min 42 s on an Apple M5 Pro; other
+machines are not measured.
+
+Tests: 891 pass on generated footage (macOS, Node 22).

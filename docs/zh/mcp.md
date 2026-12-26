@@ -9,7 +9,7 @@ SiftCut 自己不调用任何大模型：你在用的 AI 客户端（例如 Clau
 claude mcp add --scope user siftcut -- <仓库>/node_modules/.bin/tsx <仓库>/packages/cli/src/index.ts --mcp
 ```
 
-SiftCut 还没上 npm，要从源码运行：克隆仓库，在里面跑 `pnpm install`，再把 `<仓库>` 换成它的完整路径。`--scope user` 让它在所有文件夹里都能用。装好后重开 Claude Code，输入 `/mcp` 查看是否连上。更新 SiftCut 后要用 `/mcp` 重连（或重开）：正在运行的服务还是旧的工具。其他支持 MCP 的客户端，用同一条启动命令（stdio）。
+上面这一行是从源码运行的写法：克隆仓库，在里面跑 `pnpm install`，再把 `<仓库>` 换成它的完整路径。SiftCut 没有上 npm registry，但如果你装的是发布包（用 `.tgz` 地址 `npm install -g`，见 [README](../../README.md#install)），命令就只是 `siftcut --mcp`：`claude mcp add --scope user siftcut -- siftcut --mcp`；下面的 JSON 配置里写 `"command": "siftcut", "args": ["--mcp"]`（应用找不到时，换成 `which siftcut` 打印出的完整路径）。`--scope user` 让它在所有文件夹里都能用。装好后重开 Claude Code，输入 `/mcp` 查看是否连上。更新 SiftCut 后要用 `/mcp` 重连（或重开）：正在运行的服务还是旧的工具。其他支持 MCP 的客户端，用同一条启动命令（stdio）。
 
 ## 安装混剪 skill（任何能读 skill 的客户端）
 

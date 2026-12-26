@@ -9,7 +9,7 @@ SiftCut itself calls no AI model. The AI client you use (for example Claude Code
 claude mcp add --scope user siftcut -- <repo>/node_modules/.bin/tsx <repo>/packages/cli/src/index.ts --mcp
 ```
 
-SiftCut is not on npm yet, so it runs from source: clone the repository, run `pnpm install` in it, and put its full path in place of `<repo>`. `--scope user` makes it work in every folder. After installing, restart Claude Code and type `/mcp` to check that it is connected. After updating SiftCut, reconnect it with `/mcp` (or restart): a running server keeps the old tools. Other MCP clients use the same start command (stdio).
+That line is for SiftCut run from source: clone the repository, run `pnpm install` in it, and put its full path in place of `<repo>`. SiftCut is not on the npm registry, but if you installed the release package (`npm install -g` with the `.tgz` address, see the [README](../README.md#install)), the command is just `siftcut --mcp`: `claude mcp add --scope user siftcut -- siftcut --mcp`, and in the JSON entries below `"command": "siftcut", "args": ["--mcp"]` (give the full path that `which siftcut` prints if the app does not find it). `--scope user` makes it work in every folder. After installing, restart Claude Code and type `/mcp` to check that it is connected. After updating SiftCut, reconnect it with `/mcp` (or restart): a running server keeps the old tools. Other MCP clients use the same start command (stdio).
 
 ## Install the montage skill (any client that reads skills)
 

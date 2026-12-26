@@ -6,8 +6,8 @@ English: [faq.md](faq.md)
 
 ## 1. 安裝：那個警告，還有 `siftcut: command not found`
 
-- SiftCut 還沒上 npm，要從原始碼執行，需要 Node.js 20 以上和 pnpm。那五行指令在 README 的
-  [Install](../README.md#install)。
+- SiftCut 沒有上 npm registry。可以裝發布頁上打包好的套件（三行，需要 Node.js 20 以上），也可以從原始碼執行（五行，另外需要
+  pnpm）。兩種裝法都在 README 的 [Install](../README.md#install)。
 - `pnpm install` 結尾會出現「Ignored build scripts: esbuild, onnxruntime-node, protobufjs」，不用理它。
   onnxruntime-node 的腳本只會去抓 SiftCut 用不到的 GPU（CUDA）函式庫；另外兩個不跑腳本也能用。
 - `siftcut: command not found`：在資料夾裡，指令是 `pnpm siftcut …`。想在任何地方直接打 `siftcut`，

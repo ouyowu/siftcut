@@ -6,8 +6,9 @@ Step by step, with the output of each command: [getting-started.md](getting-star
 
 ## 1. Installing: the warning, and `siftcut: command not found`
 
-- SiftCut is not on npm yet. It runs from its source and needs Node.js 20 or later and pnpm. The five lines are in the
-  README's [Install](../README.md#install).
+- SiftCut is not on the npm registry. Install the built package from the release page (three lines, needs Node.js 20
+  or later), or run it from its source (five lines, also needs pnpm). Both are in the README's
+  [Install](../README.md#install).
 - `pnpm install` ends with "Ignored build scripts: esbuild, onnxruntime-node, protobufjs". Leave it. onnxruntime-node's
   script only fetches GPU (CUDA) libraries SiftCut does not use; the other two work without theirs.
 - `siftcut: command not found`: inside the folder the command is `pnpm siftcut …`. To type `siftcut` anywhere, add

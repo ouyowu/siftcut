@@ -17,7 +17,21 @@ SiftCut 目前還沒有安裝檔，要在 Mac 內建的「終端機」裡安裝�
 1. 打開終端機：按 ⌘ + 空白鍵，輸入 `Terminal`（或「終端機」），按 Return。
 2. 如果這台 Mac 從來沒裝過 **Homebrew**（用來安裝其他工具的工具）：打開 [brew.sh](https://brew.sh)，複製網頁上那一行
    安裝指令，貼進終端機後按 Return。過程中可能會要你輸入 Mac 的密碼；輸入時畫面上不會顯示任何字，打完按 Return 就好。
-3. 把下面的指令**一行一行**貼上，每貼一行按一次 Return，等它跑完再貼下一行（`whisper-cpp` 只有處理有人說話的影片時才需要）：
+**最省事的裝法**是裝打包好的套件，只有三行。**一行一行**貼上，每貼一行按一次 Return，等它跑完再貼下一行
+（`whisper-cpp` 只有處理有人說話的影片時才需要）：
+
+```sh
+brew install node ffmpeg whisper-cpp
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.2/siftcut-0.1.2.tgz
+siftcut doctor
+```
+
+這樣就裝好了：之後在任何終端機視窗都能直接打 `siftcut`，第 3、4 步可以跳過，直接看第 2 節。以後要更新，把第二行網址裡
+兩處版本號換成新的，再貼一次。目前只在 macOS 上這樣裝過（不到十秒，約佔 490 MB）。
+
+**或者從原始碼安裝**（第 3、4 步；想跟上最新修改，或想自己改程式）：
+
+3. 把下面的指令**一行一行**貼上，每貼一行按一次 Return，等它跑完再貼下一行：
 
 ```sh
 brew install git node pnpm ffmpeg whisper-cpp
@@ -102,6 +116,17 @@ siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 3840x2160, 23.976 fps, 60.0s, 23 pieces, 0 to review
 preflight: pass (exit code 0): 23 segments from 17 files, every one bound.
 ```
+
+素材不夠填滿你要的長度時，最後幾行會不一樣。以下來自三段各 8 秒的生成素材加上 `--length 60`：
+
+```text
+1280x720, 30.000 fps, 5.5s, 2 pieces, 0 to review
+gap [short_of_target] totalDurationSec: 5.5 s of the 60 s asked for: the footage shown once fills no more. Add footage, or ask for this length.
+preflight: draft (exit code 2): 1 gap open in cut_plan.json; nothing was made up to close them.
+```
+
+時間軸和 `preview.mp4` 照樣會寫好，後面一樣列出所有檔案。指令會以結束代碼 2 收尾；用 `pnpm siftcut` 執行時，最後一行是
+`ELIFECYCLE Command failed with exit code 2.`。這不是壞掉：先看預覽，再加素材，或把 `--length` 改短。
 
 接著它會列出寫出的每個檔案（含完整路徑）以及打開的方法。想在 Finder 裡看到這些檔案：從其中一行複製 `export`
 資料夾的路徑，放在引號裡交給 `open`，例如 `open "/Users/you/siftcut-home/projects/trip-1a2b3c4d/export"`。
