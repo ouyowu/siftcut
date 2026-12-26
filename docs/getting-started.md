@@ -2,22 +2,24 @@
 
 Two routes, both ending in a timeline you open in your editor:
 
-- **A montage cut to a song**: one command (`go --music`).
-- **A talking video**: `scan` → `brief` → `transcribe` → a cut (by rules, or with your AI client as director) →
-  `review` → `export`.
+- **A montage cut to a song** (sections 1–3, then 7): one command. Start here if you have never used Terminal.
+- **A talking video** (section 4): one command that asks a few questions, or the same thing step by step.
 
-Every command on this page was run on 2026-12-27 on an Apple M5 Pro, on real 4K travel footage (33 clips, 8.8 GB, DJI,
-Mandarin speech), at commit `e3e66e4`. The output shown is what the command printed, with the folder paths shortened to
-`~/Footage/…` and `~/siftcut-home/…`. The Mac was busy with other work during these runs, so read the times as "no
-faster than"; nothing was timed on another machine. What was **not** tried that day is listed
-[at the end](#what-this-page-did-not-try).
+On this page `~` means your home folder (`/Users/<your name>`). Every command shown was run on real footage; when,
+on what, and what was not tried is [at the end](#what-this-page-did-not-try).
 
 中文（繁體）：[getting-started.zh-TW.md](getting-started.zh-TW.md)
 
-## 1. Install
+## 1. Install (once)
 
-SiftCut is not on npm yet; it runs from its source. On a Mac, in Terminal (the first line needs
-[Homebrew](https://brew.sh); `whisper-cpp` is only needed for speech):
+SiftCut has no installer app yet: you install it once in Terminal, the Mac's own command window.
+
+1. Open Terminal: press ⌘ + Space, type `Terminal`, press Return.
+2. If this Mac has never had **Homebrew** (the tool that installs the others): open [brew.sh](https://brew.sh), copy
+   the one install line shown there, paste it into Terminal and press Return. It may ask for your Mac password; nothing
+   shows on screen while you type it.
+3. Paste these lines **one at a time**, pressing Return after each and waiting until it finishes (`whisper-cpp` is
+   only needed for videos with speech):
 
 ```sh
 brew install git node pnpm ffmpeg whisper-cpp
@@ -27,18 +29,26 @@ pnpm install
 pnpm siftcut doctor
 ```
 
-`pnpm install` ends with a warning about ignored build scripts (esbuild, onnxruntime-node, protobufjs). Leave it:
-SiftCut runs without them.
+`pnpm install` ends with a warning about ignored build scripts (esbuild, onnxruntime-node, protobufjs). That is not
+an error: SiftCut runs without them.
 
-Inside the folder every command is `pnpm siftcut …`. To type just `siftcut …` from anywhere, as the rest of this page
-does, add an alias once (see the README's [Install](../README.md#install)).
+4. Still in the same window, paste these two lines. From then on you can type `siftcut` in any Terminal window, as the
+   rest of this page does (they are for zsh, the Mac's default; with bash use `~/.bashrc`):
+
+```sh
+echo "alias siftcut='\"$PWD/node_modules/.bin/tsx\" \"$PWD/packages/cli/src/index.ts\"'" >> ~/.zshrc
+source ~/.zshrc
+```
+
+Without step 4 the next command answers `command not found: siftcut`; inside the `siftcut` folder you can always type
+`pnpm siftcut …` instead.
 
 On Linux the first line is yours to replace: Node.js 20+, pnpm and ffmpeg from your own package manager, and for
 speech `./scripts/install-whisper.sh` (it needs `cmake`, a C++ compiler, `curl` and `tar`, and afterwards
 `whisper-cli` on your `PATH` or in `SIFTCUT_WHISPER`). Nothing on this page was run on Linux; what the automated tests
 cover there is in the README's [Status](../README.md#status).
 
-## 2. Check the tools: `doctor`
+## 2. Check the tools and choose where files go: `doctor`
 
 ```sh
 siftcut doctor
@@ -53,15 +63,20 @@ data    models: ~/siftcut-home/models
         analysis: ~/siftcut-home/projects/<folder>-<id>
 ```
 
-The last two lines say where files go. By default the analysis goes into a `.siftcut` folder inside your footage
-folder. To keep everything out of it, make a folder and name it in `SIFTCUT_HOME` before you start (this page did):
+Three `ok` lines mean you are ready. The last two lines say where SiftCut writes. Your footage is only read: SiftCut
+never changes or deletes it.
+
+- **If you do nothing**, the analysis and the exported files go into a folder called `.siftcut` inside your footage
+  folder. Finder hides names that begin with a dot: press ⌘ + Shift + . (full stop) in Finder to see it.
+- **To keep your footage folder clean** (this page did), make one work folder and tell SiftCut about it for good:
 
 ```sh
 mkdir -p ~/siftcut-home
-export SIFTCUT_HOME=~/siftcut-home
+echo 'export SIFTCUT_HOME=~/siftcut-home' >> ~/.zshrc
+source ~/.zshrc
 ```
 
-Your footage is only ever read. The models are downloaded once, on first use, with no progress bar: see
+The models are downloaded once, on first use, with no progress bar: see
 [the first run](#the-first-run-downloads-the-models) below.
 
 ## 3. Route A: a montage in one command
@@ -69,6 +84,11 @@ Your footage is only ever read. The models are downloaded once, on first use, wi
 ```sh
 siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 ```
+
+Put your own footage folder and song in place of the two paths. The easy way: type `siftcut go ` (with the space),
+drag the folder from Finder into the Terminal window, type ` --music `, drag the song in, then type ` --length 60` and
+press Return. Dragging writes the path for you, spaces included. Typed by hand, a path with spaces has to be in
+quotes; otherwise you get `error: too many arguments`.
 
 It runs six steps and prints a heading for each. From the run on 33 clips:
 
@@ -88,7 +108,10 @@ It runs six steps and prints a heading for each. From the run on 33 clips:
 preflight: pass (exit code 0): 23 segments from 17 files, every one bound.
 ```
 
-It then lists the files it wrote and how to open them (section 7). This run took **4 minutes 20 seconds** from start
+It then lists every file it wrote, with its full path, and how to open them. To see them in Finder, copy the path of
+the `export` folder from one of those lines and run `open` with it in quotes, for example
+`open "/Users/you/siftcut-home/projects/trip-1a2b3c4d/export"`. Watch `preview.mp4` first, then go to
+[section 7](#7-open-it-in-your-editor) to open the timeline in your editor. This run took **4 minutes 20 seconds** from start
 to finish and wrote a 60-second `preview.mp4` (12 MB).
 
 - `--aspect 9:16` makes a vertical cut ([section 10](#10-more-commands-as-run)); `--lang zh` prints the messages in
@@ -120,10 +143,38 @@ English speech (`base.en`) was not downloaded for this page. Afterwards SiftCut 
 
 ## 4. Route B: a talking video, step by step
 
-`siftcut go ~/Footage/talk` does all of this in one go and asks the brief's questions in the terminal (add `-l zh`
-when the speech is Mandarin; `--lang zh` only changes the language of the messages). The steps
-below are the same thing one at a time, which is also how a script or an AI agent has to do it (nobody answers
-questions there). The example is four clips, 2 minutes 52 seconds of Mandarin.
+**The short way: one command.** Add `-l zh` when the speech is Mandarin (`--lang zh` is something else: it only
+changes the language of the messages):
+
+```sh
+siftcut go ~/Footage/talk -l zh
+```
+
+It scans, then asks what kind of video this is and a few questions about it. Type the number of your choice and press
+Return; where a default is offered, Return alone takes it. From a run on four clips:
+
+```text
+[2/5] Edit brief
+Your footage: 4 clips, 2.9 min, speech 72%
+Pick a type [1]: 6
+Where / what this vlog is about (required)
+> Tokyo food and a small room
+Story shape (required)
+  1. The day/trip in order
+  2. Answering one question
+  3. Best moments first
+> 1
+[3/5] Transcribing (clips already transcribed are reused)
+[4/5] Rough cut
+  64 pieces, 143 s, 0 to check. Made by rules; to let your AI client direct instead, see docs/mcp.md.
+[5/5] Review page: go through the cut, then click Export timelines
+```
+
+It ends by opening the review page in your browser (section 4.5): check the cut there and click **Export
+timelines**. That button writes the timelines but no `preview.mp4`; the page itself is the preview.
+
+**The long way: the same thing step by step.** This is what a script or an AI agent has to do, since nobody is there
+to answer the questions. You can skip to [section 5](#5-what-is-in-export) if the one command was enough. The example is four clips, 2 minutes 52 seconds of Mandarin.
 
 ### 4.1 Scan
 
@@ -191,7 +242,7 @@ It prints every kept piece with its reason, then every pause it kept or shortene
 64 segments, 143.1s, 0 to review (?). ~/siftcut-home/projects/talk-52af3776/cut_plan.json
 ```
 
-**With your AI client as the director:** register SiftCut in the client ([section 8](#8-connect-an-ai-client-mcp)),
+**With your AI client as the director:** register SiftCut in the client ([section 8](#8-optional-connect-an-ai-client-mcp)),
 then tell it: *"Use siftcut to make a rough cut of /full/path/to/Footage/talk."* It reads the brief, each clip's
 transcript and contact sheet, and saves `cut_plan.json` through SiftCut's checks. What it sees and what it may write:
 [mcp.md](mcp.md).
@@ -290,18 +341,27 @@ Listen at those times before anything else.
 
 `export` prints these steps itself, with your timeline's frame rate:
 
-- **DaVinci Resolve:** new project at the frame rate printed (here 25.000 fps), File → Import → Timeline →
-  `timeline.fcpxml`. For the markers, right-click the timeline in the Media Pool: Timelines → Import → Timeline
-  Markers from EDL → `timeline-markers.edl`. On a Mac with Resolve installed, `export` also adds a one-click import to
-  Resolve's menu: Workspace → Scripts → **SiftCut import \<folder\>-\<id\>** (the footage folder's name with an 8-character id after it; see [export.md](export.md)).
+- **DaVinci Resolve on a Mac, one click:** in Resolve choose Workspace → Scripts → **SiftCut import
+  \<folder\>-\<id\>** (your footage folder's name with an 8-character id after it). It makes a new project, imports
+  the timeline and adds its markers and the LUTs your clips need. It has been tried in the free version of Resolve
+  (21.2.1). It first saves the project you have open; if Resolve asks for a name and you cancel, nothing is imported.
+  More in [export.md](export.md).
+- **DaVinci Resolve by hand** (Windows, Linux, or if you prefer): new project at the frame rate printed (here
+  25.000 fps), File → Import → Timeline → `timeline.fcpxml`. For the markers, right-click the timeline in the Media
+  Pool: Timelines → Import → Timeline Markers from EDL → `timeline-markers.edl`.
 - **Final Cut Pro:** File → Import → XML → `timeline.fcpxml`.
 - **Premiere Pro:** File → Import → `timeline.xml`. **Not tried in Premiere yet.** If you try it, please report how
   it went: <https://github.com/ouyowu/siftcut/issues>, "Editor import report".
 
-## 8. Connect an AI client (MCP)
+## 8. Optional: connect an AI client (MCP)
+
+**You can skip this whole section.** Everything above works without it. It is for people who already use an AI tool
+in Terminal (Claude Code, Codex CLI, Gemini CLI) and want it to choose the shots; the chat websites of those
+companies cannot do this.
 
 The server is SiftCut itself started with `--mcp`, over stdio. In every command below, put the full path of your
-`siftcut` folder in place of `<repo>` (`~` is not expanded). Started this way on 2026-12-27 it answered as
+`siftcut` folder in place of `<repo>`: in Terminal, `cd` into that folder and type `pwd` to see it (it must be written
+out from `/Users/…`; the short form `~` does not work here). Started this way on 2026-12-27 it answered as
 `siftcut` with its version and 16 tools, and `get_project` returned the brief and clips of the project above.
 
 **Claude Code** (tried with 2.1.358):
@@ -375,6 +435,8 @@ These were all produced on purpose while writing this page.
 
 | You see | Why | Do this |
 |---|---|---|
+| `command not found: siftcut` | the alias of section 1, step 4, is not set in this window | do step 4, or type `pnpm siftcut …` inside the `siftcut` folder |
+| `error: too many arguments for 'scan'. Expected 1 argument but got 4.` (or for `go`) | a folder path with spaces, typed without quotes | drag the folder into Terminal, or put the path in quotes |
 | `--preset is required when not running interactively (best match: explainer).` | `brief` was run where nobody can answer (a script, an agent) | add `--preset <id>`; `siftcut presets` lists them |
 | `missing subject: Where / what this vlog is about  (--set subject=...)` | the preset has a required field | add the `--set` it names, once per field |
 | `error: No edit_brief.json in …: run `siftcut brief` first.` | `plan` before `brief` | run `brief` |
@@ -393,7 +455,7 @@ code 0.
 | Command | Time | What it wrote or printed |
 |---|---|---|
 | `siftcut montage ~/Footage/trip --length 30 --aspect 9:16 --force` | 17 s (with the 41 MB download) | `11 shots from 8 clips (of 60 usable shots), 30.0 s`; the previous cut saved as `cut_plan.backup.json` |
-| `siftcut export ~/Footage/trip` (that vertical cut) | 15 s | a 2160x3840 timeline, `preflight: pass`, the same 13 files, a 720x1280 `preview.mp4` |
+| `siftcut export ~/Footage/trip` (that vertical cut) | 15 s | a 2160x3840 timeline, `preflight: pass`, the same set of files as in section 3, a 720x1280 `preview.mp4` |
 | `siftcut find ~/Footage/trip "food on a table"` | 2 s | ten moments, best first, as `score  clip  time` (for example `0.297  DJI_20250301145421_0065_D  1:02.0`) |
 | `siftcut find ~/Footage/trip 美食` (a tag's Chinese name) | 1 s | the same kind of list |
 | `siftcut tag ~/Footage/phone` (three iPhone clips) | 2 s | one line per clip (`IMG_1392  talking to camera, close-up`), `content.json` |
@@ -421,6 +483,15 @@ folder's `proxies/`. The original is not changed.
 times. That is whisper inventing words over noise; the catalogue showed it as said.
 
 ## What this page did not try
+
+How the page was made: every command was run on 2026-12-27 on an Apple M5 Pro, on real 4K travel footage (33 clips,
+8.8 GB, DJI, Mandarin speech), at commit `e3e66e4` (sections 3 to 9) and `441eea0` (section 10); the alias, the
+`SIFTCUT_HOME` lines, the path with spaces and the one-command talking video were run again at `7a026be`. The output
+shown is what the command printed, with folder paths shortened to `~/Footage/…` and `~/siftcut-home/…`. The Mac was
+busy with other work, so no run would be faster than the times given; nothing was timed on another machine.
+
+Not tried:
+
 
 - Importing the exported timelines into DaVinci Resolve, Final Cut Pro or Premiere Pro. The two FCPXML / XML files
   were only checked to be well-formed XML. What has been imported, and when, is in the README's

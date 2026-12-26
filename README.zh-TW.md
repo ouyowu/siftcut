@@ -1,14 +1,14 @@
 # SiftCut
 
-在自己電腦上執行的 AI 粗剪助手，為**旅行和日常 vlog** 而做，也能處理口播影片。把一個素材資料夾（幾百段也可以）
+在自己電腦上執行的 AI 粗剪助手，為**旅行和日常 vlog** 而做，也能處理談話影片。把一個素材資料夾（幾百段也可以）
 交給它，就得到一條可以在 **DaVinci Resolve、Premiere Pro 或 Final Cut Pro** 裡繼續編輯的時間線：挑出可用的鏡頭、
-依旅程順序卡在歌曲的節拍上；或是每句話挑最好的一次，去掉口誤和空白。每個決定都有說明，你拍的東西不會被刪除，
+依旅程順序對在歌曲的節拍上；或是每句話挑最好的一次，去掉口誤和空白。每個決定都有說明，你拍的東西不會被刪除，
 也不會被重新編碼，素材不會離開你的電腦。
 
 這一頁是 [README.md](README.md)（英文，內容最完整、最新）的繁體中文摘要。兩邊不一致時，以英文版為準。
 
 > **隱私。**分析、轉錄、畫面標籤、找節拍都在你的電腦上執行，不上傳任何東西。唯一會用到網路的是第一次下載模型。
-> 可選用的「AI 導演」是你自己的 AI 用戶端：它會讀 SiftCut 的摘要、逐字稿和小張的縮圖表，這些會送到該用戶端
+> 可選用的「AI 導演」是你自己的 AI 工具：它會讀 SiftCut 的摘要、逐字稿和小張的縮圖表，這些會送到這個 AI 工具
 > 使用的 AI 服務；素材本身不會。
 
 ## 安裝
@@ -29,10 +29,10 @@ pnpm siftcut doctor
 **Linux：**請自行安裝 Node.js 20+、pnpm 和 ffmpeg；自動測試就是在這樣的環境上跑的（見下方「目前狀態」）。要處理語音還需要
 whisper.cpp：`./scripts/install-whisper.sh` 會從原始碼編譯它。執行前要先裝好 `cmake`、C++ 編譯器、`curl` 和 `tar`
 （少一個就會停下來並顯示 `Missing required tool: …`）；編譯完之後，要把它產生的 `whisper-cli` 加進 `PATH`，
-或設定在 `SIFTCUT_WHISPER`，腳本會印出該用的那一行。**目前還沒有人在 Linux 上跑過這個腳本，也沒有在 Linux 上轉錄過任何東西。**
+或設定在 `SIFTCUT_WHISPER`，腳本會顯示該用的那一行。**目前還沒有人在 Linux 上跑過這個腳本，也沒有在 Linux 上轉錄過任何東西。**
 
-在這個資料夾裡，每條指令都是 `pnpm siftcut …`。想在任何地方直接打 `siftcut …`，設定別名的方法見英文版
-[Install](README.md#install)。
+在這個資料夾裡，每條指令都是 `pnpm siftcut …`。想在任何地方直接打 `siftcut …`，還要再貼兩行設定；沒用過終端機的話，
+請照 [快速上手第 1 節](docs/getting-started.zh-TW.md#1-安裝只做一次) 一步一步做，那裡從怎麼打開終端機講起。
 
 ## 第一條指令
 
@@ -42,16 +42,16 @@ whisper.cpp：`./scripts/install-whisper.sh` 會從原始碼編譯它。執行�
 siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 ```
 
-口播影片：
+對著鏡頭說話的影片（影片裡講中文時要加 `-l zh`；`--lang zh` 只改變訊息的語言）：
 
 ```sh
-siftcut go ~/Footage/tripod-video
+siftcut go ~/Footage/tripod-video -l zh
 ```
 
 結束時它會列出寫了哪些檔案：先看 `preview.mp4`，再在剪輯軟體裡打開 `timeline.fcpxml`
 （Premiere Pro 用 `timeline.xml`）。
 
-**一步一步的做法、每條指令在真實素材上印出的輸出、常見錯誤：**
+**一步一步的做法、每條指令在真實素材上顯示的輸出、常見錯誤：**
 [docs/getting-started.zh-TW.md](docs/getting-started.zh-TW.md)。
 
 ## 目前狀態
@@ -60,14 +60,14 @@ siftcut go ~/Footage/tripod-video
 
 | | 試過的素材 | 結果 |
 |---|---|---|
-| 配樂混剪（`go --music`） | 一趟日本旅行：200 段、84 分鐘、45 GB | 已匯入 DaVinci Resolve 21：剪接點在節拍上，溶接和歌曲都在位置上 |
-| 有 B-roll、片頭預告和配樂的口播 vlog（AI 導演） | 同一趟旅行的兩集，各 10 分鐘 | 已匯入 Resolve：片段、B-roll、標題、淡入淡出都在 |
+| 配樂混剪（`go --music`） | 一趟日本旅行：200 段、84 分鐘、45 GB | 已匯入 DaVinci Resolve 21：剪接點在節拍上，疊化和歌曲都在位置上 |
+| 有 B-roll、片頭預告和配樂的談話 vlog（AI 導演） | 同一趟旅行的兩集，各 10 分鐘 | 已匯入 Resolve：片段、B-roll、標題、淡入淡出都在 |
 | 鏡頭搜尋和標籤（`tag`、`find`）：**Beta** | 從日本旅行抽 50 格，人眼判斷 | 50 格裡有 35 格第一個標籤合適：食物、房間、街道、夜景、動物是對的；遊樂場、玩具、展覽攤位、招牌會落到最接近的標籤。「不可用」分數（**Experimental**）標了其中 10 格，沒有一格真的不可用，所以它只會降低鏡頭被選中的機會 |
-| 審片頁（`review`） | 第一集 10 分鐘：225 句、74 段 | 保留、剔除、移動、換另一次錄的、調停頓、復原、從頁面匯出，都會寫進 `cut_plan.json`；給瀏覽器用的 540p 副本花了 11 分鐘、221 MB。在真的瀏覽器裡可以播放（連續換七段素材）；聲音和手機寬度的版面還沒檢查 |
-| 口播的重錄挑選：**Experimental** | 日本旅行裡說了兩次的 25 句（不是刻意重錄） | 一口氣重複說的句子（「咖啡咖啡」）有 5/25 排在乾淨那句前面；還沒在真正的重錄素材上試過 |
-| 剪之前先把一趟旅行分成幾集、幾個段落（`catalog`、[series](docs/series.md)）：**Experimental** | 一趟海島旅行：238 段、289 分鐘 | 不到 10 分鐘做完目錄，由 AI 用戶端分成 4 集；其中三集照大綱剪了。只在這一批素材上試過 |
-| 活潑的綜藝風格（推近、反應字卡、字卡音效）：**Experimental** | 同一趟旅行的幾條粗剪 | 推近的關鍵影格和標題可以進 Final Cut Pro 和 Resolve，進去後仍可編輯；用它做過一條 9 分半的粗剪，還沒有人在剪輯軟體裡把它做完 |
-| Final Cut Pro 13 | 一條 3 分鐘混剪（139 段的海島旅行）、一條 10 分鐘口播、整理好的事件（`organize`）；一條 60 秒、27 個鏡頭的混剪，從匯入做到匯出 | 匯入時沒看到警告；片段、溶接、標記、關鍵影格、關鍵字和它再匯出的 XML 逐項相符。靜音的鏡頭曾經播出現場聲；現在寫成 −96 dB，那條 60 秒混剪匯出的影片在歌曲底下沒有現場聲（是量測的，沒有人聽過）。畫面和 SiftCut 的預覽一致（每個鏡頭比對一格）。iPhone 的 HDR（HLG）片段曾經過曝；現在有 HDR 的粗剪會寫成 FCPXML 1.11，看起來正常（一條 9 分半的粗剪裡用了 12 處）。Log 素材的顏色沒有檢查 |
+| 預覽確認頁（`review`） | 第一集 10 分鐘：225 句、74 段 | 保留、剔除、移動、換另一次錄的、調停頓、復原、從頁面匯出，都會寫進 `cut_plan.json`；給瀏覽器用的 540p 副本花了 11 分鐘、221 MB。在真的瀏覽器裡可以播放（連續換七段素材）；聲音和手機寬度的版面還沒檢查 |
+| 談話影片的重錄挑選：**Experimental** | 日本旅行裡說了兩次的 25 句（不是刻意重錄） | 一口氣重複說的句子（「咖啡咖啡」）有 5/25 排在乾淨那句前面；還沒在真正的重錄素材上試過 |
+| 剪之前先把一趟旅行分成幾集、幾個段落（`catalog`、[series](docs/series.md)）：**Experimental** | 一趟海島旅行：238 段、289 分鐘 | 不到 10 分鐘做完目錄，由 AI 工具分成 4 集；其中三集照大綱剪了。只在這一批素材上試過 |
+| 活潑的綜藝風格（推近、反應字卡、字卡音效）：**Experimental** | 同一趟旅行的幾支粗剪 | 推近的關鍵影格和標題可以進 Final Cut Pro 和 Resolve，進去後仍可編輯；用它做過一條 9 分半的粗剪，還沒有人在剪輯軟體裡把它做完 |
+| Final Cut Pro 13 | 一支 3 分鐘混剪（139 段的海島旅行）、一支 10 分鐘的談話影片、整理好的事件（`organize`）；一支 60 秒、27 個鏡頭的混剪，從匯入做到匯出 | 匯入時沒看到警告；片段、疊化、標記、關鍵影格、關鍵字和它再匯出的 XML 逐項相符。靜音的鏡頭曾經播出現場聲；現在寫成 −96 dB，那條 60 秒混剪匯出的影片在歌曲底下沒有現場聲（是量測的，沒有人聽過）。畫面和 SiftCut 的預覽一致（每個鏡頭比對一格）。iPhone 的 HDR（HLG）片段曾經過曝；現在有 HDR 的粗剪會寫成 FCPXML 1.11，看起來正常（一條 9 分半的粗剪裡用了 12 處）。Log 素材的顏色沒有檢查 |
 | Premiere Pro、CDL | | **還沒有匯入過**（Premiere 用的 XML 和 OTIO 可以匯入 Resolve）。含中文、空格、`&`、`%`、`<>`、`#`、`'` 的路徑在每種格式裡都寫得正確（檢查過檔案，沒有匯入） |
 | 標記（每一段為什麼在那裡） | 日本混剪，Resolve 21 | Resolve 不讀 FCPXML 裡的標記；用匯入腳本（Mac）或 `timeline-markers.edl` 可以全部帶進去，含顏色和備註 |
 
@@ -75,19 +75,19 @@ siftcut go ~/Footage/tripod-video
 
 **Linux：**每次修改都會在 Linux 上通過整套測試（GitHub 的 Ubuntu 執行環境、x64、Node 20，只另外安裝 ffmpeg），
 但其中 5 條轉錄測試和 1 條真實標籤模型的測試會被略過，因為執行環境裡沒有 whisper.cpp 和那個模型。
-也就是說，掃描、出剪輯表、混剪和匯出在 Linux 上有測試跑過；**語音轉錄、真實的標籤模型，以及用真實素材完整剪一條，
+也就是說，掃描、產生剪輯表、混剪和匯出在 Linux 上有測試跑過；**語音轉錄、真實的標籤模型，以及用真實素材完整剪一支，
 都還沒有在 Linux 上跑過。**完全沒試過的：ARM 的 Linux、測試裡 Node 20 以外的版本、Windows。
 
-## 接上 AI 用戶端
+## 接上 AI 工具
 
 Claude Code、Codex CLI、Gemini CLI 的註冊指令見
-[docs/getting-started.zh-TW.md 第 8 節](docs/getting-started.zh-TW.md#8-接上-ai-用戶端mcp)；工具清單和隱私說明見
+[docs/getting-started.zh-TW.md 第 8 節](docs/getting-started.zh-TW.md#8-可略過接上-ai-工具mcp)；工具清單和隱私說明見
 [docs/mcp.md](docs/mcp.md)（英文）。
 
 ## 文件
 
 [快速上手](docs/getting-started.zh-TW.md) · [新手最常問的問題](docs/faq.zh-TW.md) · 英文文件：[拍攝](docs/shooting.md) · [分集](docs/series.md) ·
-[剪輯配方](docs/presets.md) · [AI 導演](docs/mcp.md) · [審片頁](docs/review.md) · [匯出](docs/export.md) ·
+[剪輯配方](docs/presets.md) · [AI 導演](docs/mcp.md) · [預覽確認頁](docs/review.md) · [匯出](docs/export.md) ·
 [和成片對照](docs/compare.md) · [調色](docs/color.md)。簡體中文版在 [`docs/zh/`](docs/zh/)。
 
 ## 授權
