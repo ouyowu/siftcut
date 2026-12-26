@@ -1,13 +1,16 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { symlink, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DROP_KINDS, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, splitNames, subtitleCues, subtitleLines, taiwanese, timelineCaptions, titlePieces, zoomKeys, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
+import { mediaOf, exportDir, DROP_KINDS, NOISY_AUDIO_BELOW, SEAM_DIR, readSeams, buildTimeline, checkCuts, cutMargin, dropClassifier, exportCutPlan, organizeFootage, recordingDay, parseFps, SOFT_FADE_SEC, BED_FADE_SEC, splitNames, subtitleCues, subtitleLines, taiwanese, timelineCaptions, titlePieces, zoomKeys, softenCutsInSound, type CutCheck, formatTimecode, parseTimecode, toFcpxml, toOtio, toXmeml, type ExportMedia, type Timeline } from "../src/export/index.ts";
 import type { TakeGroup } from "../src/takes/schema.ts";
 import type { Sentence, Transcript } from "../src/transcribe/schema.ts";
+import { AMBIENT_LUFS, measureLoudness } from "../src/export/loudness.ts";
 import { samplesAt } from "../src/export/timeline.ts";
+import { writeSeams } from "../src/export/seams.ts";
 import { toMarkersEdl } from "../src/export/markers-edl.ts";
 import { chapterMarkers } from "../src/export/review.ts";
 import type { Manifest } from "../src/manifest/schema.ts";
@@ -16,6 +19,7 @@ import { checkCutPlan, createCutPlan, readCutPlan, type CutPlan, type CutSegment
 import { PACING_TABLE, createEditBrief, writeEditBrief } from "../src/presets/index.ts";
 import { projectName } from "../src/paths.ts";
 import { scanFolder } from "../src/scan.ts";
+import { resolveToolPaths } from "../src/tools.ts";
 import { cmp, div, framesToSeconds, mul, parseRational, rat, toNumber, toString, type Rational } from "../src/time/rational.ts";
 import { buildTranscript } from "../src/transcribe/index.ts";
 import { readWavMono16 } from "../src/transcribe/wav.ts";
@@ -36,6 +40,36 @@ const media = (clipId: string, path: string, fps: string, seconds: number, more:
     width: 1920, height: 1080, audioChannels: 2, audioRate: 48000, color: "rec709", ...rest,
   };
 };
+it.each(["..json", "...json", "seams.json", ".tmp.json", ".verify.json"])("keeps %s out of shared export and scratch folders", (name) => {
+  expect(() => exportDir("/work/manifest.json", name)).toThrow(/plan/i);
+});
+
+it("does not overwrite a file linked as preflight.json", async () => {
+  const work = await mkdtemp(join(tmpdir(), "siftcut-links-"));
+  try {
+    await mkdir(join(work, "export"));
+    await writeFile(join(work, "original"), "mine");
+    await symlink(join(work, "original"), join(work, "export", "preflight.json"));
+    await expect(exportCutPlan(join(work, "manifest.json"), { preview: false })).rejects.toThrow();
+    expect(readFileSync(join(work, "original"), "utf8")).toBe("mine");
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+it("limits a rotated 59.94 picture to its frames even with a longer audio track", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "siftcut-duration-"));
+  try {
+    const src = join(dir, "a.mp4");
+    const out = join(dir, "旅 & #100% ' test.mp4");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=60000/1001:d=1", "-f", "lavfi", "-i", "anullsrc=d=2", "-c:v", "libx264", src]);
+    execFileSync("ffmpeg", ["-v", "error", "-display_rotation", "90", "-i", src, "-c", "copy", out]);
+    expect(await mediaOf(out, "a", resolveToolPaths())).toMatchObject({ width: 90, height: 160, frames: 60n });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 const MEDIA = new Map(
   [
     media("film", "/footage/法会 & \"day 1\"/clip #1 100%.mp4", "24000/1001", 20),
@@ -150,6 +184,28 @@ it("writes OTIO source times Resolve reads, so 25 fps clips in a 23.976 timeline
   // Markers the same way, with the note where Resolve reads it.
   expect(b!.markers[0]!.marked_range.start_time.value).toBe(b!.source_range.start_time.value);
   expect(b!.markers[0]!.metadata.Resolve_OTIO.Note).toBe(b!.markers[0]!.comment);
+});
+
+it("keeps user files beside generated seam sheets on re-export", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "siftcut-seams-"));
+  try {
+    const file = join(dir, "notes.txt");
+    await writeFile(file, "my notes");
+    await writeSeams(null, buildTimeline(PROJECT(), MEDIA, { name: "trip" }), dir, resolveToolPaths());
+    expect(readFileSync(file, "utf8")).toBe("my notes");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("keeps colliding end markers inside the timeline and the EDL title on one line", () => {
+  const t = buildTimeline(planWith("16:9", [seg("vertical", 0, 1)]), MEDIA, { name: "my\ntrip" });
+  const p = t.pieces[0]!;
+  const last = { ...p.markers[0]!, at: t.duration - 1n };
+  p.markers = [last, last];
+  const edl = toMarkersEdl(t)!;
+  expect(edl).toContain("00:00:00:58 00:00:00:59");
+  expect(edl).toContain("TITLE: my trip");
 });
 
 it("writes the markers as an EDL Resolve adds onto the FCPXML timeline, one per frame, with their colours", () => {
@@ -460,7 +516,7 @@ it.skipIf(!DTD)("golden FCPXML files match Apple's DTD (SIFTCUT_FCPXML_DTD)", ()
   for (const c of [...COMBINATIONS, { name: "montage-29.97-9x16" }]) {
     const file = join(GOLDEN, `${c.name}.fcpxml`);
     const version = /<fcpxml version="1\.(\d+)"/.exec(readFileSync(file, "utf8"))![1];
-    execFileSync("xmllint", ["--noout", "--nonet", "--dtdvalid", DTD!.replace(/v1_\d+/, `v1_${version}`), file]);
+    execFileSync("xmllint", ["--noout", "--nonet", "--dtdvalid", pathToFileURL(DTD!.replace(/v1_\d+/, `v1_${version}`)).href, file]);
   }
 });
 
@@ -828,6 +884,53 @@ describe("exportCutPlan on generated footage", () => {
     expect(fcpxml.match(/<keyframe time="[^"]+" value="-96dB" curve="linear"\/>/g)).toHaveLength(3);
   }, 180_000);
 
+  it("brings the bed up where nobody is heard for 20 s, and down again before the next line", async () => {
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    const song = join(workDir, "rise.m4a");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*440*t):s=48000:d=60", "-c:a", "aac", song]);
+    const line = plan.segments.find((s) => s.sentenceIds.length)!;
+    const shot = (relPath: string, end: number, more: Partial<CutSegment> = {}): CutSegment => ({ clipId: manifest.clips.find((c) => c.relPath === relPath)!.id, sentenceIds: [], start: 0, end, reason: "Shot.", confidence: 0.8, takeRank: null, alternatives: [], review: false, muted: true, ...more });
+    const lineSec = line.end - line.start;
+    // The second shot keeps its own sound, low under the music: that is not somebody to turn it down for.
+    const segments = [line, shot("clip11_quiet_talk.mp4", 18), shot("clip20_restart.mp4", 10, { ambient: true }), line];
+    const total = 2 * lineSec + 28;
+    const bed = { file: song, durationSec: 60, bpm: 120, start: 0, at: 0, length: total, gainDb: -15 };
+    const planPath = join(workDir, "rise_plan.json");
+    const out = async (music: CutPlan["music"], preview = true) => {
+      await writeFile(planPath, JSON.stringify({ ...plan, segments, dropped: [], totalDurationSec: total, music }));
+      return exportCutPlan(manifestPath, { planPath, preview });
+    };
+    const { timeline: t, files } = await out([{ ...bed, rises: true }]);
+    const m = t.music![0]!;
+    const at = (sec: number) => Math.round(sec * toNumber(t.fps));
+    const quiet = Number(t.pieces[1]!.offset);
+    const back = Number(t.pieces[3]!.offset);
+    const up = m.gainDb + 15;
+    // The song starts and ends with the cut, low under both lines; 1.5 s up after the first, 1.5 s down before the second.
+    expect(m.levels!.map((l) => [Number(l.at), l.db])).toEqual([[0, m.gainDb], [quiet, m.gainDb], [quiet + at(1.5), up], [back - at(1.5), up], [back, m.gainDb], [Number(m.duration), m.gainDb]]);
+    const read = (end: string) => readFileSync(files.find((f) => f.endsWith(end) && !f.includes("rejects"))!, "utf8");
+    const keys = [...read(".fcpxml").matchAll(/<keyframe time="[^"]+" value="(-?[\d.]+)dB" curve="linear"\/>/g)].map((k) => Number(k[1]));
+    expect(keys.filter((v) => Math.abs(v - up) < 0.01)).toHaveLength(2);
+    // Premiere's XML has no ramps here: one clip item per level (three, on each of the song's channels).
+    const items = [...read(".xml").matchAll(/<clipitem id="clipitem-music-\d+-1">[\s\S]*?<start>(\d+)<\/start>\s*<end>(\d+)<\/end>/g)].map((k) => [Number(k[1]), Number(k[2])]);
+    expect(items).toEqual([[0, quiet + Math.floor(at(1.5) / 2)], [quiet + Math.floor(at(1.5) / 2), back - at(1.5) + Math.floor(at(1.5) / 2)], [back - at(1.5) + Math.floor(at(1.5) / 2), Number(m.duration)]]);
+    // That sound: 10 LU under the music, never raised; left out of OTIO, which has no volume.
+    expect(t.pieces.map((p) => [p.media.audioChannels > 0, p.ambient ?? false])).toEqual([[true, false], [false, false], [true, true], [true, false]]);
+    const recorded = await measureLoudness(t.pieces[2]!.media.path, resolveToolPaths(), 0, 10);
+    expect(Math.abs(recorded.integrated + t.pieces[2]!.media.gainDb! - AMBIENT_LUFS)).toBeLessThanOrEqual(0.3);
+    expect(read(".fcpxml")).toMatch(new RegExp(`audioRole="effects"[^>]*>\\s*<adjust-volume amount="${t.pieces[2]!.media.gainDb}dB"`));
+    const tracks = (JSON.parse(read(".otio")) as { tracks: { children: { name: string; children: { OTIO_SCHEMA: string }[] }[] } }).tracks.children;
+    expect(tracks.find((k) => k.name === "A1")!.children.filter((c) => c.OTIO_SCHEMA !== "Transition.1").map((c) => c.OTIO_SCHEMA)).toEqual(["Clip.2", "Gap.1", "Gap.1", "Clip.2"]);
+    const preview = files.find((f) => f.endsWith("preview.mp4"))!;
+    const level = (from: number) => Number(/mean_volume: (-?[\d.]+) dB/.exec(spawnSync("ffmpeg", ["-v", "info", "-ss", from.toFixed(3), "-t", "0.2", "-i", preview, "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"], { encoding: "utf8" }).stderr)![1]);
+    const start = quiet / toNumber(t.fps);
+    expect(level(start + 10) - level(start + 0.05)).toBeGreaterThan(12);
+    // The second shot's own sound under it hardly adds to the level.
+    expect(Math.abs(level(back / toNumber(t.fps) - 3) - level(start + 10))).toBeLessThan(1);
+    // A plan from before this stays on the low bed.
+    expect((await out([bed], false)).timeline.music![0]!.levels).toBeUndefined();
+  }, 180_000);
+
   it("writes subtitles and titles.json, and lays a rendered title on a third video track with its alpha", async () => {
     const plan = await readCutPlan(join(workDir, "cut_plan.json"));
     const [first, second] = plan.segments.filter((s) => s.sentenceIds.length && !s.muted);
@@ -1110,6 +1213,11 @@ describe("exportCutPlan on generated footage", () => {
   });
 
   it("passes the preflight, and with verifyStills checks the preview and writes a sheet of its key frames", async () => {
+    const scratch = [".tmp", ".verify"].map((name) => join(workDir, "export", name));
+    for (const dir of scratch) {
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, "notes"), "user notes");
+    }
     const { timeline: t, files, preflight, verify, warnings } = await exportCutPlan(manifestPath, { formats: [], verifyStills: true });
     expect(preflight).toMatchObject({ status: "pass", exitCode: 0, gaps: [], checked: { segments: (await readCutPlan(join(workDir, "cut_plan.json"))).segments.length } });
     expect(files.at(-1)).toBe(join(workDir, "export", "verify-stills.jpg"));
@@ -1120,7 +1228,8 @@ describe("exportCutPlan on generated footage", () => {
     expect(verify!.tiles).toHaveLength(3 + 2 * cuts);
     const sheet = JSON.parse(probe(verify!.file!, "stream=width,height")) as { streams: { width: number; height: number }[] };
     expect(sheet.streams[0]).toEqual({ width: 4 * 480 + 5 * 4, height: Math.ceil((3 + 2 * cuts) / 4) * (270 + 4) + 4 });
-    expect(existsSync(join(workDir, "export", ".verify"))).toBe(false);
+    for (const dir of scratch) expect(readFileSync(join(dir, "notes"), "utf8")).toBe("user notes");
+    expect(readdirSync(join(workDir, "export")).filter((name) => /^\.(tmp|verify)-/.test(name))).toEqual([]);
     const ledger = readFileSync(join(workDir, "export", "decisions.md"), "utf8");
     for (const heading of ["## Delivery check", "## Self-check", "## Preflight", "## Verify stills"]) expect(ledger).toContain(heading);
     expect(ledger.indexOf("## Self-check")).toBeGreaterThan(ledger.indexOf("## Delivery check"));

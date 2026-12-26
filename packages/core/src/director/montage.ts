@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { savePlan } from "../plan/save.ts";
 import { join } from "node:path";
 import { CONTENT_FILE, labelName, readContent, type Content } from "../content/index.ts";
 import { checkLessonIds, lessonsFor } from "../lessons/index.ts";
@@ -149,7 +149,8 @@ export interface ShotChange {
  * dissolve that the new shot has no footage for becomes a hard cut. All changes apply, or none.
  */
 export async function replaceShots(manifestPath: string, changes: ShotChange[], o: { checkOnly?: boolean } = {}) {
-  const plan = structuredClone(await montagePlan(manifestPath));
+  const original = await montagePlan(manifestPath);
+  const plan = structuredClone(original);
   const ctx = await loadContext(manifestPath);
   const problems: { at: string; message: string }[] = await checkLessonIds("montage", changes.map((c, i) => ({ at: `changes[${i}].lessons`, ids: c.lessons ?? [] })));
   const notes: string[] = [];
@@ -182,6 +183,6 @@ export async function replaceShots(manifestPath: string, changes: ShotChange[], 
   plan.totalDurationSec = r3(plan.segments.reduce((s, x) => s + x.end - x.start, 0));
   const left = validateCutPlan(plan, ctx).map((p) => ({ at: p.at, message: p.message }));
   if (left.length) return { problems: left, notes, saved: false };
-  if (!o.checkOnly) await writeFile(join(manifestDir(manifestPath), CUT_PLAN_FILE), `${JSON.stringify(plan, null, 2)}\n`);
+  if (!o.checkOnly) await savePlan(join(manifestDir(manifestPath), CUT_PLAN_FILE), plan, { editing: original });
   return { problems: [], notes, saved: !o.checkOnly, plan };
 }

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, readlink, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readlink, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -135,6 +135,14 @@ describe("a catalogue of real files", () => {
     expect(text).toContain("| 1 | Bay |");
     expect(existsSync(join(folder, "..", "..", "series_plan.json"))).toBe(true);
 
+    // A file gone since the catalogue: said, and nothing written. Its link would lead nowhere and the outline name no clip.
+    const boat = join(dir, "trip", "DJI_20260318120000_0001_D.MP4");
+    const written = await readFile(join(folder, "outline.json"), "utf8");
+    await rename(boat, `${boat}.away`);
+    expect((await saveSeries(join(dir, "trip"), plan)).problems).toEqual([{ at: "episodes[0]", message: expect.stringContaining(boat) }]);
+    expect(await readFile(join(folder, "outline.json"), "utf8")).toBe(written);
+    await rename(`${boat}.away`, boat);
+
     // Saved again with a clip taken out: its link goes, files that are not links stay.
     await writeFile(join(folder, "notes.txt"), "mine");
     plan.episodes[0]!.sections[0]!.clips = ["IMG_9"];
@@ -142,6 +150,12 @@ describe("a catalogue of real files", () => {
     expect((await saveSeries(join(dir, "trip"), plan)).problems).toEqual([]);
     expect((await readdir(folder)).sort()).toEqual(["DJI_20260318120000_0001_D.MP4", "IMG_9.MOV", "notes.txt", "outline.json"]);
     expect(existsSync(join(dir, "trip", "drone", "IMG_9.MOV"))).toBe(true);
+
+    const real = join(folder, "IMG_9.MOV");
+    await rm(real);
+    await writeFile(real, "the only copy");
+    await expect(saveSeries(join(dir, "trip"), plan)).rejects.toThrow(/IMG_9.MOV/);
+    expect(await readFile(real, "utf8")).toBe("the only copy");
   });
 
   it("has no outline in an ordinary folder", async () => {

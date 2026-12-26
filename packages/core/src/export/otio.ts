@@ -39,7 +39,9 @@ function mediaReference(m: ExportMedia) {
   };
 }
 
-export function toOtio(t: Timeline): string {
+export function toOtio(whole: Timeline): string {
+  // OTIO has no volume, so a sound that only lies low under the music would play at full level: it is left out.
+  const t: Timeline = { ...whole, pieces: whole.pieces.map((p) => (p.ambient ? { ...p, fade: 0n, media: { ...p.media, audioChannels: 0 } } : p)) };
   const marker = (p: Piece, mk: TimelineMarker) => {
     // Markers are in source time, like the clip's source_range. Resolve reads the note from its own metadata, not
     // from `comment` (its own OTIO export, REPORT-RESOLVE-2).

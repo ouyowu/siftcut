@@ -304,6 +304,7 @@ describe("siftcut montage", () => {
     // shots to them: on real footage it was wrong 9 times in 10.
     const model: ClipModel = {
       embedText: async (t) => t.map(() => new Float32Array(2)),
+      probs: () => [],
       classify: async (paths) =>
         paths.map((p) => {
           const late = Number(/t(\d{8})\.jpg$/.exec(p)![1]) / 1000 > 3;
@@ -417,6 +418,7 @@ describe("siftcut montage", () => {
     await rm(join(workDir, "content.json"));
     const usable: ClipModel = {
       embedText: async (t) => t.map(() => new Float32Array(2)),
+      probs: () => [],
       classify: async (paths) => paths.map(() => { const probs = new Float32Array(ALL_LABELS.length); probs[0] = 1; return { embedding: Float32Array.of(1, 0), probs: [probs, Float32Array.of(1, 0, 0)] }; }),
     };
     await tagContent(manifestPath, { model: usable });

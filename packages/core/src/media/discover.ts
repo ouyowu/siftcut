@@ -45,6 +45,7 @@ export async function discoverMedia(dir: string, opts: { recursive?: boolean } =
 /** Stable, filesystem-safe clip ids derived from relative paths. */
 export function makeClipIds(relPaths: readonly string[]): string[] {
   const seen = new Map<string, number>();
+  const used = new Set<string>();
   return relPaths.map((rp) => {
     const base =
       rp
@@ -52,8 +53,13 @@ export function makeClipIds(relPaths: readonly string[]): string[] {
         .replace(/[\\/]+/g, "__")
         .replace(/[^A-Za-z0-9_-]+/g, "-")
         .replace(/^-+|-+$/g, "") || "clip";
-    const n = (seen.get(base) ?? 0) + 1;
-    seen.set(base, n);
-    return n === 1 ? base : `${base}-${n}`;
+    // A generated suffix can itself be another filename, and the cache may be case-insensitive.
+    const key = base.toLowerCase();
+    let n = (seen.get(key) ?? 0) + 1;
+    let id = n === 1 ? base : `${base}-${n}`;
+    while (used.has(id.toLowerCase())) id = `${base}-${++n}`;
+    seen.set(key, n);
+    used.add(id.toLowerCase());
+    return id;
   });
 }

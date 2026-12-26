@@ -4,3 +4,6 @@ fixtures/generated/
 *.log
 .DS_Store
 .siftcut/
+
+# landing page clips are deployed with the site, not kept in git
+site/assets/cut/**/*.mp4

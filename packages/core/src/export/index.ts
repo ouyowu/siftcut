@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { rejectLinkedOutput } from "../paths.ts";
+import { existsSync, readdirSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { clipShots } from "../director/index.ts";
@@ -38,8 +39,8 @@ export function softenCutsInSound(timeline: Timeline, cuts: CutCheck[]): void {
 }
 import { writeSeams, seamSection, SEAM_DIR } from "./seams.ts";
 import { chapterLines, chapterMarkers, chaptersOf, clock, cutawayLead, cutawayMarkers, decisionLedger, rejectMarkers, rejectedSegments, type RejectedSegment } from "./review.ts";
-import { END_FADE_SEC, buildTimeline, parseFps, parseTimecode, type ExportMedia, type Timeline, type TimelineMusic, type TimelineSound } from "./timeline.ts";
-import { MUSIC_LUFS, PEAK_DBTP, PEAK_OVER_MUSIC_DBTP, SPEECH_LUFS, measureLoudness, speechGain } from "./loudness.ts";
+import { END_FADE_SEC, buildTimeline, levelAt, parseFps, parseTimecode, type ExportMedia, type Timeline, type TimelineMusic, type TimelineSound } from "./timeline.ts";
+import { AMBIENT_LUFS, AMBIENT_PEAK_DBTP, MUSIC_LUFS, PEAK_DBTP, PEAK_OVER_MUSIC_DBTP, SPEECH_LUFS, measureLoudness, speechGain } from "./loudness.ts";
 import { beatOffsets, deliverySection, offBeatMs } from "./delivery.ts";
 import { MUSIC_FILE, readPlaylist } from "../music/index.ts";
 import { CONTENT_FILE, readContent } from "../content/index.ts";
@@ -155,6 +156,12 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
       const gainDb = spoken.length ? gain : Math.min(0, gain);
       if (gainDb) m.gainDb = gainDb;
     }
+  for (const [id, m] of media) {
+    const ambient = plan.segments.filter((s) => s.clipId === id && s.ambient);
+    if (!m.audioChannels || !ambient.length) continue;
+    // Only lowered: a still place raised to a level is hiss.
+    m.ambientDb = Math.min(0, await speechGain(m.path, Math.min(...ambient.map((s) => s.start)), Math.max(...ambient.map((s) => s.end)), tools, AMBIENT_LUFS, AMBIENT_PEAK_DBTP));
+  }
   const pictures = montage ? new Map([...media].map(([id, m]) => [id, { ...m, audioChannels: 0 }])) : media;
   const timeline = buildTimeline(plan, pictures, { name: `${basename(manifest.footageDir)} ${montage ? "montage" : "rough cut"}`, fps, moreMarkers: bothMarkers(chapterMarkers(plan), cutawayMarkers(plan, { manifest })), onTotal: !!montage, cutawayLead: (c, line) => cutawayLead(c, line, context) });
   // A montage's songs, or the song under a talking cut's teaser.
@@ -295,8 +302,19 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
 }
 
 /** Where a plan's export goes: export/, or export/<its file name>/ for a plan other than cut_plan.json. */
-export const exportDir = (manifestPath: string, planPath?: string) =>
-  planPath ? join(manifestDir(manifestPath), EXPORT_DIR, basename(planPath, extname(planPath))) : join(manifestDir(manifestPath), EXPORT_DIR);
+export function exportDir(manifestPath: string, planPath?: string): string {
+  const root = join(manifestDir(manifestPath), EXPORT_DIR);
+  const name = planPath && basename(planPath, extname(planPath));
+  if (name !== undefined && (!name || [".", "..", SEAM_DIR, ".tmp", ".verify"].includes(name.toLowerCase())))
+    throw new Error("This plan name conflicts with an export folder. Rename the plan before exporting.");
+  const out = name ? join(root, name) : root;
+  // Export and check both overwrite generated files. Never follow links into other projects or footage.
+  for (const dir of new Set([root, out])) rejectLinkedOutput(dir);
+  if (existsSync(out)) {
+    for (const name of readdirSync(out)) rejectLinkedOutput(join(out, name));
+  }
+  return out;
+}
 
 /** Chapter markers first, then the B-roll suggestions, after a segment's own marker. */
 const bothMarkers =
@@ -325,6 +343,7 @@ async function musicTracks(songs: Song[], t: Timeline, tools: ToolPaths, level: 
     const norm = await speechGain(s.file, s.start, s.start + toNumber(framesToSeconds(duration, t.fps)), tools, MUSIC_LUFS);
     out.push({ path: s.file, at, available, start, duration, channels: Math.min(2, info.audio.channels), sampleRate: info.audio.sampleRate, gainDb: norm + (s.gainDb ?? 0) });
     of.push(s);
+    if (s.rises) riseWhereQuiet(out.at(-1)!, norm, t);
   }
   if (level) bedFades(songs, of, out, t);
   else montageFades(out, t);
@@ -366,6 +385,37 @@ function montageFades(out: TimelineMusic[], t: Timeline): void {
     if (k > 0 || m.start > 0n) m.fadeIn = [moment, m.duration / 4n].reduce((a, b) => (b < a ? b : a));
     if (t.duration - (m.at + m.duration) > 1n) m.fadeOut = [moment, m.duration / 4n].reduce((a, b) => (b < a ? b : a));
   });
+}
+
+/**
+ * A bed is as low as it is for the speech over it. Where no clip is heard for this long the picture carries the film,
+ * and music 15 dB down is only thin: an underwater film with four spoken lines had it under all of its eight minutes.
+ * A few muted shots between two lines of a talking vlog (15 s at most in the films so far) stay on the low bed.
+ */
+export const RISE_SEC = 20;
+/** The bed comes up after the last sound, and goes down before the next, over this long. */
+const RISE_FADE_SEC = 1.5;
+
+function riseWhereQuiet(m: TimelineMusic, fullDb: number, t: Timeline): void {
+  const frames = (sec: number) => secondsToFrames(fromSecondsFloat(sec), t.fps);
+  const runs: { at: bigint; end: bigint }[] = [];
+  for (const p of t.pieces) {
+    const last = runs.at(-1);
+    if (p.media.audioChannels && !p.ambient) continue;
+    if (last?.end === p.offset) last.end += p.duration;
+    else runs.push({ at: p.offset, end: p.offset + p.duration });
+  }
+  const ramp = frames(RISE_FADE_SEC);
+  // Seen from the song: a run reaching the cut's start or end (or the teaser, which is loud) has nothing to rise from.
+  const points = runs.filter((r) => r.end - r.at >= frames(RISE_SEC)).flatMap((r) => [
+    ...(r.at > 0n ? [{ at: r.at, db: m.gainDb }, { at: r.at + ramp, db: fullDb }] : [{ at: 0n, db: fullDb }]),
+    ...(r.end < t.duration ? [{ at: r.end - ramp, db: fullDb }, { at: r.end, db: m.gainDb }] : [{ at: r.end, db: fullDb }]),
+  ]);
+  if (!points.length) return;
+  const curve = { ...m, levels: points };
+  const inside = points.filter((p) => p.at > m.at && p.at < m.at + m.duration);
+  const levels = [m.at, ...inside.map((p) => p.at), m.at + m.duration].map((at) => ({ at: at - m.at, db: levelAt(curve, at) }));
+  if (levels.some((l) => l.db !== m.gainDb)) m.levels = levels;
 }
 
 /** Fades of a talking cut's bed songs, in seconds. */
@@ -414,7 +464,8 @@ export async function mediaOf(path: string, clipId: string, tools: ToolPaths): P
   if (!info.video) throw new Error(`${path} has no video.`);
   const fps = parseRational(info.video.nominalFps)!;
   const turned = Math.abs(info.video.rotation) % 180 === 90;
-  const total = mul(fromSecondsFloat(info.durationSec), fps);
+  // Container duration may include an audio tail with no picture.
+  const total = mul(fromSecondsFloat(info.video.durationSec ?? info.durationSec), fps);
   const timecode = parseTimecode(info.video.timecode, fps);
   const frames = (2n * total.num + total.den) / (2n * total.den);
   return {

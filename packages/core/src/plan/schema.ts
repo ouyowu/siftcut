@@ -57,6 +57,8 @@ export const CutSegmentSchema = z.strictObject({
   motion: z.enum(["in", "out"]).optional(),
   /** The clip's own sound is left out: picture only (B-roll, a teaser shot), with the music of `music` under it. */
   muted: z.literal(true).optional(),
+  /** On a muted shot: its own sound is not left out but low under the music (water, waves, a market). */
+  ambient: z.literal(true).optional(),
   /**
    * One of the teaser shots the cut opens with (the director's `teaser`, always muted): the first song loud under them,
    * cuts on its beats, a push in or pull out. Muted shots after them are not teaser (EP1-V2 §6.1).
@@ -205,6 +207,8 @@ export const SongSchema = z.strictObject({
   length: z.number().positive().optional(),
   /** Its level in dB (0 or less): a song kept low under speech. Absent: as recorded. */
   gainDb: z.number().max(0).optional(),
+  /** A song kept low that comes up to its full level wherever nobody is heard for RISE_SEC or more (export/index.ts). */
+  rises: z.literal(true).optional(),
 });
 export type Song = z.infer<typeof SongSchema>;
 

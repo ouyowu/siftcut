@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SiftCut: a rough cut from hundreds of clips, on your own computer</title>
+<meta name="description" content="SiftCut turns a folder of travel footage into an editable timeline for DaVinci Resolve or Final Cut Pro, with a written reason for every shot. Free, open source, runs on your computer.">
+<style>
+:root{--bg:#232527;--pane:#2b2e31;--well:#191b1c;--line:#3d4145;--ink:#f1f2f2;--mid:#b9bdc0;--dim:#9a9fa3;--head:#ff5247;
+--c0:#6d747a;--c1:#4d8f86;--c2:#5a83b5;--c3:#b98a3e;--c4:#5f9a55;--c5:#8d74b0;
+--sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,sans-serif;--mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);color:var(--ink);font:17px/1.5 var(--sans);-webkit-font-smoothing:antialiased;scroll-behavior:smooth;scroll-padding-top:24px}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+img,video{display:block;width:100%}
+.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;background:var(--ink);color:#17191a;font-weight:600;text-decoration:none;border-radius:4px}
+.btn:hover{background:#fff}
+.btn:active{background:#d5d8da}
+
+/* top */
+header{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:32px;padding:0 24px;height:56px}
+.logo{font-weight:700;font-size:19px;letter-spacing:-.01em;text-decoration:none}
+nav{display:flex;justify-content:flex-end;gap:28px;font-size:15px;color:var(--mid)}
+nav a{text-decoration:none;padding:10px 0}nav a:hover{color:var(--ink)}
+.lead{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:48px;align-items:end;padding:10px 24px 24px}
+h1{font-size:clamp(38px,4.1vw,60px);line-height:1.02;letter-spacing:-.035em;font-weight:680;text-wrap:balance}
+.lead p{color:var(--mid);margin-bottom:12px}
+.lead small{font-size:15px;color:var(--dim);margin-left:14px}
+
+/* the suite */
+.suite{border-top:1px solid #111;background:var(--pane)}
+.top{display:grid;grid-template-columns:minmax(0,50fr) minmax(0,50fr);background:#111;gap:1px}
+.bin,.view{background:var(--pane);min-width:0}
+.bar{display:flex;justify-content:space-between;gap:12px;align-items:center;height:36px;padding:0 14px;font-size:14px;color:var(--mid);white-space:nowrap}
+.bar b{color:var(--ink);font-weight:600}
+.tabs{display:flex;gap:2px;height:100%;min-width:0;overflow-x:auto;scrollbar-width:none}.tabs button{white-space:nowrap;flex:none}.tabs button{appearance:none;border:0;background:none;color:var(--mid);font:inherit;padding:0 12px;min-height:36px;cursor:pointer;border-bottom:2px solid transparent}.tabs button:hover{color:var(--ink)}.tabs button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.tiles{display:grid;grid-template-columns:repeat(var(--cols,10),1fr);gap:3px;padding:0 14px 12px}
+.tile{aspect-ratio:16/9;background-color:var(--well);background-repeat:no-repeat;border:0;padding:0;position:relative;cursor:pointer;appearance:none}
+.tile.cutout{opacity:.32}
+.tile.hid{background:repeating-linear-gradient(135deg,#34383b 0 5px,#2b2e31 5px 10px)}
+.tile.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink);z-index:2}
+.tile:hover{opacity:1}
+.binfoot{padding:0 14px 8px;font-size:14px;color:var(--mid);min-height:46px;line-height:1.4}
+.binfoot span{font:13px var(--mono);color:var(--ink)}
+.screen{position:relative;aspect-ratio:16/9;background:var(--well);max-height:max(270px,calc(100svh - 542px));width:100%;overflow:hidden}
+.screen img,.screen video{position:absolute;inset:0;height:100%;object-fit:contain}
+.screen video{opacity:0}.screen video.go{opacity:1}
+.nope{position:absolute;inset:0;display:none;place-items:center;text-align:center;color:var(--mid);background:repeating-linear-gradient(135deg,#25282a 0 10px,#1d1f21 10px 20px)}
+.nope.go{display:grid}.nope p{background:var(--well);padding:8px 14px}
+.why{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:12px 14px;min-height:78px}
+.play{width:46px;height:46px;border:1px solid var(--dim);background:none;border-radius:50%;cursor:pointer;display:grid;place-items:center}
+.play:hover{background:#3a3e42}.play svg{width:16px;fill:var(--ink)}
+.play .b{display:none}.playing .play .a{display:none}.playing .play .b{display:block}
+#reason{font-size:20px;line-height:1.25;font-weight:560;letter-spacing:-.01em}
+#from{font:13px/1.5 var(--mono);color:var(--mid);overflow-wrap:anywhere}
+.tc{font:500 22px var(--mono);font-variant-numeric:tabular-nums}
+
+/* timeline */
+.tl{position:relative;background:var(--well);user-select:none;-webkit-user-select:none;overflow:hidden}
+.strip{position:relative;height:180px;margin:0 14px;cursor:ew-resize;touch-action:pan-y}
+.chap{position:absolute;top:0;height:30px;font-size:14px;line-height:30px;color:var(--mid);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:6px;border-left:1px solid var(--line)}
+.seg{position:absolute;top:32px;height:78px;background:var(--c);border-right:1px solid var(--well);overflow:hidden}
+.seg i{position:absolute;inset:14px 0 0;background-repeat:no-repeat;opacity:.82}
+.seg.hid i{background:repeating-linear-gradient(135deg,#34383b 0 5px,#2b2e31 5px 10px)}
+.seg.on{box-shadow:inset 0 0 0 2px #fff}.seg.on i{opacity:1}
+.live{position:absolute;top:113px;height:24px;background:var(--c);opacity:.55;border-right:1px solid var(--well)}
+.mus{position:absolute;top:140px;height:34px;background:#46505a;border-right:1px solid var(--well);font-size:13px;line-height:34px;padding-left:8px;color:#d9dde0;overflow:hidden;white-space:nowrap}
+.ph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--head);pointer-events:none;z-index:5}
+.ph:before{content:"";position:absolute;top:0;left:-6px;border:7px solid transparent;border-top:9px solid var(--head);border-bottom:0}
+.cap{padding:14px 24px 0;font-size:15px;color:var(--mid);max-width:96ch}
+
+/* rest */
+section{padding:0 24px;margin-top:132px}
+h2{font-size:clamp(30px,3.3vw,48px);line-height:1.06;letter-spacing:-.03em;font-weight:660;max-width:19ch;text-wrap:balance}
+.two{display:grid;grid-template-columns:5fr 7fr;gap:56px;align-items:start}
+.lede{margin-top:14px;color:var(--mid)}
+.two>div>p{margin-top:18px;color:var(--mid);max-width:44ch}
+.out{display:grid;grid-template-columns:repeat(6,1fr);gap:22px 8px;margin-top:44px}
+.out figure{grid-column:span 2}
+.out img{aspect-ratio:16/9;object-fit:cover}
+.out figcaption{padding-top:9px;font-size:17px;line-height:1.35}.out figcaption span{display:block;font:13px/1.6 var(--mono);color:var(--dim);overflow-wrap:anywhere}
+.files{list-style:none;padding:0;border-top:1px solid var(--line)}
+.files li{display:grid;grid-template-columns:230px 1fr;gap:20px;padding:15px 0;border-bottom:1px solid var(--line)}
+.files code,pre{font-family:var(--mono)}.files code{font-size:15px}.files span{color:var(--mid)}
+pre{background:var(--well);padding:22px 24px;font-size:14px;line-height:1.65;overflow-x:auto;color:var(--mid)}pre b{color:var(--ink);font-weight:500}
+.copy{float:right;background:none;border:1px solid var(--dim);color:var(--ink);font:14px var(--sans);border-radius:4px;min-height:44px;padding:0 14px;cursor:pointer;position:relative;z-index:1}
+.copy:hover{background:#34383b}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:15px 20px 15px 0;border-bottom:1px solid var(--line);font-weight:400}
+th{width:38%;font-weight:600}td{color:var(--mid)}
+.stay{padding:0;position:relative;background:#0f2a2e}.stay img{height:min(86vh,900px);object-fit:cover}
+.over{position:absolute;inset:auto 0 0;padding:120px 24px 40px;background:linear-gradient(transparent,rgba(8,24,28,.88) 45%)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:56px;margin-top:22px;max-width:1040px;color:#e6eceb}
+.end{margin-top:140px;padding:72px 24px 84px;background:#ecedec;color:#17191a;display:grid;grid-template-columns:1fr auto;gap:32px;align-items:end}
+.end h2{max-width:22ch}.end .btn{background:#17191a;color:#fff}.end .btn:hover{background:#000}
+footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154;padding:0 24px 32px;font-size:15px}footer a{padding:8px 0}
+@media(max-width:900px){
+ nav a:not(:last-child){display:none}
+ .lead{grid-template-columns:minmax(0,1fr);gap:18px;padding:14px 16px 22px}.lead small{display:block;margin:12px 0 0}
+ header,section{padding-inline:16px}section{margin-top:92px}
+ .suite{display:flex;flex-direction:column}.top{display:contents}.view{order:1}.tl{order:2}.bin{order:3;padding-top:6px}
+ .tiles{gap:2px;padding-inline:10px}.tile:nth-child(n){min-width:0}
+ .screen{max-height:none}.why{grid-template-columns:auto 1fr}.tc{display:none}#reason{font-size:18px}
+ .bar{height:auto;min-height:36px}.view .bar{padding-left:4px}.tabs button{padding:0 10px;min-height:44px}.strip{margin:0;width:var(--mw,1500px);will-change:transform;touch-action:pan-y}
+ .two{grid-template-columns:minmax(0,1fr);gap:32px}.out{grid-template-columns:1fr 1fr;gap:20px 8px}.out figure{grid-column:span 2}
+ .files li{grid-template-columns:1fr;gap:2px}.stay{display:block}.stay img{height:auto}.over{position:static;padding:28px 16px 36px;background:none}.cols{grid-template-columns:1fr;gap:16px}.copy{float:none;display:block;margin-bottom:14px}th{width:42%}.cap{padding-inline:16px}
+ .end{grid-template-columns:1fr;padding:56px 16px}footer{padding-inline:16px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><a class="logo" href="#">SiftCut</a><nav><a href="#left-out">What it leaves out</a><a href="#files">What you get</a><a href="#tested">Tested on</a><a href="#install">Install</a></nav></header>
+<main>
+<div class="lead">
+ <h1>Hundreds of clips in. A&nbsp;rough cut you can keep editing.</h1>
+ <div><p>Point SiftCut at your footage folder. It picks the shots, builds the timeline for DaVinci Resolve or Final Cut Pro, and writes down why each piece is there.</p>
+ <a class="btn" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a><small>Free, open source. Mac and Linux</small></div>
+</div>
+
+<div class="suite" id="suite">
+ <div class="top">
+  <div class="bin"><div class="bar"><b id="binhead"></b><span id="used"></span></div><div class="tiles" id="tiles"></div><p class="binfoot" id="binfoot">Dimmed clips were left out of the cut. Pick one to see why.</p></div>
+  <div class="view"><div class="bar"><div class="tabs" role="tablist" aria-label="Example cuts"><button role="tab" id="tab-jp" aria-selected="true">Japan, 60 seconds to a song</button><button role="tab" id="tab-sea" aria-selected="false">Underwater, 8 minutes</button></div><span id="count"></span></div>
+   <div class="screen"><img id="still" src="jp/v/02.jpg" width="960" height="540" alt="A golden shop sign on a Dotonbori street at dusk"><video id="vid" muted playsinline preload="none"></video><div class="nope" id="nope"><p>Person in frame, hidden here</p></div></div>
+   <div class="why"><button class="play" id="play" aria-label="Play the cut"><svg viewBox="0 0 16 16"><path class="a" d="M3 1l11 7-11 7z"/><path class="b" d="M3 1h4v14H3zM9 1h4v14H9z"/></svg></button><div aria-live="off"><p id="reason">Cafe, wide</p><p id="from"></p></div><div class="tc" id="tc">0:03.9</div></div>
+  </div>
+ </div>
+ <div class="tl"><div class="strip" id="strip" role="slider" tabindex="0" aria-label="Playhead. Left and right arrows move one shot." aria-valuemin="1" aria-valuemax="24" aria-valuenow="1"></div></div>
+</div>
+<p class="cap" id="cap"></p><noscript><p class="cap">Two real cuts: 50 clips from Japan cut to a song in 24 shots, and 63 underwater clips cut to 50 shots with a written reason for each.</p></noscript>
+
+<section id="left-out">
+ <h2>It tells you what it left out, and why.</h2>
+ <p class="lede">From the underwater shoot: three of the clips that never made the cut.</p>
+ <div class="out">
+  <figure><img src="left/48.webp" loading="lazy" alt="A sea horizon standing vertically because the camera was on its side"><figcaption>Camera on its side, the whole clip is unusable<span>20260320145401_D.MP4</span></figcaption></figure>
+  <figure><img src="left/39.webp" loading="lazy" alt="A tilted, pink-tinted view of the water's surface"><figcaption>Upside down or sideways, the whole clip is unusable<span></span></figcaption></figure>
+  <figure><img src="left/36.webp" loading="lazy" alt="A single striped fish in blurred blue water"><figcaption>The camera never stops swinging<span></span></figcaption></figure>
+  </div>
+ <div class="two" style="margin-top:44px"><div></div><div><p style="margin:0">Everything that stayed out sits on its own <code>rejects</code> timeline, in shooting order, each piece with its reason as a marker. If the cut missed something, copy it back. Your originals are never moved, changed or re-encoded.</p></div></div>
+</section>
+
+<section id="files" class="two">
+ <div><h2>You get a timeline, not a finished video.</h2><p>Every clip links to your original file. Trim it, reorder it, grade it, throw half of it away. SiftCut does the first pass and stops there.</p></div>
+ <ul class="files">
+  <li><code>timeline.fcpxml</code><span>DaVinci Resolve and Final Cut Pro</span></li>
+  <li><code>timeline.xml</code><span>Premiere Pro. Nobody has tried this one in Premiere yet</span></li>
+  <li><code>timeline.otio</code><span>Anything that reads OpenTimelineIO</span></li>
+  <li><code>timeline-markers.edl</code><span>The reasons, as coloured markers in Resolve</span></li>
+  <li><code>rejects.fcpxml</code><span>Everything left out, with the reason</span></li>
+  <li><code>preview.mp4</code><span>A small video, to watch the cut before you open your editor</span></li>
+  <li><code>decisions.md</code><span>Every choice in writing, and the cuts to check by ear first</span></li>
+ </ul>
+</section>
+
+<section class="stay">
+ <picture><source media="(max-width:900px)" srcset="wide-m.webp"><img src="wide.webp" loading="lazy" width="2000" height="1125" alt="A golden statue and fried-skewer signs over a restaurant front in Osaka"></picture>
+ <div class="over"><h2>Your footage stays on your computer.</h2>
+ <div class="cols"><p>Reading speech, tagging shots, finding the subject and mapping the beat all run locally. The models download once from huggingface.co, about 210 MB for a montage. There is no account.</p>
+ <p>If you let your own AI client direct the cut, it reads transcripts and small still pictures, so those go to the AI service you chose. The footage does not. Cut by rules and nothing is sent at all.</p></div></div>
+</section>
+
+<section id="tested" class="two">
+ <div><h2>What has been tried, and what hasn’t.</h2><p>SiftCut is early. These are the maintainer’s own shoots.</p></div>
+ <table>
+  <tr><th>DaVinci Resolve 21</th><td>A 200-clip Japan trip, 84 minutes and 45 GB, came in with cuts, dissolves and song in place. 38 of 38 markers, and 164 of 164 on the rejects.</td></tr>
+  <tr><th>Speed</th><td>50 4K clips, 16.5 minutes in all, from scan to export in 5 min 42 s on an Apple M5 Pro.</td></tr>
+  <tr><th>Final Cut Pro 13</th><td>Imports. Clip positions, dissolves and markers match. Colour has only been checked in part.</td></tr>
+  <tr><th>Premiere Pro</th><td>Not tried yet. If you do, tell us how it went.</td></tr>
+  <tr><th>The cut on this page</th><td>Exported, not yet opened in an editor or watched from start to end.</td></tr>
+ </table>
+</section>
+
+<section id="install" class="two">
+ <div><h2>Five lines to install, one to cut.</h2><p>You need a terminal. There is no Mac app or npm package yet. On a Mac, Homebrew brings the rest; whisper-cpp is only for speech.</p></div>
+ <div><pre id="cmd"><button class="copy" id="copy">Copy</button><b>brew install git node pnpm ffmpeg whisper-cpp
+git clone https://github.com/ouyowu/siftcut
+cd siftcut
+pnpm install
+pnpm siftcut doctor</b></pre>
+ <pre style="margin-top:8px"><b>pnpm siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</b></pre></div>
+</section>
+<div class="end"><h2>Try it on the trip you never got round to editing.</h2><a class="btn" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a></div>
+</main>
+<footer><span>SiftCut, AGPL-3.0-or-later</span><a href="https://github.com/ouyowu/siftcut#readme">Documentation</a><a href="https://github.com/ouyowu/siftcut/issues">Report a problem</a></footer>
+<script>
+const ALL=/*DATA*/;
+const P={
+ jp:{dir:'jp/',ext:'.jpg',cols:10,rows:5,show:8,ccols:8,crows:3,mw:'900px',head:'50 clips, 21 minutes, 11.5 GB',used:'19 used',real:true,
+  cap:'A real cut, not a mock-up: 50 clips from a trip to Japan, cut to one minute of a song in 24 shots. No AI service was involved. SiftCut tagged the shots on this computer, threw out the shaky and dark stretches, and put each cut on a beat. The note under the picture is the tag and quality score it worked from.',
+  out:'Not picked. Other shots fitted the song better'},
+ sea:{dir:'',ext:'.webp',cols:9,rows:7,show:9,ccols:10,crows:5,mw:'1500px',head:'63 clips, 66 minutes, 20.2 GB',used:'35 used',real:false,
+  cap:'A real cut, not a mock-up: 50 shots, 8 minutes 19 seconds, five chapters. SiftCut measured the footage, set the cut points and exported the timeline. An AI client (Claude, over MCP) chose the shots from small pictures and wrote the reasons, translated here from Chinese. Playback shows about three seconds of each shot.',
+  out:'Only its speech was judged, and none of it was used'}};
+const $=i=>document.getElementById(i),strip=$('strip'),vid=$('vid'),still=$('still'),suite=$('suite'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const pad=n=>String(n).padStart(2,'0'),mt=t=>Math.floor(t/60)+':'+(t%60<9.95?'0':'')+(t%60).toFixed(1);
+let D,C,key,segs=[],tiles=[],ph,cur=-1,t=0,playing=false,seen=false,raf=0,last=0,stay=0,drag=false,tm;
+const N=()=>D.s.length,pct=x=>x/D.t*100+'%',small=()=>innerWidth<=900;
+const el=(c,l,w,x)=>{const e=document.createElement('div');e.className=c;e.style.left=pct(l);e.style.width=pct(w);if(x)e.textContent=x;strip.append(e);return e};
+function load(k){key=k;D=ALL[k];C=P[k];cancelAnimationFrame(raf);playing=false;suite.classList.remove('playing');vid.pause();vid.removeAttribute('src');vid.classList.remove('go');
+ strip.replaceChildren();$('tiles').replaceChildren();segs=[];tiles=[];cur=-1;
+ strip.style.setProperty('--mw',C.mw);$('tiles').style.setProperty('--cols',C.show);$('binhead').textContent=C.head;$('used').textContent=C.used;$('cap').textContent=C.cap;
+ $('binfoot').textContent='Dimmed clips were left out of the cut. Pick one to see why.';
+ for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-selected',b.id=='tab-'+k);
+ strip.setAttribute('aria-valuemax',N());
+ const chs=[...new Set(D.s.map(s=>s[4]))];
+ chs.forEach((c,i)=>{const a=D.s.filter(s=>s[4]==c),f=a[0][1],z=a.at(-1);el('chap',f,z[1]+z[2]-f,chs.length>1?(i?c:''):'24 shots, one bar of the song each').title=c});
+ D.s.forEach((s,i)=>{const hid=!!s[7],e=el('seg'+(hid?' hid':''),s[1],s[2]);e.style.setProperty('--c',`var(--c${chs.length>1?chs.indexOf(s[4]):1+i%2})`);const p=document.createElement('i');
+  if(!hid){p.style.backgroundImage=`url(${C.dir}cuts.webp)`;p.style.backgroundSize=`${C.ccols*128}px ${C.crows*72}px`;p.style.backgroundPosition=`-${i%C.ccols*128}px -${(i/C.ccols|0)*72}px`}
+  e.append(p);segs.push(e);if(s[6])el('live',s[1],s[2]).style.setProperty('--c',`var(--c${chs.indexOf(s[4])})`)});
+ D.m.forEach((m,i)=>el('mus',m[0],m[1],D.m.length==1?'Song, 96 beats a minute. Camera sound muted':i>1?`Song ${i}, under the sound`:''));
+ ph=el('ph',0,0);ph.style.width='2px';
+ D.c.forEach((c,i)=>{const b=document.createElement('button');b.className='tile'+(c[2]?'':' cutout')+(c[3]?' hid':'');
+  if(!c[3]){b.style.backgroundImage=`url(${C.dir}bin.webp)`;b.style.backgroundSize=`${C.cols*100}% ${C.rows*100}%`;b.style.backgroundPosition=`${i%C.cols/(C.cols-1)*100}% ${(i/C.cols|0)/(C.rows-1)*100}%`}
+  b.setAttribute('aria-label',`Clip ${i+1}, ${c[2]?'used':'left out'}`);b.onclick=()=>pickClip(i);$('tiles').append(b);tiles.push(b)});
+ const first=D.s.findIndex(s=>!s[7]);t=D.s[first][1]+.01;show(first,false);head()}
+function head(){ph.style.left=pct(t);$('tc').textContent=mt(t);if(small()){const w=innerWidth,W=parseInt(C.mw),x=Math.max(Math.min(0,w-W),Math.min(0,w/2-t/D.t*W));strip.style.transform=`translateX(${x}px)`}else strip.style.transform=''}
+function show(i,ld=true){if(i==cur)return;cur=i;const s=D.s[i],hid=!!s[7],f=`${C.dir}v/${pad(i+1)}`;
+ segs.forEach((e,j)=>e.classList.toggle('on',j==i));tiles.forEach((e,j)=>e.classList.toggle('on',j==s[0]-1));
+ $('nope').classList.toggle('go',hid);vid.classList.remove('go');vid.pause();
+ if(!hid){still.src=f+C.ext;still.alt=s[5];if(ld)arm()}
+ const why=s[5]?s[5][0].toUpperCase()+s[5].slice(1).replace(/\.$/,''):'A shot with someone in it';
+ $('reason').textContent=hid&&!C.real?'A shot with someone in it':why;$('from').textContent=`${D.c[s[0]-1][0]}, from ${mt(s[3])}`;
+ $('count').textContent=`Shot ${i+1} of ${N()}`;strip.setAttribute('aria-valuenow',i+1);strip.setAttribute('aria-valuetext',`Shot ${i+1}, ${hid?'person in frame':s[5]}`)}
+function arm(){clearTimeout(tm);if(calm&&!playing)return;const k=key,c=cur;tm=setTimeout(()=>{if(k!=key||c!=cur||D.s[cur][7])return;vid.src=`${C.dir}v/${pad(cur+1)}.mp4`;vid.loop=!playing;vid.play().catch(()=>{})},playing?0:220)}
+vid.onplaying=()=>vid.classList.add('go');
+function at(x){t=Math.max(0,Math.min(D.t-.01,x));let i=D.s.findIndex(s=>t<s[1]+s[2]);show(i<0?N()-1:i);head()}
+function go(i){i=Math.max(0,Math.min(N()-1,i));t=D.s[i][1]+.01;stay=0;show(i);head()}
+function tick(n){if(!playing)return;const dt=Math.min(.1,(n-last)/1000);last=n;stay+=dt;const s=D.s[cur],len=Math.min(3,s[2]);
+ if(s[7]||stay>=len){let i=cur;do i=(i+1)%N();while(D.s[i][7]);go(i)}else{t=s[1]+stay/len*s[2];head()}raf=requestAnimationFrame(tick)}
+function play(on){playing=on;suite.classList.toggle('playing',on);$('play').setAttribute('aria-label',on?'Pause':'Play the cut');cancelAnimationFrame(raf);if(on){stay=(t-D.s[cur][1])/D.s[cur][2]*Math.min(3,D.s[cur][2]);last=performance.now();arm();raf=requestAnimationFrame(tick)}else vid.pause()}
+$('play').onclick=()=>{seen=true;play(!playing)};
+function pickClip(i){seen=true;play(false);const c=D.c[i],hits=D.s.map((s,j)=>s[0]==i+1?j+1:0).filter(Boolean);const n=document.createElement('span');n.textContent=c[0];
+ $('binfoot').replaceChildren(n,document.createElement('br'),hits.length?`Used in shot${hits.length>1?'s':''} ${hits.join(', ')}.`:(c[4]||C.out)+'.');
+ if(hits.length)go(hits[0]-1);else tiles.forEach((e,j)=>e.classList.toggle('on',j==i))}
+const px=e=>{const r=strip.getBoundingClientRect();return (e.clientX-r.left)/r.width*D.t};
+strip.onpointerdown=e=>{seen=true;play(false);drag=true;strip.setPointerCapture(e.pointerId);if(!small())at(px(e));else strip._x=[e.clientX,t]};
+strip.onpointermove=e=>{if(!drag)return;if(!small())at(px(e));else at(strip._x[1]-(e.clientX-strip._x[0])/parseInt(C.mw)*D.t)};
+strip.onpointerup=strip.onpointercancel=()=>drag=false;
+strip.onkeydown=e=>{const k={ArrowRight:1,ArrowLeft:-1}[e.key];if(k){e.preventDefault();seen=true;play(false);go(cur+k)}else if(e.key==' '){e.preventDefault();$('play').click()}else if(e.key=='Home')go(0);else if(e.key=='End')go(N()-1)};
+for(const b of document.querySelectorAll('.tabs button'))b.onclick=()=>{seen=true;load(b.id.slice(4))};
+load('jp');addEventListener('resize',head);
+new IntersectionObserver(([e])=>{if(e.isIntersecting&&!seen&&!calm&&!playing)play(true);else if(!e.isIntersecting&&playing)play(false)},{threshold:.35}).observe(suite);
+document.addEventListener('visibilitychange',()=>document.hidden&&playing&&play(false));
+document.querySelectorAll('.out figure').forEach((f,i)=>{const n=[48,39,36][i];if(n)f.querySelector('span').textContent=ALL.sea.c[n-1][0]});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('cmd').querySelector('b').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select and copy'}setTimeout(()=>$('copy').textContent='Copy',1800)};
+</script>
+</body></html>

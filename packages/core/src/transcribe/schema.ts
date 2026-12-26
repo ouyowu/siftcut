@@ -48,5 +48,7 @@ export const TranscriptSchema = z.object({
    * on music and on speech in other languages): `sentences` is then empty, and the clip is treated as without speech.
    */
   discarded: z.object({ reason: z.string(), sentences: z.array(z.string()) }).nullable().default(null),
+  /** Lines whisper wrote where nobody's voice is heard (over water, wind, music), left out of `sentences`. */
+  unheard: z.array(z.string()).default([]),
 });
 export type Transcript = z.infer<typeof TranscriptSchema>;

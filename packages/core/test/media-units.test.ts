@@ -66,6 +66,8 @@ describe("discovery helpers", () => {
     expect(["clip10.mp4", "clip2.mp4", "Clip1.mp4"].sort(naturalCompare)).toEqual(["Clip1.mp4", "clip2.mp4", "clip10.mp4"]);
   });
   it("makes unique, safe ids", () => {
+    const ids = makeClipIds(["a.mov", "a.mp4", "a-2.mov", "A.MXF"]);
+    expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(4);
     expect(makeClipIds(["a b.mp4", "a b.mov", "day 1/IMG_0001.MOV"])).toEqual(["a-b", "a-b-2", "day-1__IMG_0001"]);
   });
   it("follows links to footage, skips broken ones and enters a linked folder once", async () => {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, lstatSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
@@ -20,6 +20,13 @@ export function checkSiftcutHome(env: NodeJS.ProcessEnv = process.env): void {
   const home = siftcutHome(env);
   if (home && !existsSync(home))
     throw new Error(`SIFTCUT_HOME is ${home}, but that folder does not exist. If it is on an external drive, connect the drive; otherwise create the folder first.`);
+  if (home && !statSync(home).isDirectory()) throw new Error("SIFTCUT_HOME must be a directory. Choose a folder instead of a file.");
+}
+
+/** Generated files may be overwritten. A link could instead overwrite an original. */
+export function rejectLinkedOutput(file: string): void {
+  const info = lstatSync(file, { throwIfNoEntry: false });
+  if (info?.isSymbolicLink() || (info?.isFile() && info.nlink > 1)) throw new Error(`Refusing to overwrite linked path ${file}`);
 }
 
 /** Work folder for a footage folder. The hash keeps two folders with the same name apart. */

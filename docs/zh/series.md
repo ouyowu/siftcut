@@ -23,7 +23,7 @@ siftcut catalog ~/Footage/trip -l zh      # 不写 -l 就不听台词
 | `topics` 板块 | 几个主题，一个讲完再讲下一个，不管哪天拍的 | 航拍、桨板、美食 |
 | `guide` 攻略 | 观众先需要什么就先讲什么 | 怎么去、住哪、吃什么、避坑 |
 
-有素材没归类也没写理由、一段素材归了两处、行程倒着走、同一个主题分两次讲，方案都会被退回。方案写在 `series.md`，一页看完，先改到满意再往下做。
+有素材没归类也没写理由、一段素材归了两处、行程倒着走、同一个主题分两次讲，或者素材文件已经不在盘点时的位置，方案都会被退回。方案写在 `series.md`，一页看完，先改到满意再往下做。
 
 不用 AI 也可以自己写一份 JSON：`episodes`（`id`、`title`、`kind`、`promise`、`hook`，`sections` 里有 `title`、`point`、`order`、`clips`）和 `unused`（`clips`、`reason`），然后：
 

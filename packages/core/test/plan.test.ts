@@ -435,6 +435,13 @@ describe("createCutPlan on generated footage", () => {
     await expect(checkCutPlan(manifestPath)).rejects.toThrow(/siftcut plan/);
   });
 
+  it("only one concurrent plan can create the cut without --force", async () => {
+    await writeEditBrief(manifestPath, createEditBrief("selects", { purpose: "edit" }));
+    const results = await Promise.allSettled([createCutPlan(manifestPath), createCutPlan(manifestPath)]);
+    await rm(planFile(), { force: true });
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  });
+
   it("writes a valid plan: each line once, its other takes as alternatives, every clip accounted for", async () => {
     // Standard pacing: the fixture's 0.8 s pauses are longer than its limit.
     const brief = createEditBrief("selects", { purpose: "edit" });

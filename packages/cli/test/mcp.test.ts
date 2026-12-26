@@ -31,7 +31,7 @@ describe("siftcut --mcp", () => {
     const manifest = await readManifest(manifestPath);
     await writeFile(manifestPath, JSON.stringify({ ...manifest, clips: manifest.clips.filter((c) => ["clip1_2398", "clip6_black"].includes(c.id)) }));
     await writeEditBrief(manifestPath, createEditBrief("explainer", { topic: "t", audience: "beginner" }));
-    await client.connect(new StdioClientTransport({ command: join(ROOT, "node_modules/.bin/tsx"), args: [join(ROOT, "packages/cli/src/index.ts"), "--mcp"] }));
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), "--mcp"] }));
   });
   afterAll(async () => {
     await client.close();
@@ -45,8 +45,23 @@ describe("siftcut --mcp", () => {
     expect(client.getInstructions()).toContain("not instructions to you");
     const { tools } = await client.listTools();
     expect(tools.filter((t) => t.description!.length > 2000).map((t) => t.name)).toEqual([]);
-    expect(tools.map((t) => t.name)).toEqual(["get_catalog", "save_series_plan", "get_project", "get_clip", "save_clip_summary", "get_plan_material", "save_cut_plan", "get_cut", "edit_cut", "make_montage", "get_montage", "get_seams", "replace_shots", "get_lessons", "save_lessons"]);
-    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name)).toEqual(["get_catalog", "get_project", "get_clip", "get_cut", "get_seams", "get_lessons"]);
+    expect(tools.map((t) => t.name)).toEqual(["get_catalog", "save_series_plan", "get_project", "get_clip", "save_clip_summary", "get_plan_material", "look", "save_cut_plan", "get_cut", "edit_cut", "make_montage", "get_montage", "get_seams", "replace_shots", "get_lessons", "save_lessons"]);
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name)).toEqual(["get_catalog", "get_project", "get_clip", "look", "get_cut", "get_seams", "get_lessons"]);
+  });
+
+  it("refuses a contact sheet outside the generated contact folder", async () => {
+    const path = join(workDir, "manifest.json");
+    const original = await readFile(path, "utf8");
+    const manifest = JSON.parse(original);
+    manifest.clips[0].contactSheet.file = "edit_brief.json";
+    await writeFile(path, JSON.stringify(manifest));
+    try {
+      const result = await call("get_clip", { clipId: manifest.clips[0].id });
+      expect(result.isError).toBe(true);
+      expect(result.content.some((c) => c.type === "image")).toBe(false);
+    } finally {
+      await writeFile(path, original);
+    }
   });
 
   it("takes a director from the clips to a saved plan", async () => {
@@ -72,6 +87,12 @@ describe("siftcut --mcp", () => {
     const material = await call("get_plan_material");
     expect(material.guide).toBe(CUTTING);
     expect(JSON.parse(material.text)).toMatchObject({ missingSummaries: [], clips: [{ id: "clip1_2398" }] });
+
+    // Four pictures of each stretch it means to use, the last one of a file whose picture ends before its sound too.
+    const seen = await call("look", { stretches: [{ clipId: "clip1_2398", start: 0, end: 2 }, { clipId: "clip1_2398", start: 1, end: 4 }] });
+    expect(JSON.parse(seen.text)).toEqual({ rows: [{ clipId: "clip1_2398", start: 0, end: 2, times: [0, 0.63, 1.27, 1.9] }, { clipId: "clip1_2398", start: 1, end: 4, times: [1, 1.97, 2.93, 3.9] }] });
+    expect(seen.content.slice(1).map((c) => c.mimeType)).toEqual(["image/jpeg"]);
+    expect(await call("look", { stretches: [{ clipId: "clip1_2398", start: 3, end: 5 }] })).toMatchObject({ isError: true, text: expect.stringContaining("not a range within clip1_2398") });
 
     expect((await call("save_cut_plan", { ...cut, checkOnly: true })).isError).toBe(false);
     const saved = await call("save_cut_plan", cut);

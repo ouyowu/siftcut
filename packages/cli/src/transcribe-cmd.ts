@@ -29,6 +29,8 @@ export async function transcribeCommand(manifest: string, opts: { model?: string
       console.log(`  ${s.cutIn.toFixed(2).padStart(7)}–${s.cutOut.toFixed(2).padEnd(7)} ${mark.padEnd(28)} ${s.text}`);
     }
   }
+  const unheard = [...r.transcripts.values()].flatMap((t) => t.unheard).length;
+  if (unheard) console.log(`\n${unheard} lines left out: whisper wrote them where nobody's voice is heard (each clip's transcript lists them under "unheard").`);
   for (const s of r.skipped) console.log(`skipped ${s.clip}: ${s.reason}`);
   console.log(`\n${r.transcribed} transcribed, ${r.reused} reused. manifest: ${manifest}`);
   if (r.vocabulary) console.log(`vocabulary: ${r.vocabulary}`);

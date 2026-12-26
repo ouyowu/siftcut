@@ -1,4 +1,4 @@
-import { copyFile, writeFile } from "node:fs/promises";
+import { savePlan } from "../plan/save.ts";
 import { localRecordingTime } from "../media/creation-time.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -700,9 +700,8 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
   } satisfies CutPlan);
   const problems = validateCutPlan(plan, await loadContext(manifestPath));
   if (problems.length) throw new Error(`The montage is not valid, so nothing was written (this is a bug):\n${problems.map((p) => `  ${p.at}: ${p.message}`).join("\n")}`);
-  const backupPath = existsSync(planPath) ? join(workDir, CUT_PLAN_BACKUP_FILE) : null;
-  if (backupPath) await copyFile(planPath, backupPath);
-  await writeFile(planPath, `${JSON.stringify(plan, null, 2)}\n`);
+  const backupPath = o.force && existsSync(planPath) ? join(workDir, CUT_PLAN_BACKUP_FILE) : null;
+  await savePlan(planPath, plan, { backup: backupPath });
   const lengths = segments.map((x) => x.end - x.start);
   const rhythm = film && like && lengths.length ? { film: film.file, wanted: like, got: { p25: quantile(lengths, 0.25), median: quantile(lengths, 0.5), p75: quantile(lengths, 0.75) } } : null;
   return { plan, planPath, backupPath, warnings, shots: shots.length, rhythm };

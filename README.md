@@ -35,9 +35,9 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 | Shot search and tags (`tag`, `find`): **Beta** | 50 frames sampled from the Japan trip, judged by eye | top tag fits 35 of 50: food, rooms, streets, night, animals right; arcades, toys, expo booths, signs fall back to the nearest tag. The "unusable" score (**Experimental**) flagged 10 of them, none really unusable, so it only lowers a shot's chances |
 | Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback works in a real browser (seven changes of clip in a row); its sound and phone-width layout have not been checked |
 | Talking-head takes and retakes: **Experimental** | 25 lines said twice in the Japan trip (no deliberate retakes) | a line repeated in one breath ("咖啡咖啡") ranks above the clean one in 5 of 25; untested on real retakes |
-| A trip sorted into episodes and sections before cutting (`catalog`, [series](docs/series.md)): **Experimental** | one island trip: 238 clips, 289 min | catalogued in under 10 minutes and sorted into 4 episodes by an AI client; one episode cut by its outline. Tried on this one shoot only |
-| A lively, variety-show style cut (zooms, reaction titles, title sounds): **Experimental** | cuts from the same trip | zoom keyframes and titles come into Final Cut Pro and Resolve and stay editable there; no finished film has been made with it yet |
-| Final Cut Pro 13 | a 3-minute montage of a 139-clip island trip, a 10-minute talking cut, the sorted event (`organize`); a 60-second, 27-shot montage from import to export | imported with no warning seen; clips, dissolves, markers, keyframes and keywords match in the XML it exports again. Muted shots played their camera sound; they are now written at −96 dB, and the film exported from the 60-second montage has no camera sound under the song (measured, not listened to). Its picture matches SiftCut's preview, one frame of each shot compared. HLG and log colours not checked |
+| A trip sorted into episodes and sections before cutting (`catalog`, [series](docs/series.md)): **Experimental** | one island trip: 238 clips, 289 min | catalogued in under 10 minutes and sorted into 4 episodes by an AI client; three of them cut by their outlines. Tried on this one shoot only |
+| A lively, variety-show style cut (zooms, reaction titles, title sounds): **Experimental** | cuts from the same trip | zoom keyframes and titles come into Final Cut Pro and Resolve and stay editable there; one 9½-minute cut made with it, not yet finished by hand in an editor |
+| Final Cut Pro 13 | a 3-minute montage of a 139-clip island trip, a 10-minute talking cut, the sorted event (`organize`); a 60-second, 27-shot montage from import to export | imported with no warning seen; clips, dissolves, markers, keyframes and keywords match in the XML it exports again. Muted shots played their camera sound; they are now written at −96 dB, and the film exported from the 60-second montage has no camera sound under the song (measured, not listened to). Its picture matches SiftCut's preview, one frame of each shot compared. HDR clips from an iPhone (HLG) were blown out there; a cut with HDR is now written as FCPXML 1.11 and they look right (12 uses in a 9½-minute cut). Log colours not checked |
 | Premiere Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve). Paths with Chinese, spaces, `&`, `%`, `<>`, `#`, `'` are written correctly in every format (checked, not imported) |
 | Markers (why each piece is there) | the Japan montage, Resolve 21 | not read from FCPXML; the import script (Mac) or `timeline-markers.edl` brings all of them, in their colours, with notes |
 
@@ -67,13 +67,14 @@ echo "alias siftcut='\"$PWD/node_modules/.bin/tsx\" \"$PWD/packages/cli/src/inde
 source ~/.zshrc
 ```
 
-**Models.** Each is downloaded once, on first use, from huggingface.co into the models folder; no account is needed, and
+**Models.** Each is downloaded once, on first use, from huggingface.co (Silero VAD from GitHub) into the models folder; no account is needed, and
 afterwards SiftCut works offline. A montage needs about 290 MB of them. No progress is shown, so a slow connection can
 look like a stop:
 
 | Model | For | Size |
 |---|---|---|
 | whisper `base.en` / `large-v3-turbo-q5_0` | English / Mandarin speech (`transcribe`) | 148 MB / 547 MB |
+| Silero VAD (MIT) | where a voice is heard (`transcribe`, `catalog`) | 2 MB |
 | CLIP ViT-B/32, 8-bit | what each shot shows, unusable stretches (`tag`) | ~150 MB |
 | deep-image-orientation-detection (MIT) | shots on their side or upside down (`tag`) | 80 MB |
 | DETR ResNet-50, 8-bit | the subject, for vertical cuts of landscape footage | ~43 MB |
@@ -235,6 +236,9 @@ spontaneous Chinese wrong), which is slower, roughly real time on 4 CPU cores in
 name wrong, run it again with `--vocab "Manfrotto, Osmo Pocket 3"` (`brief` suggests the command with your names). Keep
 it to names: whisper also copies the style of what you give it, so a sentence there can make it drop "sorry" and
 restarts, which SiftCut needs to find retakes.
+
+Over wind, water or music whisper makes up sentences. A small voice detector (Silero VAD) listens first: a line with no
+voice under it is left out and counted in the output, and a clip without a voice is not transcribed at all.
 
 ### 5. Cut
 

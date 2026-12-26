@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { buildLut, getProfile, readCube, writeCube, type Balance, type ColorClip, type ColorPlan } from "../color/index.ts";
 import { noopProgress, type ProgressHandler } from "../events.ts";
@@ -6,7 +6,7 @@ import { framesToSeconds, toNumber, toString } from "../time/rational.ts";
 import { hardwareDecode, type ToolPaths } from "../tools.ts";
 import { MOTION_SCALE, PUNCH_SCALE } from "../plan/schema.ts";
 import { mapLimit, run } from "../util/exec.ts";
-import { END_FADE_SEC, samplesAt, zoomKeys, type Piece, type Timeline } from "./timeline.ts";
+import { END_FADE_SEC, samplesAt, zoomKeys, type Piece, type Timeline, type TimelineMusic } from "./timeline.ts";
 import { secondsToFrames } from "../time/rational.ts";
 
 const LONG_SIDE = 1280;
@@ -39,6 +39,16 @@ function scaled(z: string): string {
   return `perspective=x0='${l}':y0='${top}':x1='${r}':y1='${top}':x2='${l}':y2='${bottom}':x3='${r}':y3='${bottom}':interpolation=cubic:eval=frame`;
 }
 
+/** A song's level going from one of `levels` to the next (TimelineMusic), as ffmpeg's volume filter. */
+function rising(levels: NonNullable<TimelineMusic["levels"]>, seconds: (frames: bigint) => number): string {
+  const steps = levels.slice(1).flatMap((b, i) => {
+    const a = levels[i]!;
+    const [from, length] = [seconds(a.at), seconds(b.at - a.at)];
+    return a.db === b.db ? [] : [`${(b.db - a.db).toFixed(3)}*clip((t-${from.toFixed(6)})/${length.toFixed(6)},0,1)`];
+  });
+  return `volume=eval=frame:volume='pow(10,(${[levels[0]!.db.toFixed(3), ...steps].join("+")})/20)'`;
+}
+
 export interface PreviewWarning {
   code: "no_lut";
   message: string;
@@ -46,7 +56,7 @@ export interface PreviewWarning {
 
 export interface RenderPreviewOptions {
   out: string;
-  /** Scratch folder; emptied before and removed after. */
+  /** Prefix for this render’s own scratch folder. */
   tmpDir: string;
   tools: Pick<ToolPaths, "ffmpeg">;
   color: ColorPlan;
@@ -127,8 +137,7 @@ export async function renderPreview(t: Timeline, o: RenderPreviewOptions): Promi
   const scale = Math.min(1, LONG_SIDE / Math.max(t.width, t.height));
   const even = (x: number) => Math.max(2, Math.round((x * scale) / 2) * 2);
   const [width, height] = [even(t.width), even(t.height)];
-  await rm(o.tmpDir, { recursive: true, force: true });
-  await mkdir(o.tmpDir, { recursive: true });
+  o = { ...o, tmpDir: await mkdtemp(`${o.tmpDir}-`) };
   const lutFor = lutWriter(o, warnings);
   const name = (i: number, ext: string) => `${String(i).padStart(5, "0")}.${ext}`;
 
@@ -225,7 +234,7 @@ export async function renderPreview(t: Timeline, o: RenderPreviewOptions): Promi
         const fadeIn = m.fadeIn ? seconds(m.fadeIn) : goesOn(songs[k - 1], m) ? 0.01 : k > 0 || m.start > 0n ? 0.3 : 0;
         const delay = Math.round(seconds(m.at) * 1000);
         graph.push(
-          `[${pictureInputs + k}:a:0]aresample=${AUDIO_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=end=${d.toFixed(6)}${m.gainDb ? `,volume=${m.gainDb}dB` : ""}` +
+          `[${pictureInputs + k}:a:0]aresample=${AUDIO_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=end=${d.toFixed(6)}${m.levels ? `,${rising(m.levels, seconds)}` : m.gainDb ? `,volume=${m.gainDb}dB` : ""}` +
             `${fadeIn ? `,afade=t=in:d=${fadeIn.toFixed(6)}` : ""},afade=t=out:st=${Math.max(0, d - fade).toFixed(6)}:d=${fade.toFixed(6)},adelay=${delay}|${delay}[s${k}]`,
         );
       });

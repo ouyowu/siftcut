@@ -85,7 +85,7 @@ describe("the scripts for DaVinci Resolve's menu", () => {
     workDir: dir,
     color: { clips: [{ clipId: "a", relPath: "a.mov", profile: color, range: "legal" }, { clipId: "b", relPath: "b.mov", profile: "rec709", range: "legal" }], officialLuts: {} } as unknown as ColorPlan,
     balance: null,
-    timeline: { fps: rat(25n), pieces: [{ offset: 0n, markers: [{ at: 0n, title: "s1", note: "why \"this\"\nand that", review: false }] }, { offset: 50n, markers: [{ at: 0n, title: "s2", note: "", review: true }, { at: 0n, title: "B-roll", note: "海", color: "BLUE" }] }] } as unknown as Timeline,
+    timeline: { fps: rat(25n), duration: 100n, pieces: [{ offset: 0n, markers: [{ at: 0n, title: "s1", note: "why \"this\"\nand that", review: false }] }, { offset: 50n, markers: [{ at: 0n, title: "s2", note: "", review: true }, { at: 0n, title: "B-roll", note: "海", color: "BLUE" }] }] } as unknown as Timeline,
     fcpxml: join(dir, "export", "timeline.fcpxml"),
   });
   const folders = () => ({ scripts: join(dir, "Scripts"), luts: join(dir, "LUT") });

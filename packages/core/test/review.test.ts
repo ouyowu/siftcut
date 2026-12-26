@@ -260,6 +260,8 @@ describe("review on generated footage", () => {
     const { plan, context } = await loadReview(manifestPath);
     const line = reviewModel(plan, context).items.find((i) => i.state !== "drop" && i.sentenceIds.length)!;
     await saveReviewedPlan(manifestPath, applyEdit(plan, context, { op: "drop", key: line.key }));
+    // The review window still has the old plan when another editor has just saved.
+    await expect(saveReviewedPlan(manifestPath, plan, plan)).rejects.toThrow(/changed/);
     const { problems } = await checkCutPlan(manifestPath);
     expect(problems.filter((p) => p.code !== "missing_alternatives")).toEqual([]);
     const { timeline } = await exportCutPlan(manifestPath, { formats: ["fcpxml"], preview: false });

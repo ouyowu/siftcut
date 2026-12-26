@@ -7,6 +7,7 @@ export interface ProbeInfo {
   formatName: string;
   formatTags: Record<string, string>;
   video: {
+    durationSec?: number;
     codec: string;
     width: number;
     height: number;
@@ -26,6 +27,7 @@ export interface ProbeInfo {
 }
 
 interface RawStream {
+  duration?: string;
   codec_type: string;
   codec_name?: string;
   width?: number;
@@ -104,6 +106,7 @@ export async function probeMedia(file: string, tools: Pick<ToolPaths, "ffprobe">
 
     const rotation = v.side_data_list?.find((s) => typeof s.rotation === "number")?.rotation ?? Number(v.tags?.rotate ?? 0);
     video = {
+      ...(Number(v.duration) > 0 && { durationSec: Number(v.duration) }),
       codec: v.codec_name ?? "unknown",
       width: v.width ?? 0,
       height: v.height ?? 0,

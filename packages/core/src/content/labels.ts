@@ -33,6 +33,9 @@ export const CONTENT_LABELS: readonly ContentLabel[] = [
   L("night", "a night scene", "night", "夜景"),
   L("animals", "animals", "animals", "动物"),
   L("nature", "nature and trees", "nature", "自然"),
+  // Without it 512 of 816 frames of a snorkelling episode read as "the ground" or "only sky", with it 114 (2026-12-26);
+  // of 1,060 frames of a city trip one reads as under water.
+  L("underwater", "the underwater world", "underwater", "水下"),
 ];
 
 /** Shots nobody meant to take, or that cannot be used. Their summed probability is a frame's `unusable` score. */

@@ -224,7 +224,7 @@ describe("footageSignals on the generated fixtures", () => {
   it("switches to measured speech once every clip with audio has a transcript", () => {
     const withAudio = manifest.clips.filter((c) => c.status === "candidate" && c.audio && !c.flags.noAudio);
     const silentTranscripts = new Map<string, Transcript>(
-      withAudio.map((c) => [c.id, { schema: "siftcut.transcript", version: 1, revision: 2, clipId: c.id, model: "t", language: "en", vocabulary: null, discarded: null, sourceMtimeMs: 0, durationSec: c.durationSec, words: [], sentences: [] }]),
+      withAudio.map((c) => [c.id, { schema: "siftcut.transcript", version: 1, revision: 2, clipId: c.id, model: "t", language: "en", vocabulary: null, discarded: null, unheard: [], sourceMtimeMs: 0, durationSec: c.durationSec, words: [], sentences: [] }]),
     );
     const s = footageSignals(manifest, silentTranscripts);
     expect(s.speechSource).toBe("transcript");

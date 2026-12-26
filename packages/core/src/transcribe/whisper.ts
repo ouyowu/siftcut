@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolPaths } from "../tools.ts";
-import { run } from "../util/exec.ts";
+import { ExecError, run } from "../util/exec.ts";
 import { isLoopText } from "./hallucination.ts";
 import { encodeWavMono16 } from "./wav.ts";
 
@@ -101,7 +101,10 @@ const KNOWN_HALLUCINATIONS = [
   // Heard in the middle of a Japan travel vlog (REPORT-ZH-TRANSCRIBE): "中文字幕志愿者 杨栋梁".
   /(?:中文)?字幕志愿者[\s:：]*(?:杨栋梁|李宗盛)?/,
   // Japan footage, 2026-12-09 (SERIES-DATA): "中文字幕:CM 李宗盛", "中文字幕:王宏", "明镜需要您的支持 欢迎订阅明镜", "…优优独播".
-  /中文字幕\s*[:：]/, // the name after it is in the same phrase, which goes whole
+  /(?:中文)?字幕\s*[:：]/, // the name after it is in the same phrase, which goes whole
+  // Over water, 2026-12-26: "中文字幕 李宗盛", "字幕:CM", "作詞・作曲・編曲 初音ミク".
+  /中文字幕\s*李宗盛/,
+  /作[詞词]\s*・\s*作曲|初音ミク/,
   /明镜需要您的支持|欢迎订阅明镜/,
   /优优独播/,
 ];
@@ -150,6 +153,8 @@ export interface WhisperOptions {
   modelPath: string;
   language: string; // "en", "auto", "zh", ...
   threads?: number;
+  /** Normal backend only. CPU fallback uses four unless the user chose a thread count. */
+  defaultThreads?: number;
   /** Names, brands and jargon to bias recognition toward (whisper's initial prompt). */
   vocabulary?: string;
 }
@@ -174,12 +179,27 @@ export function whisperArgs(wavPath: string, outBase: string, o: WhisperOptions)
   return args;
 }
 
+// Some Mac sessions expose a GPU but ggml aborts while allocating its backend buffer.
+const cpuOnly = new Set<string>();
+async function invokeWhisper(cmd: string, o: WhisperOptions, args: (options: WhisperOptions) => string[]) {
+  const cpu = () => run(cmd, ["-ng", ...args(o)]);
+  if (cpuOnly.has(cmd)) return cpu();
+  try {
+    return await run(cmd, args({ ...o, threads: o.threads ?? o.defaultThreads }));
+  } catch (error) {
+    if (!(error instanceof ExecError) || !error.result.stderr.includes("GGML_ASSERT(buffer) failed")) throw error;
+    const result = await cpu();
+    cpuOnly.add(cmd);
+    return result;
+  }
+}
+
 /** Run whisper.cpp on a 16 kHz mono WAV and return word-level timings. */
 export async function runWhisper(wavPath: string, tools: Pick<ToolPaths, "whisper">, o: WhisperOptions): Promise<Word[]> {
   const dir = await mkdtemp(join(tmpdir(), "siftcut-whisper-"));
   try {
     const base = join(dir, "out");
-    await run(tools.whisper, whisperArgs(wavPath, base, o));
+    await invokeWhisper(tools.whisper, o, (opts) => whisperArgs(wavPath, base, opts));
     return parseWhisperWords(JSON.parse(await readFile(`${base}.json`, "utf8")) as WhisperJson);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -209,7 +229,7 @@ export async function hearParts(
       await writeFile(`${bases[i]}.wav`, encodeWavMono16(samples, audio.sampleRate));
     }
     const files = bases.flatMap((b) => ["-f", `${b}.wav`, "-of", b]);
-    await run(tools.whisper, ["-m", o.modelPath, ...files, "-l", o.language, "-t", String(o.threads ?? 4), "-oj", "-np"]);
+    await invokeWhisper(tools.whisper, o, ({ threads }) => ["-m", o.modelPath, ...files, "-l", o.language, "-t", String(threads ?? 4), "-oj", "-np"]);
     return await Promise.all(
       bases.map(async (b) => ((JSON.parse(await readFile(`${b}.json`, "utf8")) as WhisperJson).transcription ?? []).map((s) => s.text?.trim() ?? "").reduce(joinText, "")),
     );

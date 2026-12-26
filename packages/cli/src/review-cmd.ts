@@ -1,3 +1,4 @@
+import { generatedFile } from "./generated-file.ts";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -28,14 +29,19 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
     media: Object.fromEntries([...files.keys()].map((id) => [id, `/media/${encodeURIComponent(id)}`])),
     canUndo: undo.length > 0,
   });
-  const change = async (next: CutPlan) => {
+  const change = async (next: CutPlan, original: CutPlan) => {
+    await saveReviewedPlan(manifestPath, next, original);
     state = { ...state, plan: next };
-    await saveReviewedPlan(manifestPath, next);
   };
 
   const port = Number(opts.port);
   const server = createServer(async (req, res) => {
     try {
+      const { host, origin } = req.headers;
+      if ((host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) ||
+          (origin !== undefined && origin !== `http://${host}`) ||
+          req.headers["sec-fetch-site"] === "cross-site")
+        return json(res, 403, { error: "Not allowed." });
       const url = new URL(req.url ?? "/", "http://localhost");
       if (req.method === "GET" && url.pathname === "/") return send(res, 200, "text/html; charset=utf-8", page);
       if (req.method === "GET" && url.pathname === "/api/review") {
@@ -48,26 +54,31 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
       if (req.method === "GET" && url.pathname.startsWith("/sheet/")) {
         const clip = state.context.manifest.clips.find((c) => c.id === decodeURIComponent(url.pathname.slice("/sheet/".length)));
         if (!clip?.contactSheet) return json(res, 404, { error: "No contact sheet for that clip." });
+        const file = await generatedFile(state.workDir, "contact", join(state.workDir, clip.contactSheet.file), ".jpg");
         res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store" });
-        return void createReadStream(join(state.workDir, clip.contactSheet.file)).pipe(res);
+        return void createReadStream(file).on("error", () => res.destroy()).pipe(res);
       }
       if (req.method === "GET" && url.pathname.startsWith("/media/")) {
         const file = files.get(decodeURIComponent(url.pathname.slice("/media/".length)));
-        return file ? media(req, res, file) : json(res, 404, { error: "No review copy of that clip." });
+        return file ? await media(req, res, await generatedFile(state.workDir, "review", file, ".mp4")) : json(res, 404, { error: "No review copy of that clip." });
       }
       if (req.method === "POST") {
         // Only this page may change the plan: other sites cannot send JSON here without a preflight we never answer.
-        if (!req.headers["content-type"]?.startsWith("application/json") || !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host ?? "")) return json(res, 403, { error: "Not allowed." });
+        if (req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") return json(res, 403, { error: "Not allowed." });
         const body = JSON.parse((await readBody(req)) || "{}");
         if (url.pathname === "/api/edit") {
-          const next = await editPlan(state.plan, state.context, state.workDir, body as ReviewEdit | WordsRequest);
-          undo.push(state.plan);
-          await change(next);
+          const original = state.plan;
+          const next = await editPlan(original, state.context, state.workDir, body as ReviewEdit | WordsRequest);
+          await change(next, original);
+          undo.push(original);
           return json(res, 200, await payload());
         }
         if (url.pathname === "/api/undo") {
-          const previous = undo.pop();
-          if (previous) await change(previous);
+          const previous = undo.at(-1);
+          if (previous) {
+            await change(previous, state.plan);
+            undo.pop();
+          }
           return json(res, 200, await payload());
         }
         if (url.pathname === "/api/export") {
@@ -110,7 +121,7 @@ async function media(req: IncomingMessage, res: ServerResponse, file: string) {
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
   if (!m || (!m[1] && !m[2])) {
     res.writeHead(200, { "content-type": "video/mp4", "content-length": size, "accept-ranges": "bytes" });
-    return void createReadStream(file).pipe(res);
+    return void createReadStream(file).on("error", () => res.destroy()).pipe(res);
   }
   const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
   const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
@@ -119,5 +130,5 @@ async function media(req: IncomingMessage, res: ServerResponse, file: string) {
     return void res.end();
   }
   res.writeHead(206, { "content-type": "video/mp4", "content-length": end - start + 1, "content-range": `bytes ${start}-${end}/${size}`, "accept-ranges": "bytes" });
-  createReadStream(file, { start, end }).pipe(res);
+  createReadStream(file, { start, end }).on("error", () => res.destroy()).pipe(res);
 }

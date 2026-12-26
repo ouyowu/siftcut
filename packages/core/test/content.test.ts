@@ -30,7 +30,7 @@ describe("unusable stretches", () => {
 });
 
 describe("stretches that are not upright", () => {
-  const at = (time: number, score: number, turn: 90 | 180 | 270 = 180) => ({ time, turned: { score, turn } });
+  const at = (time: number, score: number, turn: 90 | 180 | 270 = 180, underWater = 0.1) => ({ time, turned: { score, turn }, tags: [{ id: "underwater", score: underWater }] });
   it("run between the upright frames around them, and need three frames in a row", () => {
     // Clip 0066 of the island shoot, a worn camera: upright for a minute, then hanging, with one unsure frame between.
     const hung = [at(56.5, 0.08), at(61, 0.08), at(64.5, 0.86), at(68.5, 0.95), at(72.5, 0.96, 90), at(110, 0.98), at(111.5, 0.07), at(113, 0.98), at(115, 0.83), at(118, 0.12)];
@@ -38,6 +38,12 @@ describe("stretches that are not upright", () => {
     expect(turnedStretches([at(0.5, 0.97, 90), at(4, 0.97, 90), at(10.5, 0.97, 90)], 21)).toEqual([{ start: 0, end: 21, turn: 90 }]);
     // Two are not believed: a sign on a wall in Japan, upright, read as turned.
     expect(turnedStretches([at(0.5, 0.95, 90), at(3.5, 0.95, 90)], 5)).toEqual([]);
+  });
+
+  it("are not judged under water, where a turtle from above reads as turned", () => {
+    // Clip 0005 of the snorkelling trip, upright; clip 0010, a camera on its side half in the water.
+    expect(turnedStretches([at(47, 0.98, 90, 0.99), at(52, 0.98, 180, 0.78), at(59.5, 0.97, 180, 0.9)], 63)).toEqual([]);
+    expect(turnedStretches([at(3.5, 0.98, 270, 0.76), at(9, 0.98, 270, 0.54), at(15, 0.97, 270, 0.66), at(21, 0.97, 270, 0.37)], 29)).toEqual([{ start: 3.5, end: 29, turn: 270 }]);
   });
 });
 
@@ -54,6 +60,8 @@ describe("siftcut tag", () => {
   /** Stands in for CLIP: every frame after 2 s of a clip is "someone's back", the rest food. */
   const standIn = (calls: string[][]): ClipModel => ({
     embedText: async (texts) => texts.map(() => new Float32Array(4)),
+    // Asked again with other labels, every frame is under water.
+    probs: () => [Float32Array.from(ALL_LABELS, (l) => Number(l.id === "underwater")), Float32Array.of(1, 0, 0)],
     classify: async (paths) => {
       calls.push(paths);
       return paths.map((p) => {
@@ -98,6 +106,16 @@ describe("siftcut tag", () => {
     await tagContent(manifestPath, { model: standIn(calls) });
     expect(calls).toEqual([]);
     expect(await readFile(path, "utf8")).toBe(before);
+    // Tagged by a SiftCut with other labels: the labels are asked again about the stored vectors, not the pictures.
+    await writeFile(path, JSON.stringify({ ...content, labels: content.labels.filter((l) => l !== "underwater") }));
+    const { content: relabelled } = await tagContent(manifestPath, { model: standIn(calls) });
+    expect(calls).toEqual([]);
+    expect(relabelled.labels).toEqual(content.labels);
+    for (const [i, c] of relabelled.clips.entries()) {
+      expect(c).toMatchObject({ unusable: [], turned: content.clips[i]!.turned });
+      expect(c.frames.map((f) => [f.time, f.tags[0]!.id, f.embedding, f.turned])).toEqual(content.clips[i]!.frames.map((f) => [f.time, "underwater", f.embedding, f.turned]));
+    }
+    await writeFile(path, before);
 
     // Tags from before the orientation check: only that is added, CLIP is not asked again.
     const older = structuredClone(content);

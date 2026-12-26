@@ -72,7 +72,7 @@ export async function analyzeMedia(file: string, tools: Pick<ToolPaths, "ffmpeg"
     if (o.thumbDir) {
       const motion = `fps=${MOTION_FPS},scale=${MOTION_SIZE}:${MOTION_SIZE},format=gray`;
       args.push("-filter_complex", o.motionFile ? `[0:v:0]split[p][m];[p]${[...chain, fit(o.thumbSize)].join(",")}[thumbs];[m]${motion}[motion]` : `[0:v:0]${[...chain, fit(o.thumbSize)].join(",")}[thumbs]`);
-      args.push("-map", "[thumbs]", "-q:v", "4", "-start_number", "0", join(o.thumbDir, "%06d.jpg"));
+      args.push("-map", "[thumbs]", "-q:v", "4", "-start_number", "0", join(o.thumbDir.replaceAll("%", "%%"), "%06d.jpg"));
       if (o.motionFile) args.push("-map", "[motion]", "-f", "rawvideo", o.motionFile);
     } else {
       args.push("-map", "0:v:0", "-an", "-vf", chain.join(","), "-f", "null", "-");

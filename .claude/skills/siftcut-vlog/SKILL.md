@@ -47,12 +47,15 @@ their language (Chinese or English). Commands are `siftcut …` when installed, 
      `unusableStretches` as hints; confirm them by eye.
    - `save_clip_summary` per clip: tag every scene (framing, subject, action). Put misfires and lost focus in
      `dropped` with `badFootage: true`.
-   - `get_plan_material`, then `save_cut_plan` with `checkOnly` until it has no problems, then save. Keep stretches of
+   - `get_plan_material`, choose, then `look` at every stretch you chose by its times (four pictures of each): a long
+     clip's contact sheet hides a finger over the lens or five seconds of sky. Then `save_cut_plan` with `checkOnly` until it has no problems, then save. Keep stretches of
      picture with `start` / `end`, not only sentences; vary content and framing; open with the strongest shot; add
      `cutaways` (2–4 s) over any talking: they go on V2, picture only. For a talking vlog (a shopping guide, a
      walk-through): keep only lines that tell something (place, shop, what it sells, brands, prices, opinion), open
      with 6–8 `teaser: true` ranges under the song of `siftcut music` (~15 s), go place by place, each opening on a
-     shot of where we are, cover a third of the talking with cutaways, and end on the summary line plus a wide shot.
+     shot of where we are, cover a third of the talking with cutaways, and end on the summary line plus a wide shot. For a film led by its
+     pictures (under water, from the air): long `muted: true` + `ambient: true` stretches that last as long as
+     something happens in them; the music comes up by itself where nobody speaks for 20 s.
 7. **Export** — `siftcut export <folder>`: `timeline.fcpxml` (Resolve, Final Cut), `timeline.xml` (Premiere),
    `timeline.otio`, the rejects timeline, `decisions.md` and `preview.mp4`.
 8. **Check before handing over** — `get_seams` (MCP) shows every cut of `preview.mp4`, one row each (frames 5 and 1

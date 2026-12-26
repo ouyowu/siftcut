@@ -84,6 +84,10 @@ export const DirectionSchema = z.strictObject({
           .describe(
             "Picture only, anywhere in the cut (a start–end range without sentenceIds): its own sound left out, the music of music.json low under it. For B-roll between lines: a place's sign, the things in it, the walk in. Teaser shots are muted anyway.",
           ),
+        ambient: z
+          .boolean()
+          .optional()
+          .describe("On a muted or teaser shot: its own sound stays, low under the music, where it belongs to the place (water, waves, birds, a market). Not for wind, engines or talk."),
         alternatives: z
           .array(z.strictObject({ clipId: z.string(), sentenceIds: SentenceIds.min(1) }))
           .default([])
