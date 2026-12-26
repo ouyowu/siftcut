@@ -40,7 +40,7 @@ export function createMcpServer(): McpServer {
 
   server.registerTool(
     "get_catalog",
-    { description: "A whole footage folder before anything is cut, for sorting it into episodes: every clip in recording order with its length, time, first words (for a long clip also some from its middle, later) and place on the contact sheets. With sheet, that sheet as an image: 3 clips a row, 8 rows, three pictures per clip, left to right, top to bottom.", inputSchema: { footage, sheet: z.number().int().positive().optional().describe("Leave out for the list; then ask for each sheet.") }, annotations: readOnly },
+    { description: "A whole footage folder before anything is cut, for sorting it into episodes: every clip in recording order with its length, time, first words (for a long clip also some from its middle, later) and place on the contact sheets. With sheet, that sheet as an image: 3 clips a row, 8 rows, three pictures per clip, left to right, top to bottom.", inputSchema: z.strictObject({ footage, sheet: z.number().int().positive().optional().describe("Leave out for the list; then ask for each sheet.") }), annotations: readOnly },
     async (a) => {
       const catalog = await readCatalog(a.footage);
       if (a.sheet === undefined) return guided(SORTING, { sheets: catalog.sheets.length, clips: catalog.clips.map(({ file: _file, relPath: _rel, ...c }) => c) });
@@ -93,10 +93,10 @@ export function createMcpServer(): McpServer {
     "look",
     {
       description: `Look at stretches of clips before you use them: ${LOOK_TILES} pictures of each, from its first frame to its last, one stretch a row, ten rows a sheet, at most ${LOOK_MAX} stretches a call. A tile of a clip's contact sheet can stand for many seconds; this shows the ones you chose.`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         footage,
         stretches: z.array(z.strictObject({ clipId: z.string(), start: z.number().nonnegative().describe("Seconds in the clip."), end: z.number().positive() })).min(1).max(LOOK_MAX),
-      },
+      }),
       annotations: readOnly,
     },
     async (a) => {
@@ -219,7 +219,7 @@ export function createMcpServer(): McpServer {
     "get_montage",
     {
       description: "The montage in cut_plan.json: every shot in cut order (index, clip, times, place in the cut, framing and tags from the local model) and contact sheets of the cut as images (40 shots each, left to right, top to bottom; sheets[n].shots gives the first and last index). With candidates, that sheet of the usable shots not in the cut, in recording order: 3 candidates a row, 8 rows, three pictures each from its start to its end (the same one again where there are fewer; pictures gives their seconds in the clip). A candidate with a `doubt` is a last resort, on the last sheets: nearly black, a swinging camera, or a picture that may lie on its side.",
-      inputSchema: { footage, candidates: z.number().int().positive().optional().describe("A sheet of candidates, 1 to candidateSheets. Leave out for the cut itself.") },
+      inputSchema: z.strictObject({ footage, candidates: z.number().int().positive().optional().describe("A sheet of candidates, 1 to candidateSheets. Leave out for the cut itself.") }),
       annotations: { ...writes, idempotentHint: true, destructiveHint: false },
     },
     async (a) => {

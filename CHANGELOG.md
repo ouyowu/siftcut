@@ -3,6 +3,30 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.4 (2026-12-27)
+
+What a re-review of the second audit round had left open.
+
+- **Plans:** a save that is killed while it holds the lock no longer blocks every later save: a lock older than
+  30 seconds is taken over. In 0.1.3 the `cut_plan.json.lock` folder had to be removed by hand.
+- **Plans:** a first save puts the finished file in place whole. A copy that ran out of space used to leave half a
+  `cut_plan.json`, which blocked every later save. "Already exists" now names both ways to replace it: `--force`, and
+  `replace: true` from the AI director.
+- **Scan:** a problem with the file used to measure HDR footage (it is a link, or the disk is full) stops the scan.
+  It used to leave every HDR clip out of the manifest without saying so. `manifest.json` is written beside the old
+  one and then swapped in.
+- **Review page:** `review --port 80` accepts its own address with or without `:80`.
+- **Speech:** a sentence that talks about subtitles ("…中文字幕：第一步…") is kept. The made-up credit is dropped only
+  where a phrase begins with it.
+- **Export:** `--fps 15.0` is accepted; rates below 1 and above 240 are refused. Two touching stretches of one take
+  keep their own framing.
+- **MCP:** `get_catalog`, `get_montage` and `look` refuse a misspelt argument, like the tools that write.
+- **Messages:** which kind of link was refused; "regenerate" when a media folder is gone. A models folder pasted
+  with spaces around its path is read correctly.
+
+Known: when a dead lock is there and two programs save in the same instant, both can take it over. Not tried: an
+import of this build into an editor; the fallback for disks without hard links (exFAT) on a real disk.
+
 ## 0.1.3 (2026-12-27)
 
 A third audit round.

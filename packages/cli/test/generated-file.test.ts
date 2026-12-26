@@ -23,3 +23,16 @@ it("accepts aliases of the workspace but refuses linked outputs", async () => {
     await rm(dir, { recursive: true });
   }
 });
+
+it("asks to regenerate when the media folder itself is gone, not with a bare ENOENT", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "media-"));
+  try {
+    const work = join(dir, "work");
+    await mkdir(work);
+    await writeFile(join(work, "other.jpg"), "a");
+    await expect.soft(generatedFile(work, "contact", join(work, "other.jpg"), ".jpg")).rejects.toThrow(/regenerate/i);
+    await expect(generatedFile(join(dir, "gone"), "contact", join(work, "other.jpg"), ".jpg")).rejects.toThrow(/regenerate/i);
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});

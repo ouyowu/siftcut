@@ -1,13 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { createEditBrief } from "../src/presets/index.ts";
 import * as fs from "node:fs/promises";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { savePlan } from "../src/plan/save.ts";
 import type { CutPlan } from "../src/plan/schema.ts";
 vi.mock("node:fs/promises", async (original) => ({ ...await original<typeof import("node:fs/promises")>() }));
+vi.mock("node:fs", async (original) => ({ ...await original<typeof import("node:fs")>() }));
 
 it("never replaces an existing cut without a snapshot or forced backup", async () => {
   const dir = await mkdtemp(join(tmpdir(), "save-"));
@@ -79,3 +80,51 @@ it("admits only one of two processes editing the same snapshot", async () => {
     await rm(dir, { recursive: true });
   }
 });
+
+it("takes over a lock left by a save that died, and still honours a fresh one", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "save-lock-"));
+  const file = join(dir, "cut_plan.json");
+  const lock = file + ".lock";
+  try {
+    // A fresh lock is another program in the middle of its save: refuse, write nothing.
+    await mkdir(lock);
+    await expect(savePlan(file, {} as CutPlan, { backup: null })).rejects.toThrow(/Another save may be in progress/);
+    expect((await fs.readdir(dir)).sort()).toEqual(["cut_plan.json.lock"]);
+    // The same lock a minute later: its owner was killed while it held it. Saves must not stay refused for good.
+    const old = new Date(Date.now() - 60_000);
+    await utimes(lock, old, old);
+    await savePlan(file, {} as CutPlan, { backup: null });
+    expect((await fs.readdir(dir)).sort()).toEqual(["cut_plan.json"]);
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({});
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+it("names both ways to replace a cut that already exists, the command's and the AI director's", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "save-"));
+  const file = join(dir, "cut_plan.json");
+  try {
+    await writeFile(file, "mine");
+    await expect(savePlan(file, {} as CutPlan, { backup: null })).rejects.toThrow(/--force.*replace: true/s);
+    expect(await readFile(file, "utf8")).toBe("mine");
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+it("puts a first cut in place whole: a link to the finished file, never a copy that can stop half way", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "save-"));
+  const file = join(dir, "cut_plan.json");
+  const copy = vi.spyOn(await import("node:fs"), "copyFileSync");
+  try {
+    await savePlan(file, {} as CutPlan, { backup: null });
+    expect(copy).not.toHaveBeenCalled();
+    expect(await fs.readdir(dir)).toEqual(["cut_plan.json"]);
+    expect((await fs.stat(file)).nlink).toBe(1);
+  } finally {
+    copy.mockRestore();
+    await rm(dir, { recursive: true });
+  }
+});
+

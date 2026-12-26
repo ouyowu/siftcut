@@ -28,7 +28,9 @@ export function checkSiftcutHome(env: NodeJS.ProcessEnv = process.env): void {
 /** Generated files may be overwritten. A link could instead overwrite an original. */
 export function rejectLinkedOutput(file: string): void {
   const info = lstatSync(resolve(file), { throwIfNoEntry: false });
-  if (info?.isSymbolicLink() || (info?.isFile() && info.nlink > 1)) throw new Error(`Refusing to overwrite linked path ${file}. Choose a separate output folder or move the link aside.`);
+  if (info?.isSymbolicLink()) throw new Error(`Refusing to overwrite linked path ${file}: it is a symbolic link, so writing there would change the file it points to. Choose a separate output folder or move the link aside.`);
+  // A hard link shows no arrow in a listing: backups made with rsync --link-dest or cp -al are full of them.
+  if (info?.isFile() && info.nlink > 1) throw new Error(`Refusing to overwrite linked path ${file}: it is a hard link (the same file has ${info.nlink} names, as in a backup made with hard links), so writing here would change the other copies too. Choose a separate output folder or move this file aside.`);
 }
 
 /** Work folder for a footage folder. The hash keeps two folders with the same name apart. */
@@ -45,7 +47,7 @@ export function projectName(footageDir: string): string {
 }
 
 export function defaultModelsDir(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.SIFTCUT_MODELS_DIR?.trim()) return resolve(env.SIFTCUT_MODELS_DIR);
+  if (env.SIFTCUT_MODELS_DIR?.trim()) return resolve(env.SIFTCUT_MODELS_DIR.trim());
   const home = siftcutHome(env);
   return home ? join(resolve(home), "models") : join(homedir(), ".cache", "siftcut", "models");
 }

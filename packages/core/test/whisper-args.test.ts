@@ -38,6 +38,13 @@ it.each(["（笑）今天出发（掌声）", "[笑]今天出发[掌声]", "(lau
   expect(parseWhisperWords({ transcription: [{ text, offsets: { from: 0, to: 2000 } }] })[0]?.text).toBe("今天出发");
 });
 
+it("drops a subtitle credit whisper made up, not a sentence that talks about subtitles", () => {
+  const heard = (text: string) => parseWhisperWords({ transcription: [{ text, offsets: { from: 0, to: 2000 } }] }).map((w) => w.text);
+  expect.soft(heard("今天教大家做中文字幕：第一步打开达芬奇")).toEqual(["今天教大家做中文字幕：第一步打开达芬奇"]);
+  expect.soft(heard("这一期的字幕: 我自己打的")).toEqual(["这一期的字幕: 我自己打的"]);
+  for (const made of ["中文字幕:CM 李宗盛", "字幕:CM", "中文字幕：王宏", " 字幕: 李宗盛"]) expect.soft(heard(made), made).toEqual([]);
+});
+
 it("skips empty batches, passes vocabulary and removes invented words from parts", async () => {
   const audio = { samples: new Float32Array(16000), sampleRate: 16000 };
   const opts = { modelPath: "test", language: "zh", vocabulary: "浪中岛" };

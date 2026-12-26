@@ -37,3 +37,10 @@ it("distinguishes titles whose text maps to the same file", () => {
 it("rejects rates which round to zero frames per second before writing timecodes", () => {
   expect(() => formatTimecode(1n, parseFps("1/10"), false)).toThrow(/frame rate/);
 });
+
+it("takes a frame rate a timeline can have and no other", () => {
+  expect.soft(parseFps("15.0")).toEqual(rat(15n));
+  expect.soft(parseFps("12")).toEqual(rat(12n));
+  expect.soft(parseFps("29.97")).toEqual(rat(30000n, 1001n));
+  for (const bad of ["1/2", "0.5", "1000000", "241", "0", "-25", "abc"]) expect.soft(() => parseFps(bad), bad).toThrow(/frame rate/);
+});

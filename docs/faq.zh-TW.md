@@ -10,8 +10,8 @@ English: [faq.md](faq.md)
   pnpm）。兩種裝法都在 README 的 [Install](../README.md#install)。
 - `pnpm install` 結尾會出現「Ignored build scripts: esbuild, onnxruntime-node, protobufjs」，不用理它。
   onnxruntime-node 的腳本只會去抓 SiftCut 用不到的 GPU（CUDA）函式庫；另外兩個不跑腳本也能用。
-- `siftcut: command not found`：在資料夾裡，指令是 `pnpm siftcut …`。想在任何地方直接打 `siftcut`，
-  照 README 的 Install 一節加一次別名。
+- `siftcut: command not found`：用套件裝的話，表示 `npm install -g` 那一行沒有跑完，再貼一次並看它最後幾行。
+  從原始碼裝的話，在資料夾裡指令是 `pnpm siftcut …`；想在任何地方直接打 `siftcut`，照 README 的 Install 一節加一次別名。
 - Linux：自行安裝 Node.js 20+、pnpm 和 ffmpeg。每次修改都會在這樣的環境（Ubuntu、x64、Node 20）上通過整套測試，
   但轉錄測試和真實標籤模型的測試會被略過。要處理語音，執行 `./scripts/install-whisper.sh`：它會從原始碼編譯
   whisper.cpp，執行前要先裝好 `cmake`、C++ 編譯器（`c++`）、`curl` 和 `tar`；少一個就會停下來並顯示
@@ -37,7 +37,7 @@ English: [faq.md](faq.md)
 |---|---|---|
 | 橫式混剪 | CLIP、判斷畫面有沒有擺正的模型、節拍模型 | 252 MB |
 | 直式或方形混剪 | 找出每個鏡頭主體的模型 | 再多 41 MB |
-| 中文語音 | whisper `large-v3-turbo-q5_0` 和人聲偵測模型 | 再多 563 MB |
+| 中文語音 | whisper `large-v3-turbo-q5_0` 和人聲偵測模型 | 再多約 575 MB |
 | 英文語音 | whisper `base.en`（README 的表格寫 148 MB） | 寫本頁時沒有下載 |
 
 - 連不上、或連續 30 秒低於 1 kB/s 的下載會重試（三次），之後失敗並顯示 `Could not download …` 或
@@ -104,3 +104,17 @@ Resolve 不讀 FCPXML 裡的標記。可以用上面的 **SiftCut import**（它
   並把這些送到它所使用的服務。跑過 `siftcut review` 之後，它還會拿到每段素材那個 540p 小副本的**路徑**；
   能看影片的 AI 工具可能會打開它。你的原始檔永遠不會交給它。見 [mcp.md 的「Privacy」](mcp.md)。
 - 想要完全不送任何東西給 AI 服務，就不要用 MCP：談話影片用 `siftcut plan`，混剪用 `siftcut go --music`。
+
+## 10. 最後出現「exit code 2」
+
+素材不夠填滿你要的長度。`go` 還是把能剪的剪出來，時間線和 `preview.mp4` 都寫好了，並且會說明：
+`preflight: draft (exit code 2): 1 gap open in cut_plan.json`，接著是
+`[short_of_target] Draft written (exit code 2). The cut is … s, shorter than the … s target.`
+這裡的「gap」指的是結尾少掉的長度，不是時間線中間有空洞：時間線只是比較短。先看預覽，再加素材，或把 `--length` 改短。
+從原始碼執行時，pnpm 還會多一行 `ELIFECYCLE Command failed with exit code 2.`。
+
+## 11. 怎麼看版本，怎麼移除？
+
+`siftcut --version` 會顯示版本。用套件裝的話，移除指令是 `npm uninstall -g siftcut`。SiftCut 寫出的東西還會留著：
+模型（`~/.cache/siftcut/models`，或 `SIFTCUT_HOME` 裡的 `models` 資料夾）和分析結果（每個素材資料夾裡的 `.siftcut`，
+或 `SIFTCUT_HOME`）。想把空間拿回來，在 Finder 裡把這些資料夾刪掉即可。你的素材不在這些資料夾裡。

@@ -107,6 +107,10 @@ describe("siftcut --mcp", () => {
     const original = await readFile(join(workDir, "cut_plan.json"), "utf8");
     const typo = await call("edit_cut", { edits: [{ op: "ok", key: marked.key }], check_only: true });
     expect.soft(typo.isError).toBe(true);
+    // A misspelt optional argument is an error everywhere, also on the tools that only read: left out silently,
+    // get_catalog would list everything again and get_montage would draw every sheet.
+    for (const [tool, args] of [["get_catalog", { page: 1 }], ["get_montage", { sheet: 1 }], ["look", { stretches: [{ clipId: "clip1_2398", start: 0, end: 1 }], extra: 1 }]] as const)
+      expect.soft(await call(tool, args), tool).toMatchObject({ isError: true, text: expect.stringMatching(/Unrecognized key/) });
     expect(await readFile(join(workDir, "cut_plan.json"), "utf8")).toBe(original);
     const bad = await call("edit_cut", { edits: [{ op: "ok", key: marked.key }, { op: "move", key: marked.key, after: "nope" }] });
     expect(bad).toMatchObject({ isError: true, text: expect.stringContaining("edits[1]") });

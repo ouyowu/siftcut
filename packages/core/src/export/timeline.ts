@@ -148,11 +148,17 @@ export interface Timeline {
 
 /** "30000/1001", "25", or the usual decimals such as 23.976, 29.97 and 59.94. */
 export function parseFps(s: string): Rational {
+  const wrong = () => new Error(`"${s}" is not a frame rate; use for example 29.97, 25 or 30000/1001`);
+  // Below one frame a second the timecode counts wrong; above 240 it is a mistyped number (probe.ts doubts those too).
   const exact = parseRational(s);
-  if (exact && exact.num > 0n && secondsToFrames(rat(1), exact) > 0n) return exact;
+  if (exact) {
+    if (toNumber(exact) < 1 || toNumber(exact) > 240) throw wrong();
+    return exact;
+  }
   const n = Number(s);
+  if (Number.isInteger(n) && n >= 1 && n <= 240) return rat(BigInt(n)); // "15.0"
   const standard = nearestStandardRate(n);
-  if (!(n > 0) || Math.abs(toNumber(standard) - n) > 0.02) throw new Error(`"${s}" is not a frame rate; use for example 29.97, 25 or 30000/1001`);
+  if (!(n > 0) || Math.abs(toNumber(standard) - n) > 0.02) throw wrong();
   return standard;
 }
 
@@ -248,7 +254,7 @@ export function buildTimeline(
   const groups: CutSegment[][] = [];
   for (const s of plan.segments) {
     const last = groups.at(-1)?.at(-1);
-    if (last && last.clipId === s.clipId && last.end === s.start && !last.muted === !s.muted && !last.ambient === !s.ambient && !s.transition && last.motion === s.motion) groups.at(-1)!.push(s);
+    if (last && last.clipId === s.clipId && last.end === s.start && !last.muted === !s.muted && !last.ambient === !s.ambient && !s.transition && last.motion === s.motion && last.frameX === s.frameX && last.fit === s.fit) groups.at(-1)!.push(s);
     else groups.push([s]);
   }
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, symlink, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -63,6 +63,33 @@ describe("scan safeguards", () => {
     await symlink(file, join(out, "audio", "clip.wav"));
     await expect(scanFolder(src, { workDir: out })).rejects.toThrow(/clip.wav/);
     expect(readFileSync(file, "utf8")).toBe("only copy");
+  });
+
+  it("stops when the HDR measuring LUT is a link, instead of leaving the HDR clips out", async () => {
+    const src = join(workDir, "hdr-trip");
+    const out = join(workDir, "hdr-out");
+    await mkdir(src);
+    await mkdir(join(out, "luts"), { recursive: true });
+    await copyFile(join(FOOTAGE_DIR, "clip1_2398.mp4"), join(src, "sdr.mp4"));
+    await copyFile(join(FOOTAGE_DIR, "clip16_hlg.mp4"), join(src, "hlg.mp4"));
+    const file = join(src, "mine.cube");
+    writeFileSync(file, "only copy");
+    await symlink(file, join(out, "luts", "measure_hlg_legal.cube"));
+    await expect(scanFolder(src, { workDir: out })).rejects.toThrow(/measure_hlg_legal\.cube/);
+    expect(readFileSync(file, "utf8")).toBe("only copy");
+  });
+
+  it("replaces the manifest whole on a second scan, never writing into the one that is there", async () => {
+    const src = join(workDir, "twice-trip");
+    const out = join(workDir, "twice-out");
+    await mkdir(src);
+    await copyFile(join(FOOTAGE_DIR, "clip1_2398.mp4"), join(src, "a.mp4"));
+    const { manifestPath } = await scanFolder(src, { workDir: out });
+    const first = statSync(manifestPath).ino;
+    await scanFolder(src, { workDir: out });
+    // A new file renamed over the old one: a scan that stops while writing leaves the old manifest as it was.
+    expect.soft(statSync(manifestPath).ino).not.toBe(first);
+    expect(readdirSync(out).filter((n) => n.endsWith(".tmp"))).toEqual([]);
   });
 
   it("does not clear a footage subfolder when the frame cache is linked to it", async () => {

@@ -135,6 +135,8 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
       clip = await scanOne(f, id, { workDir, settings, tools, fixVfr: !!opts.fixVfr, lutFor }).catch((e: NodeJS.ErrnoException) => {
         if (e.code === "ENOENT" && e.syscall?.startsWith("spawn "))
           throw new Error(`Cannot start ${e.path}. Run \`siftcut doctor\` and install the missing tool.`);
+        // Not this clip's fault: left as a warning, every HDR clip would quietly be missing from the manifest.
+        if (e.code === "ENOSPC" || /^Refusing to overwrite linked path/.test(e.message)) throw e;
         warnings.push({ code: "probe_failed", message: e.message.split("\n")[0] ?? e.message, clip: f.relPath });
         emit({ type: "warning", code: "probe_failed", message: e.message, item: f.relPath });
         return null;
@@ -162,7 +164,15 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
     warnings: warnings.sort((a, b) => naturalCompare(a.clip ?? "", b.clip ?? "") || a.code.localeCompare(b.code)),
   });
   if (!manifest.clips.length) throw new Error(`No readable clips in ${dir}. ${warnings[0]?.message ?? "Check the video files and run siftcut doctor."}`);
-  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  // Beside the old one, then renamed over it: a scan that stops while writing must not leave half a manifest
+  // (the old one holds the links to transcripts).
+  const staged = `${manifestPath}.${process.pid}.tmp`;
+  try {
+    await writeFile(staged, `${JSON.stringify(manifest, null, 2)}\n`);
+    await rename(staged, manifestPath);
+  } finally {
+    await rm(staged, { force: true });
+  }
   emit({ type: "stage", stage: "done", message: manifestPath });
   return { manifest, manifestPath, reused };
 }

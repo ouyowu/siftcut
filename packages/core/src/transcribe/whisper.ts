@@ -94,6 +94,8 @@ export function dropSoundTags(words: Word[]): Word[] {
  * Heard with large-v3-turbo: "优优独播剧场——YoYo Television Series Exclusive" (a test tone) and "中文字幕志愿者 杨栋梁"
  * (real footage). The others are widely reported by whisper users (not reproduced here).
  */
+/** A credit only where a phrase begins with it: someone who says "今天教大家做中文字幕：第一步…" is talking about subtitles. */
+const SUBTITLE_CREDIT = /(?:中文)?字幕\s*[:：]/;
 const KNOWN_HALLUCINATIONS = [
   /(?:优优独播剧场|中文字幕)?[\s—–-]*yoyo\s*television\s*series\s*exclusive|优优独播剧场/i,
   /(?:字幕由|小编字幕由)?\s*amara\s*\.?\s*org\s*(?:社区提供|社區提供)?/i,
@@ -102,7 +104,7 @@ const KNOWN_HALLUCINATIONS = [
   // Heard in the middle of a Japan travel vlog (REPORT-ZH-TRANSCRIBE): "中文字幕志愿者 杨栋梁".
   /(?:中文)?字幕志愿者[\s:：]*(?:杨栋梁|李宗盛)?/,
   // Japan footage, 2026-12-09 (SERIES-DATA): "中文字幕:CM 李宗盛", "中文字幕:王宏", "明镜需要您的支持 欢迎订阅明镜", "…优优独播".
-  /(?:中文)?字幕\s*[:：]/, // the name after it is in the same phrase, which goes whole
+  SUBTITLE_CREDIT, // the name after it is in the same phrase, which goes whole
   // Over water, 2026-12-26: "中文字幕 李宗盛", "字幕:CM", "作詞・作曲・編曲 初音ミク".
   /中文字幕\s*李宗盛/,
   /作[詞词]\s*・\s*作曲|初音ミク/,
@@ -123,7 +125,10 @@ export function dropKnownHallucinations(words: Word[]): Word[] {
   });
   const drop = new Set<number>();
   for (const re of KNOWN_HALLUCINATIONS)
-    for (const m of text.matchAll(new RegExp(re.source, `${re.flags.replace("g", "")}g`))) for (let k = m.index; k < m.index + m[0].length; k++) drop.add(at[k]!);
+    for (const m of text.matchAll(new RegExp(re.source, `${re.flags.replace("g", "")}g`))) {
+      if (re === SUBTITLE_CREDIT && m.index > 0 && at[m.index - 1] === at[m.index]) continue;
+      for (let k = m.index; k < m.index + m[0].length; k++) drop.add(at[k]!);
+    }
   return drop.size ? words.filter((_, i) => !drop.has(i)) : words;
 }
 

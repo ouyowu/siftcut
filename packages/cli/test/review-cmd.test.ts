@@ -52,6 +52,17 @@ it.each([["0", "localhost:9876"], ["80", "127.0.0.1"]])("uses the bound port for
   expect(await status("GET", { host, origin: "http://" + host })).toBe(200);
   expect(await status("GET", { host: "localhost:4600" })).toBe(403);
 });
+it("on port 80 takes the address it prints, with or without the :80", async () => {
+  await reviewCommand("manifest.json", { port: "80", open: false });
+  for (const host of ["127.0.0.1:80", "localhost:80", "127.0.0.1", "localhost"]) {
+    expect(await status("GET", { host }), host).toBe(200);
+    expect(await status("POST", { host, origin: "http://" + host }), host).toBe(200);
+  }
+  // A browser leaves the default port out of Origin even when the address bar had it.
+  expect(await status("POST", { host: "127.0.0.1:80", origin: "http://127.0.0.1" })).toBe(200);
+  expect(await status("POST", { host: "127.0.0.1:80", origin: "http://localhost" })).toBe(403);
+  expect(await status("GET", { host: "127.0.0.1:8080" })).toBe(403);
+});
 it.each(["-1", "65536", "abc", "0.5"])("rejects port %s before preparing copies", async (port) => {
   await expect(reviewCommand("manifest.json", { port, open: false })).rejects.toThrow(/--port/);
 });

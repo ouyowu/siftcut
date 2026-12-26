@@ -174,7 +174,7 @@ export interface TranscribeOptions {
 }
 
 /**
- * English: base.en, as before. Any other language: large-v3-turbo (q5_0, 547 MB). On 34 s of spontaneous Mandarin
+ * English: base.en, as before. Any other language: large-v3-turbo (q5_0, 574 MB). On 34 s of spontaneous Mandarin
  * (MInDS-14 zh-CN) "small" heard 账户余额 as 账户娱乐 every time; turbo got every line right, fillers included.
  */
 export const defaultModel = (language: string) => (language === "en" ? "base.en" : "large-v3-turbo-q5_0");

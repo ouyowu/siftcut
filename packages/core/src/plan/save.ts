@@ -1,7 +1,37 @@
 import { randomUUID } from "node:crypto";
-import { constants, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
+import { constants, copyFileSync, linkSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { CutPlanSchema, type CutPlan } from "./schema.ts";
+
+/** What the lock guards is synchronous and takes milliseconds, so a lock this old was left by a save that was killed
+ * while it held it. Without this every later save would be refused until someone removed the folder by hand. */
+const LOCK_STALE_MS = 30_000;
+
+/** Takes the lock, or says why not. A stale lock is moved aside first: a rename is atomic, so of two programs that
+ * find the same stale lock only one takes it over. */
+function lockPlan(lock: string) {
+  const busy = () => new Error(`Another save may be in progress. No changes written. Reload the cut and retry. If all writers have stopped, remove the stale lock at ${lock}.`);
+  try {
+    return mkdirSync(lock);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  let age: number;
+  try {
+    age = Date.now() - statSync(lock).mtimeMs;
+  } catch {
+    throw busy(); // released or taken over between the two calls: the caller reloads and retries
+  }
+  if (age < LOCK_STALE_MS) throw busy();
+  const aside = `${lock}.${randomUUID()}.stale`;
+  try {
+    renameSync(lock, aside);
+    rmdirSync(aside);
+    mkdirSync(lock);
+  } catch {
+    throw busy();
+  }
+}
 
 /** New plans must still be new after analysis. Stage replacements beside the plan so interrupted
  * writes and linked backups cannot truncate an existing file. */
@@ -14,20 +44,24 @@ export async function savePlan(path: string, plan: CutPlan, mode: { backup: stri
   try {
     await writeFile(tmp, text, { flag: "wx" });
     // Even synchronous reads and renames can interleave across review and MCP processes.
-    try {
-      mkdirSync(lock);
-      locked = true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      throw new Error(`Another save may be in progress. No changes written. Reload the cut and retry. If all writers have stopped, remove the stale lock at ${lock}.`);
-    }
+    lockPlan(lock);
+    locked = true;
     if ("backup" in mode && !mode.backup) {
+      const exists = () => new Error("cut_plan.json already exists. Reload it, or back it up and replace it: --force on the command line, replace: true from the AI director.");
       try {
-        copyFileSync(tmp, path, constants.COPYFILE_EXCL);
+        // A link appears whole or not at all; a copy that runs out of space leaves half a plan that blocks every later save.
+        linkSync(tmp, path);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "EEXIST")
-          throw new Error("cut_plan.json already exists. Reload it or use --force to back it up and replace it.");
-        throw error;
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "EEXIST") throw exists();
+        if (code !== "EXDEV" && code !== "EPERM" && code !== "ENOTSUP" && code !== "ENOSYS") throw error;
+        try { // disks without hard links (exFAT, some network shares)
+          copyFileSync(tmp, path, constants.COPYFILE_EXCL);
+        } catch (copyError) {
+          if ((copyError as NodeJS.ErrnoException).code === "EEXIST") throw exists();
+          rmSync(path, { force: true });
+          throw copyError;
+        }
       }
       return;
     }
@@ -47,13 +81,13 @@ export async function savePlan(path: string, plan: CutPlan, mode: { backup: stri
         copyFileSync(path, copy, constants.COPYFILE_EXCL);
         renameSync(copy, mode.backup);
       } catch (error) {
-        await rm(copy, { force: true });
+        rmSync(copy, { force: true }); // no await while the lock is held
         throw error;
       }
     }
     renameSync(tmp, path);
   } finally {
-    if (locked) rmdirSync(lock);
+    if (locked) rmSync(lock, { recursive: true, force: true });
     await rm(tmp, { force: true });
   }
 }

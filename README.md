@@ -15,7 +15,7 @@ Never used Terminal? [Getting started](docs/getting-started.md#1-install-once) t
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.3/siftcut-0.1.3.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.4/siftcut-0.1.4.tgz
 siftcut doctor
 ```
 
@@ -43,8 +43,10 @@ a C++ compiler, `curl` and `tar` installed first (it stops with `Missing require
 put the `whisper-cli` it built on your `PATH` or name it in `SIFTCUT_WHISPER`; the script prints the line to use.
 **Nobody has run that script, or transcribed anything, on Linux yet.**
 
-Inside this folder every command is `pnpm siftcut …`. To type just `siftcut …` from anywhere, as the rest of this page
-does, run this once, still in the folder (zsh, the Mac's default; for bash use `~/.bashrc`):
+**Only if you installed from source** (after the package install above, skip this: `siftcut` already works, and these
+two lines would point it at a folder that is not there). Inside the `siftcut` folder every command is
+`pnpm siftcut …`. To type just `siftcut …` from anywhere, as the rest of this page does, run this once, still in the
+folder (zsh, the Mac's default; for bash use `~/.bashrc`):
 
 ```sh
 echo "alias siftcut='\"$PWD/node_modules/.bin/tsx\" \"$PWD/packages/cli/src/index.ts\"'" >> ~/.zshrc
@@ -63,13 +65,14 @@ these two; dragging one from Finder into the Terminal window types its path:
 siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 ```
 
-Add `--aspect 9:16` for a vertical cut, `--lang zh` for messages in Chinese. At the end it lists the files: watch
+The first run downloads its models (about 250 MB) and shows no progress, so it can look stuck for a few minutes.
+Several songs go after one `--music`: `--music one.mp3 two.mp3`. Add `--aspect 9:16` for a vertical cut, `--lang zh` for messages in Chinese. At the end it lists the files: watch
 `preview.mp4`, then open `timeline.fcpxml` in your editor ([how](#7-export-and-open-in-your-editor)). What each file
 is for: [What you get](#what-you-get); what has and has not been tried in each editor: [Status](#status).
 
 If the footage cannot fill the length you asked for, `go` still makes the cut it can, the timelines and `preview.mp4`,
-and then ends with exit code 2: it prints `gap [short_of_target]` with the seconds it reached and
-`preflight: draft (exit code 2)`, and `pnpm siftcut` adds `ELIFECYCLE Command failed with exit code 2.` Nothing is
+and then ends with exit code 2: it prints `preflight: draft (exit code 2)` and a line beginning `[short_of_target]`
+with the seconds it reached; run from source, `pnpm siftcut` adds `ELIFECYCLE Command failed with exit code 2.` Nothing is
 broken: watch the preview, then add footage or ask for a shorter `--length`.
 
 A talking video (add `-l zh` when the speech is Mandarin; `--lang zh` only changes the language of the questions and
@@ -139,7 +142,7 @@ look like a stop:
 
 | Model | For | Size |
 |---|---|---|
-| whisper `base.en` / `large-v3-turbo-q5_0` | English / Mandarin speech (`transcribe`) | 148 MB / 547 MB |
+| whisper `base.en` / `large-v3-turbo-q5_0` | English / Mandarin speech (`transcribe`) | 148 MB / 574 MB |
 | Silero VAD (MIT) | where a voice is heard (`transcribe`, `catalog`) | 2 MB |
 | CLIP ViT-B/32, 8-bit | what each shot shows, unusable stretches (`tag`) | ~150 MB |
 | deep-image-orientation-detection (MIT) | shots on their side or upside down (`tag`) | 80 MB |
@@ -270,7 +273,7 @@ siftcut transcribe ~/Footage/tripod-video
 ```
 
 Word-level transcription with whisper.cpp (model `base.en`, downloaded on first use; `--model small.en` is slower and
-usually more accurate). For Mandarin, add `--language zh`: it uses `large-v3-turbo-q5_0` (547 MB; small models got much
+usually more accurate). For Mandarin, add `--language zh`: it uses `large-v3-turbo-q5_0` (574 MB, which tools that count in 1,024s show as 547; small models got much
 spontaneous Chinese wrong), which is slower, roughly real time on 4 CPU cores in our test. Other languages
 (`--language ja`, `auto`, …) use the same model but are untested. Each sentence gets cut points snapped to the real start and end of speech. If whisper spells a
 name wrong, run it again with `--vocab "Manfrotto, Osmo Pocket 3"` (`brief` suggests the command with your names). Keep

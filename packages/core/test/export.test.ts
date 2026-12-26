@@ -111,6 +111,14 @@ const PROJECT = (aspect: CutPlan["params"]["aspect"] = "16:9") =>
     seg("phone", 19.98, 20),
   ]);
 
+it("keeps two framings of one take apart, though the second begins where the first ends", () => {
+  const two = (a: Partial<CutSegment>, b: Partial<CutSegment>) => buildTimeline(planWith("9:16", [seg("film", 1, 3, a), seg("film", 3, 5, b)]), MEDIA, { name: "t" }).pieces;
+  expect.soft(two({}, {})).toHaveLength(1);
+  expect.soft(two({ frameX: 0.2 }, { frameX: 0.2 })).toHaveLength(1);
+  expect.soft(two({ frameX: 0.2 }, { frameX: 0.8 }).map((p) => p.frameX)).toEqual([0.2, 0.8]);
+  expect(two({}, { fit: "blur" })).toHaveLength(2);
+});
+
 it("keeps invalid XML characters out of editor exports while preserving emoji", () => {
   const t = buildTimeline(PROJECT(), MEDIA, { name: "trip\uffff 🌴" });
   for (const xml of [toFcpxml(t), toXmeml(t)]) {

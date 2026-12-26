@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { symlink, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { link, symlink, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -102,4 +102,21 @@ it("resolves explicit model folders and ignores a blank override", () => {
 it("keeps distinct review copies for hand-edited ids", () => {
   expect(reviewCopyPath(".", "海")).not.toBe(reviewCopyPath(".", "山"));
   expect(reviewCopyPath(".", "a b")).not.toBe(reviewCopyPath(".", "a_b"));
+});
+
+it("reads a models folder pasted with spaces around it", () => {
+  expect(defaultModelsDir({ SIFTCUT_MODELS_DIR: " /m " })).toBe("/m");
+});
+
+it("says which kind of link it will not overwrite: a hard link shows no arrow in a file listing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "siftcut-links-"));
+  try {
+    await writeFile(join(dir, "a"), "a");
+    await link(join(dir, "a"), join(dir, "hard"));
+    await symlink(join(dir, "a"), join(dir, "soft"));
+    expect.soft(() => rejectLinkedOutput(join(dir, "hard"))).toThrow(/hard link.*2 names.*choose/is);
+    expect(() => rejectLinkedOutput(join(dir, "soft"))).toThrow(/symbolic link.*choose/is);
+  } finally {
+    await rm(dir, { recursive: true });
+  }
 });

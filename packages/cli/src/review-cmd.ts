@@ -46,9 +46,10 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
     let release: (() => void) | undefined;
     try {
       const { host, origin } = req.headers;
-      const suffix = port === 80 ? "" : `:${port}`;
-      if ((host !== `127.0.0.1${suffix}` && host !== `localhost${suffix}`) ||
-          (origin !== undefined && origin !== `http://${host}`) ||
+      // Port 80 is the one a browser may leave out: the address printed below has it, Host and Origin may not.
+      const name = port === 80 ? host?.replace(/:80$/, "") : host?.endsWith(`:${port}`) ? host.slice(0, -`:${port}`.length) : undefined;
+      if ((name !== "127.0.0.1" && name !== "localhost") ||
+          (origin !== undefined && origin !== `http://${host}` && !(port === 80 && origin === `http://${name}`)) ||
           req.headers["sec-fetch-site"] === "cross-site")
         return json(res, 403, { error: "Not allowed." });
       const url = new URL(req.url ?? "/", "http://localhost");

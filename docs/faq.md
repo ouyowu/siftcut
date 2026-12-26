@@ -11,8 +11,9 @@ Step by step, with the output of each command: [getting-started.md](getting-star
   [Install](../README.md#install).
 - `pnpm install` ends with "Ignored build scripts: esbuild, onnxruntime-node, protobufjs". Leave it. onnxruntime-node's
   script only fetches GPU (CUDA) libraries SiftCut does not use; the other two work without theirs.
-- `siftcut: command not found`: inside the folder the command is `pnpm siftcut …`. To type `siftcut` anywhere, add
-  the alias from the README's Install section once.
+- `siftcut: command not found`: if you installed the package, the `npm install -g` line did not finish; paste it again
+  and read its last lines. If you installed from source, the command inside the folder is `pnpm siftcut …`; to type
+  `siftcut` anywhere, add the alias from the README's Install section once.
 - Linux: install Node.js 20+, pnpm and ffmpeg your own way. The test suite passes on that (Ubuntu, x64, Node 20) on
   every change, with the transcription tests and the test of the real tagging model skipped. For speech, run
   `./scripts/install-whisper.sh`: it builds whisper.cpp from source and needs `cmake`, a C++ compiler (`c++`), `curl`
@@ -39,7 +40,7 @@ It is downloading models, and no progress is shown. Each is downloaded once; aft
 |---|---|---|
 | a landscape montage | CLIP, the model that tells which way up a picture is, the beat model | 252 MB |
 | a vertical or square montage | the model that finds each shot's subject | 41 MB more |
-| Mandarin speech | whisper `large-v3-turbo-q5_0` and the voice detector | 563 MB more |
+| Mandarin speech | whisper `large-v3-turbo-q5_0` and the voice detector | about 575 MB more |
 | English speech | whisper `base.en` (148 MB by the README's table) | not downloaded for this page |
 
 - A download that does not connect, or runs under 1 kB/s for 30 seconds, is tried again (three times) and then fails
@@ -110,3 +111,18 @@ end fade. Details: [export.md, "Open in Premiere Pro"](export.md). If you try it
   original files are never given to it. See [mcp.md, "Privacy"](mcp.md).
 - To send nothing to any AI service, do not use MCP: `siftcut plan` for a talking video, `siftcut go --music` for a
   montage.
+
+## 10. It ended with "exit code 2"
+
+The footage could not fill the length you asked for. `go` made the cut it could, wrote the timelines and
+`preview.mp4`, and said so: `preflight: draft (exit code 2): 1 gap open in cut_plan.json`, then
+`[short_of_target] Draft written (exit code 2). The cut is … s, shorter than the … s target.` The "gap" is the missing
+length at the end, not a hole in the timeline: the timeline is simply shorter. Watch the preview, then add footage or
+ask for a shorter `--length`. Run from source, pnpm adds `ELIFECYCLE Command failed with exit code 2.`
+
+## 11. Which version do I have, and how do I remove it?
+
+`siftcut --version` prints the version. To remove a package install: `npm uninstall -g siftcut`. That leaves what
+SiftCut wrote: the models (`~/.cache/siftcut/models`, or the `models` folder inside `SIFTCUT_HOME`) and the analysis
+(a `.siftcut` folder inside each footage folder, or `SIFTCUT_HOME`). Delete those folders in Finder if you want the
+space back. Your footage is not in any of them.

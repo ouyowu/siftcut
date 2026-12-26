@@ -13,12 +13,14 @@
 
 ## 安裝
 
+從來沒用過終端機？[快速上手第 1 節](docs/getting-started.zh-TW.md#1-安裝只做一次)從怎麼打開終端機講起。
+
 **最省事的裝法，不用複製原始碼。**在 Mac 的終端機裡，一行一行貼上（第一行需要 [Homebrew](https://brew.sh)；
 whisper.cpp 只有處理語音時才需要）：
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.3/siftcut-0.1.3.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.4/siftcut-0.1.4.tgz
 siftcut doctor
 ```
 
@@ -43,7 +45,7 @@ whisper.cpp：`./scripts/install-whisper.sh` 會從原始碼編譯它。執行�
 （少一個就會停下來並顯示 `Missing required tool: …`）；編譯完之後，要把它產生的 `whisper-cli` 加進 `PATH`，
 或設定在 `SIFTCUT_WHISPER`，腳本會顯示該用的那一行。**目前還沒有人在 Linux 上跑過這個腳本，也沒有在 Linux 上轉錄過任何東西。**
 
-在這個資料夾裡，每條指令都是 `pnpm siftcut …`。想在任何地方直接打 `siftcut …`，還要再貼兩行設定；沒用過終端機的話，
+**只有從原始碼安裝才需要這一步**（用上面的套件裝法就跳過，`siftcut` 已經能用）。在 `siftcut` 資料夾裡，每條指令都是 `pnpm siftcut …`。想在任何地方直接打 `siftcut …`，還要再貼兩行設定；沒用過終端機的話，
 請照 [快速上手第 1 節](docs/getting-started.zh-TW.md#1-安裝只做一次) 一步一步做，那裡從怎麼打開終端機講起。
 
 ## 第一條指令
@@ -54,8 +56,10 @@ whisper.cpp：`./scripts/install-whisper.sh` 會從原始碼編譯它。執行�
 siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 ```
 
+第一次執行會下載模型（約 250 MB），而且不顯示進度，看起來可能像卡住幾分鐘。要放好幾首歌，就接在同一個 `--music` 後面：`--music one.mp3 two.mp3`。
+
 素材不夠填滿你要的長度時，`go` 還是會把能剪的剪出來，時間軸和 `preview.mp4` 照樣寫好，最後以結束代碼 2 收尾：畫面上會有
-`gap [short_of_target]`（附上實際剪到幾秒）和 `preflight: draft (exit code 2)`，用 `pnpm siftcut` 執行時還會多一行
+`preflight: draft (exit code 2)` 和一行以 `[short_of_target]` 開頭的說明（附上實際剪到幾秒），用 `pnpm siftcut` 執行時還會多一行
 `ELIFECYCLE Command failed with exit code 2.`。這不是壞掉：先看預覽，再加素材，或把 `--length` 改短。
 
 對著鏡頭說話的影片（影片裡講中文時要加 `-l zh`；`--lang zh` 只改變訊息的語言）：
