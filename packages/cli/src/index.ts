@@ -29,7 +29,7 @@ const exits =
 
 program
   .name("siftcut")
-  .description("Local-first AI rough-cut assistant: footage folder -> cut_plan.json -> DaVinci Resolve timeline")
+  .description("Local-first AI rough-cut assistant: footage folder -> cut_plan.json -> an editable timeline for DaVinci Resolve, Final Cut Pro and Premiere")
   .version(VERSION)
   .option("--mcp", "run as an MCP server, so an AI client such as Claude Code can direct the cut (see docs/mcp.md)");
 
@@ -79,10 +79,10 @@ program
   .option("--port <n>", "port of the review page on this computer", "4600")
   .option("--no-open", "do not open the browser")
   .option("--music <songs...>", "make a montage cut to these songs instead (scan, tag, music, montage, colour, export)")
-  .option("--length <seconds>", "with --music: how long (default: the first song's length)")
+  .option("--length <seconds>", "with --music: how long (default: all the songs, one after another)")
   .option("--aspect <ratio>", "with --music: 16:9 | 9:16 | 1:1")
   .option("--like <film>", "with --music: a finished film whose shot lengths the montage takes")
-  .option("--preset <id>", "the edit preset for the brief, when it is not asked (not in a terminal); see `siftcut presets`")
+  .option("--preset <id>", "the edit preset for the brief, when it is not asked (not in a terminal); a preset with required fields needs `siftcut brief <folder> --preset <id> --set <field>=<value> --yes` first")
   .option("--lang <code>", "language of the questions and messages: en | zh", "en")
   .description("the whole first pass in one command: scan, brief (asked once), transcribe, rough cut, then the review page; with --music, a montage")
   .action(exits(goCommand));
@@ -228,7 +228,7 @@ program
   .option("--no-preview", "skip preview.mp4")
   .option("--taiwan", "subtitles and titles in Traditional Chinese with Taiwan's words (繁體，台灣用詞)")
   .option("--verify-stills", "after the preview: check that it decodes, and write verify-stills.jpg, a sheet of stills from its key places")
-  .description("compile cut_plan.json into timelines for DaVinci Resolve (FCPXML 1.10, OTIO) and a low-bitrate preview; exit code 0 = every piece bound, 2 = a draft with open gaps (preflight.json), 1 = cannot be exported")
+  .description("compile cut_plan.json into timelines for DaVinci Resolve and Final Cut Pro (FCPXML 1.10, or 1.11 with HDR clips), Premiere (FCP 7 XML) and OTIO, and a low-bitrate preview; exit code 0 = every piece bound, 2 = a draft with open gaps (preflight.json), 1 = cannot be exported")
   .action(exits(exportCommand));
 
 program

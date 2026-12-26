@@ -46,7 +46,7 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
 
   step(4, "Rough cut");
   if (existsSync(join(workDir, CUT_PLAN_FILE))) {
-    console.log("  Keeping your cut_plan.json: it may hold your edits or the AI director's cut. To start over: siftcut plan --force (it backs up first).");
+    console.log("  Keeping your cut_plan.json: it may hold your edits or the AI director's cut. To start over: siftcut plan <folder> --force (it backs up first).");
   } else {
     const { plan, warnings } = await createCutPlan(manifest);
     for (const w of warnings) console.log(`  warning: ${w.message}`);
