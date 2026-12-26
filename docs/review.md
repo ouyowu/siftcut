@@ -1,7 +1,7 @@
 # Review: go through the rough cut line by line in your browser
 
 ```bash
-siftcut review <footage folder>      # --port <n> for another port (default 4600), --no-open to leave the browser closed
+siftcut review <footage folder>      # --port <n> for another port (default 4600; 0 picks a free one), --no-open to leave the browser closed
 ```
 
 This opens a web page on your own computer (`http://127.0.0.1:4600/`; only your machine can reach it, and it does not go online). Before it opens for the first time, it makes a small H.264 review copy (540p) of each clip, because browsers cannot play most camera originals (HLG, ProRes, a lot of HEVC). The copies go in `review/` in the analysis folder and are reused next time. On an Apple-silicon MacBook Pro, 74 clips of 4K Pocket 3 footage took about 11 minutes and 221 MB; you can delete `review/` whenever you like, and it is made again the next time the page opens. Nothing is written to the footage folder. HDR and Log footage gets the same colour conversion as the preview when the copy is made, so it looks normal.

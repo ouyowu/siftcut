@@ -18,8 +18,22 @@ SiftCut has no installer app yet: you install it once in Terminal, the Mac's own
 2. If this Mac has never had **Homebrew** (the tool that installs the others): open [brew.sh](https://brew.sh), copy
    the one install line shown there, paste it into Terminal and press Return. It may ask for your Mac password; nothing
    shows on screen while you type it.
-3. Paste these lines **one at a time**, pressing Return after each and waiting until it finishes (`whisper-cpp` is
-   only needed for videos with speech):
+**The short way** is a built package, three lines. Paste them **one at a time**, pressing Return after each and
+waiting until it finishes (`whisper-cpp` is only needed for videos with speech):
+
+```sh
+brew install node ffmpeg whisper-cpp
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.2/siftcut-0.1.2.tgz
+siftcut doctor
+```
+
+That is all: `siftcut` now works in every Terminal window, so skip steps 3 and 4 and go on to section 2. To update
+later, paste the second line again with the new version number in both places of the address. So far this has only
+been installed on macOS (under ten seconds, about 490 MB on disk).
+
+**Or from source** (steps 3 and 4), to follow the newest changes or to change the code:
+
+3. Paste these lines **one at a time**, pressing Return after each and waiting until it finishes:
 
 ```sh
 brew install git node pnpm ffmpeg whisper-cpp
@@ -107,6 +121,19 @@ It runs six steps and prints a heading for each. From the run on 33 clips:
 3840x2160, 23.976 fps, 60.0s, 23 pieces, 0 to review
 preflight: pass (exit code 0): 23 segments from 17 files, every one bound.
 ```
+
+If the footage cannot fill the length you asked for, the last lines look different. From three 8-second generated clips
+and `--length 60`:
+
+```text
+1280x720, 30.000 fps, 5.5s, 2 pieces, 0 to review
+gap [short_of_target] totalDurationSec: 5.5 s of the 60 s asked for: the footage shown once fills no more. Add footage, or ask for this length.
+preflight: draft (exit code 2): 1 gap open in cut_plan.json; nothing was made up to close them.
+```
+
+The timelines and `preview.mp4` are written all the same, and the list of files follows as usual. The command ends
+with exit code 2, and when you run it as `pnpm siftcut` the last line is `ELIFECYCLE Command failed with exit code 2.`
+Nothing is broken: watch the preview, then add footage or ask for a shorter `--length`.
 
 It then lists every file it wrote, with its full path, and how to open them. To see them in Finder, copy the path of
 the `export` folder from one of those lines and run `open` with it in quotes, for example

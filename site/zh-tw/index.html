@@ -98,7 +98,7 @@ h2{font-size:clamp(28px,3vw,44px);line-height:1.2;letter-spacing:-.005em;font-we
 .files li{display:grid;grid-template-columns:230px 1fr;gap:20px;padding:15px 0;border-bottom:1px solid var(--line)}
 .files code,pre{font-family:var(--mono)}.files code{font-size:15px}.files span{color:var(--mid)}
 pre{background:var(--well);padding:22px 24px;font-size:14px;line-height:1.65;overflow-x:auto;color:var(--mid)}pre b{color:var(--ink);font-weight:500}
-.copy{float:right;background:none;border:1px solid var(--dim);color:var(--ink);font:14px var(--sans);border-radius:4px;min-height:44px;padding:0 14px;cursor:pointer;position:relative;z-index:1}
+.copy{display:block;margin-bottom:14px;background:none;border:1px solid var(--dim);color:var(--ink);font:14px var(--sans);border-radius:4px;min-height:44px;padding:0 14px;cursor:pointer;position:relative;z-index:1}
 .copy:hover{background:#34383b}
 table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:15px 20px 15px 0;border-bottom:1px solid var(--line);font-weight:400}
 th{width:38%;font-weight:600}td{color:var(--mid)}
@@ -117,7 +117,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
  .screen{max-height:none}.why{grid-template-columns:auto 1fr}.tc{display:none}#reason{font-size:18px}
  .bar{height:auto;min-height:36px}.view .bar{padding-left:4px}.tabs button{padding:0 10px;min-height:44px}.strip{margin:0;width:var(--mw,1500px);will-change:transform;touch-action:pan-y}
  .two{grid-template-columns:minmax(0,1fr);gap:32px}.out{grid-template-columns:1fr 1fr;gap:20px 8px}.out figure{grid-column:span 2}
- .files li{grid-template-columns:1fr;gap:2px}.stay{display:block}.stay img{height:auto}.over{position:static;padding:28px 16px 36px;background:none}.cols{grid-template-columns:1fr;gap:16px}.copy{float:none;display:block;margin-bottom:14px}th{width:42%}.cap{padding-inline:16px}
+ .files li{grid-template-columns:1fr;gap:2px}.stay{display:block}.stay img{height:auto}.over{position:static;padding:28px 16px 36px;background:none}.cols{grid-template-columns:1fr;gap:16px}th{width:42%}.cap{padding-inline:16px}
  .end{grid-template-columns:1fr;padding:56px 16px}footer{padding-inline:16px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -187,13 +187,11 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
 </section>
 
 <section id="install" class="two">
- <div><h2>五行安裝，一行開剪。</h2><p>需要用終端機。目前還沒有 Mac App，也沒有 npm 套件。在 Mac 上，它需要的工具用 Homebrew 裝；whisper-cpp 只有要處理說話內容時才用得到。</p></div>
- <div><pre id="cmd"><button class="copy" id="copy">複製</button><b>brew install git node pnpm ffmpeg whisper-cpp
-git clone https://github.com/ouyowu/siftcut
-cd siftcut
-pnpm install
-pnpm siftcut doctor</b></pre>
- <pre style="margin-top:8px"><b>pnpm siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</b></pre></div>
+ <div><h2>三行安裝，一行開剪。</h2><p>需要用終端機。目前沒有 Mac App，也沒有上 npm registry：第二行裝的是發布頁上打包好的套件，目前只在 macOS 上裝過。whisper-cpp 只有要處理說話內容時才用得到。想從原始碼執行，請看 <a href="https://github.com/ouyowu/siftcut/blob/main/README.zh-TW.md">README</a>。</p></div>
+ <div><pre id="cmd"><button class="copy" id="copy">複製</button><b>brew install node ffmpeg whisper-cpp
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.2/siftcut-0.1.2.tgz
+siftcut doctor</b></pre>
+ <pre style="margin-top:8px"><b>siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</b></pre></div>
 </section>
 <div class="end"><h2>拿那趟一直沒剪的旅行素材來試試看。</h2><a class="btn" href="https://github.com/ouyowu/siftcut">前往 GitHub</a></div>
 </main>

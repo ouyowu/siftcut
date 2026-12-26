@@ -10,8 +10,21 @@ never leaves your computer.
 
 Never used Terminal? [Getting started](docs/getting-started.md#1-install-once) takes it from opening the window.
 
-SiftCut is not on npm yet, so it runs from its source. On a Mac, open Terminal and paste these lines one by one (the
-first needs [Homebrew](https://brew.sh); whisper.cpp is only for speech):
+**The short way, without cloning.** On a Mac, open Terminal and paste these lines one by one (the first needs
+[Homebrew](https://brew.sh); whisper.cpp is only for speech):
+
+```sh
+brew install node ffmpeg whisper-cpp
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.2/siftcut-0.1.2.tgz
+siftcut doctor
+```
+
+This installs a built package from the release page (SiftCut is not on the npm registry). From then on the command is
+`siftcut` in any folder: no `pnpm`, no alias. To update, run the second line again with the new version number in both
+places of the address. So far this has only been installed on macOS (Node 22: under ten seconds, about 490 MB on disk
+with its dependencies).
+
+**From source,** to follow the newest changes or to change the code:
 
 ```sh
 brew install git node pnpm ffmpeg whisper-cpp
@@ -53,6 +66,11 @@ siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 Add `--aspect 9:16` for a vertical cut, `--lang zh` for messages in Chinese. At the end it lists the files: watch
 `preview.mp4`, then open `timeline.fcpxml` in your editor ([how](#7-export-and-open-in-your-editor)). What each file
 is for: [What you get](#what-you-get); what has and has not been tried in each editor: [Status](#status).
+
+If the footage cannot fill the length you asked for, `go` still makes the cut it can, the timelines and `preview.mp4`,
+and then ends with exit code 2: it prints `gap [short_of_target]` with the seconds it reached and
+`preflight: draft (exit code 2)`, and `pnpm siftcut` adds `ELIFECYCLE Command failed with exit code 2.` Nothing is
+broken: watch the preview, then add footage or ask for a shorter `--length`.
 
 A talking video (add `-l zh` when the speech is Mandarin; `--lang zh` only changes the language of the questions and
 messages):

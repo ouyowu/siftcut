@@ -13,8 +13,20 @@
 
 ## 安裝
 
-SiftCut 還沒上 npm，要從原始碼執行。在 Mac 的終端機裡，一行一行貼上（第一行需要 [Homebrew](https://brew.sh)；
+**最省事的裝法，不用複製原始碼。**在 Mac 的終端機裡，一行一行貼上（第一行需要 [Homebrew](https://brew.sh)；
 whisper.cpp 只有處理語音時才需要）：
+
+```sh
+brew install node ffmpeg whisper-cpp
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.2/siftcut-0.1.2.tgz
+siftcut doctor
+```
+
+這裝的是發布頁上打包好的套件（SiftCut 沒有上 npm registry）。裝好之後，在任何資料夾都直接打 `siftcut`：不用 `pnpm`，
+也不用設別名。要更新時，把第二行網址裡兩處版本號換成新的，再裝一次。目前只在 macOS 上這樣裝過（Node 22：不到十秒，
+連同相依套件約佔 490 MB）。
+
+**從原始碼安裝**（想跟上最新修改，或想自己改程式）：
 
 ```sh
 brew install git node pnpm ffmpeg whisper-cpp
@@ -41,6 +53,10 @@ whisper.cpp：`./scripts/install-whisper.sh` 會從原始碼編譯它。執行�
 ```sh
 siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 ```
+
+素材不夠填滿你要的長度時，`go` 還是會把能剪的剪出來，時間軸和 `preview.mp4` 照樣寫好，最後以結束代碼 2 收尾：畫面上會有
+`gap [short_of_target]`（附上實際剪到幾秒）和 `preflight: draft (exit code 2)`，用 `pnpm siftcut` 執行時還會多一行
+`ELIFECYCLE Command failed with exit code 2.`。這不是壞掉：先看預覽，再加素材，或把 `--length` 改短。
 
 對著鏡頭說話的影片（影片裡講中文時要加 `-l zh`；`--lang zh` 只改變訊息的語言）：
 
