@@ -6,23 +6,29 @@ let handle: (req: object, res: object) => Promise<void>;
 vi.mock("node:http", () => ({
   createServer(fn: typeof handle) {
     handle = fn;
-    return { once() { return this; }, listen(_port: number, _host: string, ready: () => void) { ready(); } };
+    let port = 0; return { address: () => ({ port }), once() { return this; }, listen(_port: number, _host: string, ready: () => void) { port = _port || 9876; ready(); } };
   },
 }));
+const disk = vi.hoisted(() => ({ n: 0 }));
 vi.mock("@siftcut/core", () => ({
   makeReviewCopies: async () => ({ files: new Map(), warnings: [] }),
   readManifest: async () => ({ footageDir: "trip" }),
-  loadReview: async () => ({ plan: {}, problems: [], context: {}, workDir: "." }),
+  loadReview: async () => ({ plan: { n: disk.n }, problems: [], context: {}, workDir: "." }),
+  editPlan: async (plan: typeof disk) => ({ n: plan.n + 1 }),
+  saveReviewedPlan: async (_: string, next: typeof disk, old: typeof disk) => {
+    if (old.n !== disk.n) throw new Error("changed");
+    disk.n = next.n;
+  },
   reviewModel: () => ({}),
   clipShots: async () => [],
 }));
 
 beforeAll(() => reviewCommand("manifest.json", { port: "4600", open: false }));
 
-async function status(method: string, headers: Record<string, string>) {
+async function status(method: string, headers: Record<string, string>, route = "/api/undo") {
   let code = 0;
   await handle({
-    method, url: method === "GET" ? "/api/review" : "/api/undo",
+    method, url: method === "GET" ? "/api/review" : route,
     headers: { host: "127.0.0.1:4600", "content-type": "application/json", ...headers },
     async *[Symbol.asyncIterator]() { yield Buffer.from("{}"); },
   }, { writeHead(n: number) { code = n; }, end() {} });
@@ -39,4 +45,23 @@ it("checks the host on reads", async () => {
 it("checks the origin and exact JSON media type before edits", async () => {
   expect(await status("POST", { origin: "http://localhost:8000" })).toBe(403);
   expect(await status("POST", { "content-type": "application/jsonp" })).toBe(403);
+});
+
+it.each([["0", "localhost:9876"], ["80", "127.0.0.1"]])("uses the bound port for %s", async (port, host) => {
+  await reviewCommand("manifest.json", { port, open: false });
+  expect(await status("GET", { host, origin: "http://" + host })).toBe(200);
+  expect(await status("GET", { host: "localhost:4600" })).toBe(403);
+});
+it.each(["-1", "65536", "abc", "0.5"])("rejects port %s before preparing copies", async (port) => {
+  await expect(reviewCommand("manifest.json", { port, open: false })).rejects.toThrow(/--port/);
+});
+it("serializes quick edits with reloads and preserves both undo steps", async () => {
+  await reviewCommand("manifest.json", { port: "4600", open: false });
+  const codes = await Promise.all([status("POST", {}, "/api/edit"), status("POST", {}, "/api/edit"), status("GET", {})]);
+  expect(codes).toEqual([200, 200, 200]);
+  expect(disk.n).toBe(2);
+  await status("POST", {});
+  expect(disk.n).toBe(1);
+  await status("POST", {});
+  expect(disk.n).toBe(0);
 });

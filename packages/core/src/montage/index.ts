@@ -535,7 +535,7 @@ export function chapterStarts(
 }
 
 export interface MontageOptions {
-  /** Seconds; default: the whole song. */
+  /** Seconds; default: all the songs, one after another. */
   length?: number;
   /** Default: the brief's, else 16:9. */
   aspect?: EditParams["aspect"];

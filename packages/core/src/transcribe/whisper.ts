@@ -34,7 +34,7 @@ export function parseWhisperWords(json: WhisperJson): Word[] {
   const words: Word[] = [];
   for (const seg of json.transcription ?? []) {
     const raw = seg.text ?? "";
-    if (!raw.trim() || /^\s*\[.*\]\s*$/.test(raw) || !seg.offsets) continue; // skip [BLANK_AUDIO] etc.
+    if (!raw.trim() || /^\s*\[[^\]]*\]\s*$/.test(raw) || !seg.offsets) continue; // skip [BLANK_AUDIO] etc.
     const start = seg.offsets.from / 1000;
     const end = seg.offsets.to / 1000;
     const prev = words.at(-1);
@@ -62,12 +62,13 @@ export function dropSoundTags(words: Word[]): Word[] {
   const out: Word[] = [];
   for (let i = 0; i < words.length; i++) {
     let text = words[i]!.text;
-    const open = text.search(/[([（【]/);
-    if (open >= 0) {
+    for (;;) {
+      const open = text.search(/[([（【]/);
+      if (open < 0) break;
       let j = i;
-      while (j < words.length && j - i < MAX_TAG_WORDS && !/[)\]）】]/.test(words[j]!.text.slice(j === i ? open : 0))) j++;
+      while (j < words.length && j - i < MAX_TAG_WORDS && !/[)\]）】]/.test(j === i ? text.slice(open) : words[j]!.text)) j++;
       if (j < words.length && j - i < MAX_TAG_WORDS) {
-        const close = words[j]!.text.search(/[)\]）】](?!.*[)\]）】])/);
+        const close = j === i ? open + text.slice(open).search(/[)\]）】]/) : words[j]!.text.search(/[)\]）】]/);
         text = text.slice(0, open) + (j === i ? text.slice(close + 1) : "");
         if (j > i) {
           keep(text, words[i]!);
@@ -194,13 +195,21 @@ async function invokeWhisper(cmd: string, o: WhisperOptions, args: (options: Whi
   }
 }
 
+async function readWhisperJson(path: string): Promise<WhisperJson> {
+  try {
+    return JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    throw new Error("Whisper produced no readable JSON. Check the model and run siftcut doctor.", { cause: error });
+  }
+}
+
 /** Run whisper.cpp on a 16 kHz mono WAV and return word-level timings. */
 export async function runWhisper(wavPath: string, tools: Pick<ToolPaths, "whisper">, o: WhisperOptions): Promise<Word[]> {
   const dir = await mkdtemp(join(tmpdir(), "siftcut-whisper-"));
   try {
     const base = join(dir, "out");
     await invokeWhisper(tools.whisper, o, (opts) => whisperArgs(wavPath, base, opts));
-    return parseWhisperWords(JSON.parse(await readFile(`${base}.json`, "utf8")) as WhisperJson);
+    return parseWhisperWords(await readWhisperJson(`${base}.json`));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -218,6 +227,7 @@ export async function hearParts(
   tools: Pick<ToolPaths, "whisper">,
   o: WhisperOptions,
 ): Promise<string[]> {
+  if (!parts.length) return [];
   const dir = await mkdtemp(join(tmpdir(), "siftcut-parts-"));
   try {
     const at = (sec: number) => Math.round(sec * audio.sampleRate);
@@ -229,9 +239,14 @@ export async function hearParts(
       await writeFile(`${bases[i]}.wav`, encodeWavMono16(samples, audio.sampleRate));
     }
     const files = bases.flatMap((b) => ["-f", `${b}.wav`, "-of", b]);
-    await invokeWhisper(tools.whisper, o, ({ threads }) => ["-m", o.modelPath, ...files, "-l", o.language, "-t", String(threads ?? 4), "-oj", "-np"]);
+    const vocab = o.vocabulary?.trim();
+    await invokeWhisper(tools.whisper, o, ({ threads }) => ["-m", o.modelPath, ...files, "-l", o.language, "-t", String(threads ?? 4), "-oj", "-np", ...(vocab ? ["--prompt", vocab] : [])]);
     return await Promise.all(
-      bases.map(async (b) => ((JSON.parse(await readFile(`${b}.json`, "utf8")) as WhisperJson).transcription ?? []).map((s) => s.text?.trim() ?? "").reduce(joinText, "")),
+      bases.map(async (b) => {
+        const segments = (await readWhisperJson(b + ".json")).transcription ?? [];
+        const words = segments.map((s) => ({ text: s.text ?? "", start: 0, end: 0 }));
+        return dropKnownHallucinations(dropSoundTags(words)).map((w) => w.text).reduce(joinText, "");
+      }),
     );
   } finally {
     await rm(dir, { recursive: true, force: true });

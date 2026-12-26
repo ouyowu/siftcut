@@ -1,3 +1,4 @@
+import { rejectLinkedOutput } from "../paths.ts";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
@@ -145,6 +146,9 @@ export async function balanceColor(manifestPath: string, o: BalanceOptions = {})
   const emit = o.onProgress ?? noopProgress;
   const workDir = manifestDir(manifestPath);
   if (!existsSync(join(workDir, COLOR_PLAN_FILE))) throw new Error("No color.json: run `siftcut color detect` first, so log and HDR clips are measured as they will look.");
+  const path = join(workDir, BALANCE_FILE);
+  const lutDir = join(workDir, "color", "luts", "balanced");
+  for (const target of [path, join(workDir, "color"), join(workDir, "color", "luts"), lutDir]) rejectLinkedOutput(target);
   const manifest = await readManifest(manifestPath);
   const color = await readColorPlan(join(workDir, COLOR_PLAN_FILE));
   const plan = existsSync(join(workDir, CUT_PLAN_FILE)) ? await readCutPlan(join(workDir, CUT_PLAN_FILE)) : null;
@@ -176,10 +180,8 @@ export async function balanceColor(manifestPath: string, o: BalanceOptions = {})
       emit({ type: "progress", stage: "balance", done: ++done, total: times.size, item: clip.relPath });
     }
     const balance = BalanceSchema.parse(balanceShots(shots));
-    const path = join(workDir, BALANCE_FILE);
     await writeFile(path, `${JSON.stringify(balance, null, 2)}\n`);
     // For the editor: one LUT per shot, its conversion, balance and the chosen look (33 points: 65 would be ~8 MB each).
-    const lutDir = join(workDir, "color", "luts", "balanced");
     await mkdir(lutDir, { recursive: true });
     const luts: string[] = [];
     for (const b of balance.clips) {
@@ -189,6 +191,7 @@ export async function balanceColor(manifestPath: string, o: BalanceOptions = {})
       if (profile.support === "official-lut" && !official) continue;
       const officialLut = official && profile.support === "official-lut" ? await readCube(isAbsolute(official) ? official : resolve(workDir, official)) : undefined;
       const file = join(lutDir, `${b.clipId.replace(/[^\w.-]/g, "_")}_${color.look}.cube`);
+      rejectLinkedOutput(file);
       await writeCube(file, buildLut({ profileId: profile.id, lookId: color.look, range: c?.range ?? "legal", size: 33, officialLut, balance: b.gains }));
       luts.push(file);
     }

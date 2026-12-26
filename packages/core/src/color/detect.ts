@@ -1,3 +1,4 @@
+import { rejectLinkedOutput } from "../paths.ts";
 import { existsSync } from "node:fs";
 import { open, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
@@ -155,6 +156,7 @@ export async function detectColor(manifestPath: string, o: DetectOptions = {}): 
   const tools = resolveToolPaths(o.tools);
   const manifest: Manifest = await readManifest(manifestPath);
   const out = join(manifestDir(manifestPath), COLOR_PLAN_FILE);
+  rejectLinkedOutput(out);
   const prev = existsSync(out) ? await readColorPlan(out).catch(() => null) : null;
   const cameraRules = { ...(prev?.cameraRules ?? {}), ...(o.cameraRules ?? {}) };
   const clipRules = { ...(prev?.clipRules ?? {}), ...(o.clipRules ?? {}) };

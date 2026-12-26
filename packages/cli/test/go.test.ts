@@ -64,6 +64,10 @@ describe("siftcut go", () => {
     const first = await go(footage);
     // No brief yet, and nobody to answer: it stops at the brief, having saved nothing.
     expect(first.out).toContain("[2/5] Edit brief");
+    const prompt = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e",
+      'Object.defineProperty(process.stdin, "isTTY", { value:true }); await import("./packages/cli/src/index.ts")',
+      "brief", footage, "--preset", "explainer"], { cwd: ROOT, env, encoding: "utf8", input: "\n" });
+    expect(prompt.stdout).toContain("Ctrl+C");
     expect(first.out).toContain("--preset is required when not running interactively");
     expect(first.out).toContain(`Fill in the brief first: siftcut brief ${JSON.stringify(footage)} --preset <id>`);
     expect(first.out).not.toContain("[3/5]");
@@ -154,4 +158,10 @@ describe("siftcut go", () => {
     expect(missing.stdout).toContain("create the folder first");
     expect(existsSync(join(dir, "unplugged"))).toBe(false);
   });
+});
+
+it("describes the playlist default and current selects preset", () => {
+  const cli = (...args: string[]) => execFileSync(process.execPath, ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), ...args], { encoding: "utf8" });
+  expect.soft(cli("montage", "--help")).toMatch(/all the songs/);
+  expect(cli("presets", "selects")).not.toContain("Until visual analysis lands");
 });

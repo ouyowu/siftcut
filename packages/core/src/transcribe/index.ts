@@ -19,9 +19,9 @@ import { readWavMono16 } from "./wav.ts";
 import { dropKnownHallucinations, groupSentences, hearParts, joinText, runWhisper, UNSPACED_LANGUAGES, type Word } from "./whisper.ts";
 
 /** Raise it when the steps after whisper change, so cached transcripts are made again. */
-const TRANSCRIPT_REVISION = 11;
+const TRANSCRIPT_REVISION = 12;
 /** Transcripts made since this revision hold the words as whisper's part still gives them: only the rest is made again. */
-const WORDS_REVISION = 9;
+const WORDS_REVISION = 12;
 
 /** Whisper's times for an invented or a short line are off by this much and more, so the voice is looked for around it too. */
 const VOICE_REACH_SEC = 0.5;

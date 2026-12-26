@@ -259,7 +259,7 @@ describe("review on generated footage", () => {
   it("saves an edit as a valid plan that exports", async () => {
     const { plan, context } = await loadReview(manifestPath);
     const line = reviewModel(plan, context).items.find((i) => i.state !== "drop" && i.sentenceIds.length)!;
-    await saveReviewedPlan(manifestPath, applyEdit(plan, context, { op: "drop", key: line.key }));
+    await saveReviewedPlan(manifestPath, applyEdit(plan, context, { op: "drop", key: line.key }), plan);
     // The review window still has the old plan when another editor has just saved.
     await expect(saveReviewedPlan(manifestPath, plan, plan)).rejects.toThrow(/changed/);
     const { problems } = await checkCutPlan(manifestPath);

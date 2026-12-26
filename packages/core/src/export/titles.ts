@@ -319,6 +319,7 @@ function seenAt(t: Timeline, clipId: string, at: number): number | null {
 export function placeTitles(plan: Pick<CutPlan, "titles">, transcripts: ReadonlyMap<string, Transcript>, t: Timeline, convert: (s: string) => string = (s) => s): PlacedTitle[] {
   const length = sec(t.duration, t);
   const placed: PlacedTitle[] = [];
+  const names = new Map<string, string>();
   for (const title of plan.titles ?? []) {
     const { over } = title;
     let start: number | null;
@@ -333,7 +334,10 @@ export function placeTitles(plan: Pick<CutPlan, "titles">, transcripts: Readonly
     }
     if (start === null) continue;
     const text = convert(title.text);
-    const name = `${title.kind}-${text.replace(/[\\/:*?"<>|\s]+/g, "_")}.mov`;
+    const base = `${title.kind}-${text.replace(/[\\/:*?"<>|\s]+/g, "_")}`;
+    let name = base + ".mov";
+    for (let n = 2; names.has(name.toLowerCase()) && names.get(name.toLowerCase()) !== text; n++) name = base + "-" + n + ".mov";
+    names.set(name.toLowerCase(), text);
     placed.push({ kind: title.kind, text, file: `${TITLES_DIR}/${name}`, start, end: Math.min(length, start + (title.sec ?? TITLE_SEC[title.kind])), ...(title.color && { color: title.color }) });
   }
   return placed.sort((a, b) => a.start - b.start);

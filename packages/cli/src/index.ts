@@ -3,7 +3,7 @@ import { Command } from "commander";
 import { VERSION, checkSiftcutHome, checkTools, defaultModelsDir, resolveManifestPath, resolveToolPaths, siftcutHome } from "@siftcut/core";
 import { scanCommand } from "./scan-cmd.ts";
 import { checkCommand, compareCommand, exportCommand, organizeCommand } from "./export-cmd.ts";
-import { reviewCommand } from "./review-cmd.ts";
+import { reviewCommand, reviewPort } from "./review-cmd.ts";
 import { goCommand } from "./go-cmd.ts";
 import { catalogCommand, seriesCommand } from "./series-cmd.ts";
 import { serveMcp } from "./mcp.ts";
@@ -18,6 +18,18 @@ import { briefCommand, presetsCommand } from "./presets-cmd.ts";
 import { collect, colorApplyCommand, colorBalanceCommand, colorCompareCommand, colorDetectCommand, colorLooksCommand, colorLutCommand, colorProfilesCommand } from "./color-cmd.ts";
 
 const program = new Command();
+
+program.hook("preAction", (_, command) => {
+  const opts = command.opts();
+  for (const name of ["threads", "limit", "concurrency"]) {
+    const value = opts[name];
+    if (value !== undefined && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1))
+      throw new Error(`--${name} must be a positive integer.`);
+  }
+  if (opts.length !== undefined && (!Number.isFinite(Number(opts.length)) || Number(opts.length) <= 0))
+    throw new Error("--length must be a positive number of seconds.");
+  if (opts.port !== undefined) reviewPort(opts.port);
+});
 
 /** A command that answers with an exit code (the preflight's: 2 = a draft with open gaps) sets it; 0 leaves it alone. */
 const exits =
@@ -128,7 +140,7 @@ program
 program
   .command("montage")
   .argument("<manifest>", "manifest.json, its work folder, or the footage folder", (v: string) => resolveManifestPath(v))
-  .option("--length <seconds>", "how long (default: the whole song)")
+  .option("--length <seconds>", "how long (default: all the songs, one after another)")
   .option("--aspect <ratio>", "16:9 | 9:16 | 1:1 (default: the brief's, else 16:9)")
   .option("--like <film>", "a finished film whose shot lengths this cut takes, on this song's beats (default: the brief's --like)")
   .option("--force", "replace an existing cut_plan.json (it is backed up)")

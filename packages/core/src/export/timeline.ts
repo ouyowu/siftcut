@@ -149,7 +149,7 @@ export interface Timeline {
 /** "30000/1001", "25", or the usual decimals such as 23.976, 29.97 and 59.94. */
 export function parseFps(s: string): Rational {
   const exact = parseRational(s);
-  if (exact && exact.num > 0n) return exact;
+  if (exact && exact.num > 0n && secondsToFrames(rat(1), exact) > 0n) return exact;
   const n = Number(s);
   const standard = nearestStandardRate(n);
   if (!(n > 0) || Math.abs(toNumber(standard) - n) > 0.02) throw new Error(`"${s}" is not a frame rate; use for example 29.97, 25 or 30000/1001`);

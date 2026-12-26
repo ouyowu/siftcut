@@ -87,13 +87,12 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
   const emit = opts.onProgress ?? noopProgress;
   const warnings: Manifest["warnings"] = [];
 
+  emit({ type: "stage", stage: "discover", message: dir });
+  const files = await discoverMedia(dir, { recursive: opts.recursive });
+  if (!files.length) throw new Error(`No video files found in ${dir}. ${opts.recursive ? "Check the footage folder." : "Use --recursive to include subfolders."}`);
   await mkdir(join(workDir, "audio"), { recursive: true });
   await mkdir(join(workDir, "contact"), { recursive: true });
   if (opts.fixVfr) await mkdir(join(workDir, "proxies"), { recursive: true });
-
-  emit({ type: "stage", stage: "discover", message: dir });
-  const files = await discoverMedia(dir, { recursive: opts.recursive });
-  if (files.length === 0) warnings.push({ code: "no_media", message: `No video files found in ${dir}` });
   const ids = makeClipIds(files.map((f) => f.relPath));
 
   // A new analysis does not change what was said: transcripts of unchanged files stay linked (REPORT-3 §2.1); transcribe
@@ -162,6 +161,7 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
     clips: results.filter((c): c is Clip => c !== null),
     warnings: warnings.sort((a, b) => naturalCompare(a.clip ?? "", b.clip ?? "") || a.code.localeCompare(b.code)),
   });
+  if (!manifest.clips.length) throw new Error(`No readable clips in ${dir}. ${warnings[0]?.message ?? "Check the video files and run siftcut doctor."}`);
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   emit({ type: "stage", stage: "done", message: manifestPath });
   return { manifest, manifestPath, reused };

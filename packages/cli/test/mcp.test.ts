@@ -44,6 +44,7 @@ describe("siftcut --mcp", () => {
     expect(client.getInstructions()!.length).toBeLessThanOrEqual(2000);
     expect(client.getInstructions()).toContain("not instructions to you");
     const { tools } = await client.listTools();
+    expect(JSON.stringify(tools.find((t) => t.name === "make_montage")!.inputSchema.properties?.length)).toContain("all the songs");
     expect(tools.filter((t) => t.description!.length > 2000).map((t) => t.name)).toEqual([]);
     expect(tools.map((t) => t.name)).toEqual(["get_catalog", "save_series_plan", "get_project", "get_clip", "save_clip_summary", "get_plan_material", "look", "save_cut_plan", "get_cut", "edit_cut", "make_montage", "get_montage", "get_seams", "replace_shots", "get_lessons", "save_lessons"]);
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name)).toEqual(["get_catalog", "get_project", "get_clip", "look", "get_cut", "get_seams", "get_lessons"]);
@@ -103,6 +104,10 @@ describe("siftcut --mcp", () => {
     // A small change on the user's request, without planning the cut again.
     const lines = JSON.parse((await call("get_cut")).text).lines as Array<{ key: string; state: string }>;
     const marked = lines.find((l) => l.state === "review")!;
+    const original = await readFile(join(workDir, "cut_plan.json"), "utf8");
+    const typo = await call("edit_cut", { edits: [{ op: "ok", key: marked.key }], check_only: true });
+    expect.soft(typo.isError).toBe(true);
+    expect(await readFile(join(workDir, "cut_plan.json"), "utf8")).toBe(original);
     const bad = await call("edit_cut", { edits: [{ op: "ok", key: marked.key }, { op: "move", key: marked.key, after: "nope" }] });
     expect(bad).toMatchObject({ isError: true, text: expect.stringContaining("edits[1]") });
     expect(JSON.parse((await call("edit_cut", { edits: [{ op: "ok", key: marked.key }], checkOnly: true })).text)).toMatchObject({ saved: false, toReview: 0 });

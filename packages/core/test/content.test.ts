@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile, symlink, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -141,6 +141,34 @@ describe("siftcut tag", () => {
     await findShots(manifestPath, "美食", { model: { ...model, embedText: async (t) => (prompts.push(...t), t.map(() => Float32Array.of(1, 0, 0, 0))) } });
     expect(prompts).toEqual(["a photo of food"]);
     await expect(findShots(manifestPath, "海边的日落", { model })).rejects.toThrow(/English only/);
+  });
+
+  it("reclassifies a replaced source even if its frame paths and times are unchanged", async () => {
+    const calls: string[][] = [];
+    const model = standIn(calls);
+    await tagContent(manifestPath, { model });
+    calls.length = 0;
+    const next = structuredClone(manifest);
+    next.clips.find((c) => c.scenes.some((s) => s.frames.length))!.mtimeMs++;
+    await writeFile(manifestPath, JSON.stringify(next));
+    try {
+      await tagContent(manifestPath, { model });
+      expect(calls).toHaveLength(1);
+    } finally {
+      await writeFile(manifestPath, JSON.stringify(manifest));
+    }
+  });
+
+  it("protects linked content files", async () => {
+    const { path } = await tagContent(manifestPath, { model: standIn([]) });
+    await rename(path, path + ".old");
+    await symlink(path + ".old", path);
+    try {
+      await expect(tagContent(manifestPath, { model: standIn([]) })).rejects.toThrow(/linked/);
+    } finally {
+      await rm(path);
+      await rename(path + ".old", path);
+    }
   });
 
   // The real model, only where it was downloaded already (as the whisper tests need whisper.cpp).

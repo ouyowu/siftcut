@@ -174,9 +174,14 @@ export function parseCube(text: string): Lut3D {
     else if (key === "LUT_1D_SIZE") throw new Error("1D LUTs are not supported; use a 3D .cube");
     else if (key === "DOMAIN_MIN") min = rest.map(Number);
     else if (key === "DOMAIN_MAX") max = rest.map(Number);
-    else if (/^[-+.\d]/.test(key!)) values.push(Number(key), ...rest.slice(0, 2).map(Number));
+    else if (/^[-+.\d]/.test(key!)) {
+      const row = line.split("#", 1)[0]!.trim().split(/\s+/).map(Number);
+      if (row.length !== 3 || !row.every((v) => Number.isFinite(Math.fround(v)))) throw new Error("Invalid .cube row. Expected three finite numbers.");
+      values.push(...row);
+    }
   }
   if (!size) throw new Error("not a 3D .cube file (no LUT_3D_SIZE)");
+  if (!Number.isInteger(size) || size < 2) throw new Error("Invalid .cube grid size.");
   if (values.length !== size ** 3 * 3) throw new Error(`.cube has ${values.length / 3} entries, expected ${size ** 3}`);
   if (min.some((v) => v !== 0) || max.some((v) => v !== 1)) throw new Error("only DOMAIN 0–1 .cube files are supported");
   return { size, data: Float32Array.from(values), title };

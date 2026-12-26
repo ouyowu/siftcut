@@ -22,7 +22,7 @@ export interface EnsureModelOptions {
 
 /** A single-file model's path in the models folder; downloaded (and checked) on first use. */
 export async function ensureModel(m: ModelFile, o: EnsureModelOptions = {}): Promise<string> {
-  if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR) checkSiftcutHome();
+  if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR?.trim()) checkSiftcutHome();
   const dir = o.modelsDir ?? defaultModelsDir();
   const file = join(dir, m.file);
   if (existsSync(file)) return file;

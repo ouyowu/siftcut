@@ -1,3 +1,4 @@
+import { rejectLinkedOutput } from "../paths.ts";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -66,6 +67,8 @@ export const ContentSchema = z.object({
   clips: z.array(
     z.object({
       clipId: z.string(),
+      sourceMtimeMs: z.number().optional(),
+      sourceSizeBytes: z.number().optional(),
       frames: z.array(ContentFrameSchema),
       /** Runs of unusable frames: from the first one to the next usable frame (or the clip's end). */
       unusable: z.array(z.object({ start: z.number(), end: z.number(), why: z.string() })),
@@ -135,6 +138,7 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
   const workDir = manifestDir(manifestPath);
   const manifest = await readManifest(manifestPath);
   const path = join(workDir, CONTENT_FILE);
+  rejectLinkedOutput(path);
   const labels = [...ALL_LABELS, ...FRAMING_LABELS].map((l) => l.id);
   const previous = existsSync(path) ? await readContent(path).catch(() => null) : null;
   const usable = previous?.model === CLIP_MODEL ? previous : null;
@@ -155,7 +159,7 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
       const seen = c.frames.map((f, i) => ({ ...f, turned: { score: round(turns[i]!.score), turn: turns[i]!.turn } }));
       return { ...c, frames: seen, turned: turnedStretches(seen, clip.durationSec) };
     };
-    const same = old && old.frames.map((f) => `${f.time} ${f.file}`).join() === frames.map((f) => `${f.time} ${f.file}`).join() ? old : null;
+    const same = old && old.sourceMtimeMs === clip.mtimeMs && old.sourceSizeBytes === clip.sizeBytes && old.frames.map((f) => `${f.time} ${f.file}`).join() === frames.map((f) => `${f.time} ${f.file}`).join() ? old : null;
     if (same && sameLabels) {
       // Tagged before the orientation check: only that is added. Else its stretches follow from the frames, by today's rule.
       content.clips.push(same.turned ? { ...same, turned: turnedStretches(same.frames, clip.durationSec) } : await withTurns(same));
@@ -179,7 +183,7 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
           ...(same?.turned && { turned: same.frames[i]!.turned }),
         };
       });
-      const now = { clipId: clip.id, frames: tagged, unusable: unusableStretches(tagged, clip.durationSec), ...(same?.turned && { turned: turnedStretches(tagged, clip.durationSec) }) };
+      const now = { clipId: clip.id, sourceMtimeMs: clip.mtimeMs, sourceSizeBytes: clip.sizeBytes, frames: tagged, unusable: unusableStretches(tagged, clip.durationSec), ...(same?.turned && { turned: turnedStretches(tagged, clip.durationSec) }) };
       content.clips.push(now.turned ? now : await withTurns(now));
     }
     emit({ type: "progress", stage: "tag", done: n + 1, total: clips.length, item: clip.relPath });

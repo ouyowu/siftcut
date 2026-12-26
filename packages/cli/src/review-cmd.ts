@@ -5,11 +5,17 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { basename, join } from "node:path";
 import { clipShots, editPlan, exportCutPlan, loadReview, makeReviewCopies, readManifest, resolveFolders, reviewModel, run, saveReviewedPlan, type CutPlan, type ProgressEvent, type ReviewEdit, type WordsRequest } from "@siftcut/core";
 
+export function reviewPort(value: string): number {
+  if (!/^\d+$/.test(value) || Number(value) > 65535) throw new Error("--port must be an integer from 0 to 65535 (0 picks a free port).");
+  return Number(value);
+}
+
 /**
  * `siftcut review`: a page in the browser to go through the cut line by line. Serves only this computer
  * (127.0.0.1). Every change is checked and written to cut_plan.json at once; undo goes back one change at a time.
  */
 export async function reviewCommand(manifestPath: string, opts: { port: string; open: boolean }) {
+  let port = reviewPort(opts.port);
   const onProgress = (e: ProgressEvent) => {
     if (e.type === "progress" && e.stage === "review") process.stderr.write(`\r  review copies ${e.done}/${e.total}`.padEnd(40));
   };
@@ -34,16 +40,28 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
     state = { ...state, plan: next };
   };
 
-  const port = Number(opts.port);
+  let pending = Promise.resolve();
   const server = createServer(async (req, res) => {
+    let release: (() => void) | undefined;
     try {
       const { host, origin } = req.headers;
-      if ((host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) ||
+      const suffix = port === 80 ? "" : `:${port}`;
+      if ((host !== `127.0.0.1${suffix}` && host !== `localhost${suffix}`) ||
           (origin !== undefined && origin !== `http://${host}`) ||
           req.headers["sec-fetch-site"] === "cross-site")
         return json(res, 403, { error: "Not allowed." });
       const url = new URL(req.url ?? "/", "http://localhost");
       if (req.method === "GET" && url.pathname === "/") return send(res, 200, "text/html; charset=utf-8", page);
+      // Read the request before queuing so a slow upload cannot block the review page.
+      const post = req.method === "POST";
+      if (post && req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json")
+        return json(res, 403, { error: "Not allowed." });
+      const body = post ? JSON.parse((await readBody(req)) || "{}") : null;
+      if (post || url.pathname === "/api/review") {
+        const previous = pending;
+        pending = new Promise<void>((done) => { release = done; });
+        await previous;
+      }
       if (req.method === "GET" && url.pathname === "/api/review") {
         // Pick up changes made outside the page (plan --force, the AI director, a text editor).
         const fresh = await loadReview(manifestPath);
@@ -62,10 +80,7 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
         const file = files.get(decodeURIComponent(url.pathname.slice("/media/".length)));
         return file ? await media(req, res, await generatedFile(state.workDir, "review", file, ".mp4")) : json(res, 404, { error: "No review copy of that clip." });
       }
-      if (req.method === "POST") {
-        // Only this page may change the plan: other sites cannot send JSON here without a preflight we never answer.
-        if (req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") return json(res, 403, { error: "Not allowed." });
-        const body = JSON.parse((await readBody(req)) || "{}");
+      if (post) {
         if (url.pathname === "/api/edit") {
           const original = state.plan;
           const next = await editPlan(original, state.context, state.workDir, body as ReviewEdit | WordsRequest);
@@ -89,6 +104,8 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
       json(res, 404, { error: "Not found." });
     } catch (e) {
       json(res, 400, { error: (e as Error).message });
+    } finally {
+      release?.();
     }
   });
   await new Promise<void>((resolve, reject) =>
@@ -96,6 +113,8 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
       .once("error", (e: NodeJS.ErrnoException) => reject(e.code === "EADDRINUSE" ? new Error(`Port ${port} is in use (another review page?). Stop it, or pass --port ${port + 1}.`) : e))
       .listen(port, "127.0.0.1", resolve),
   );
+  const bound = server.address();
+  if (bound && typeof bound !== "string") port = bound.port;
   const address = `http://127.0.0.1:${port}/`;
   console.log(`Review page: ${address}  (Ctrl+C to stop; every change is already saved to cut_plan.json)`);
   if (opts.open && (process.platform === "darwin" || process.platform === "linux")) {

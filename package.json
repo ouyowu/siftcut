@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "siftcut": "tsx packages/cli/src/index.ts",
+    "siftcut": "node --import tsx packages/cli/src/index.ts",
     "fixtures": "tsx scripts/gen-fixtures.ts",
     "fixtures:voice": "tsx scripts/gen-fixtures.ts --voice",
     "test": "vitest run",

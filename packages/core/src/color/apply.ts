@@ -1,3 +1,4 @@
+import { rejectLinkedOutput } from "../paths.ts";
 import { mkdir, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { noopProgress, type ProgressHandler } from "../events.ts";
@@ -44,10 +45,14 @@ export async function applyColor(manifestPath: string, o: ApplyColorOptions = {}
   const tools = resolveToolPaths(o.tools);
   const workDir = manifestDir(manifestPath);
   const planPath = join(workDir, COLOR_PLAN_FILE);
+  rejectLinkedOutput(planPath);
   const plan = await readColorPlan(planPath);
   const manifest = await readManifest(manifestPath);
   const lutDir = join(workDir, "color", "luts");
   const previewDir = join(workDir, "color", "preview");
+  rejectLinkedOutput(join(workDir, "color"));
+  rejectLinkedOutput(lutDir);
+  if (o.preview) rejectLinkedOutput(previewDir);
   await mkdir(lutDir, { recursive: true });
   if (o.preview) await mkdir(previewDir, { recursive: true });
 
@@ -76,6 +81,7 @@ export async function applyColor(manifestPath: string, o: ApplyColorOptions = {}
     let g = groups.get(name);
     if (!g) {
       const lut = buildLut({ profileId: profile.id, lookId: plan.look, range: c.range, size: o.size ?? 65, officialLut: official.get(profile.id) });
+      rejectLinkedOutput(join(lutDir, name));
       await writeCube(join(lutDir, name), lut);
       g = { lut: relative(workDir, join(lutDir, name)), profile: profile.id, range: c.range, look: plan.look, clips: [] };
       groups.set(name, g);
@@ -93,6 +99,7 @@ export async function applyColor(manifestPath: string, o: ApplyColorOptions = {}
       if (!clip) return;
       const at = clip.scenes?.[0]?.frames?.[0]?.time ?? clip.durationSec / 2;
       const out = join(previewDir, `${c.clipId}.jpg`);
+      rejectLinkedOutput(out);
       // The LUT is passed by bare file name with cwd = lutDir, so no path ever needs filtergraph escaping.
       await run(
         tools.ffmpeg,

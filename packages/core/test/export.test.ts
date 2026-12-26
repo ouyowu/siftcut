@@ -111,6 +111,14 @@ const PROJECT = (aspect: CutPlan["params"]["aspect"] = "16:9") =>
     seg("phone", 19.98, 20),
   ]);
 
+it("keeps invalid XML characters out of editor exports while preserving emoji", () => {
+  const t = buildTimeline(PROJECT(), MEDIA, { name: "trip\uffff 🌴" });
+  for (const xml of [toFcpxml(t), toXmeml(t)]) {
+    expect(xml).not.toContain("\uffff");
+    expect(xml).toContain("🌴");
+  }
+});
+
 const COMBINATIONS: Array<{ name: string; fps: string; aspect: CutPlan["params"]["aspect"] }> = [
   { name: "23.976-16x9", fps: "23.976", aspect: "16:9" },
   { name: "29.97-16x9", fps: "29.97", aspect: "16:9" },
@@ -711,6 +719,32 @@ describe("exportCutPlan on generated footage", () => {
   }, 120_000);
   afterAll(async () => {
     await rm(workDir, { recursive: true, force: true });
+  });
+
+  it("keeps adjacent music changes on one frame boundary in all timelines", async () => {
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    const file = join(workDir, "boundary.wav");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=5", file]);
+    const planPath = join(workDir, "boundary.json");
+    const music = [0, 1.024, 2.048].map((at) => ({ at, file, durationSec: 5, start: 0, length: 1.024, bpm: 120 }));
+    await writeFile(planPath, JSON.stringify({ ...plan, music }));
+    const { timeline } = await exportCutPlan(manifestPath, { planPath, fps: "25", preview: false });
+    const tracks = JSON.parse(toOtio(timeline)).tracks.children;
+    const audio = tracks.find((t: { name: string }) => t.name === "A2");
+    expect(audio.children.reduce((n: number, c: {source_range: {duration: { value: number }}}) => n + c.source_range.duration.value, 0)).toBe(Number(timeline.duration));
+    expect(timeline.music![1]!.at + timeline.music![1]!.duration).toBe(timeline.music![2]!.at);
+  });
+
+  it("explains how to update a VFR cut after creating a proxy", async () => {
+    const changed = structuredClone(manifest);
+    changed.clips.find((c) => c.id === "clip4_vfr")!.proxy = null;
+    await writeFile(manifestPath, JSON.stringify(changed));
+    try {
+      const { warnings } = await exportCutPlan(manifestPath, { preview: false });
+      expect(warnings.find((w) => w.code === "vfr")?.message).toMatch(/transcribe.*plan/);
+    } finally {
+      await writeFile(manifestPath, JSON.stringify(manifest));
+    }
   });
 
   /** "clipId sentenceId" of every take that lost, from takes.json. */
