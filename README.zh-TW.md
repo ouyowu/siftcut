@@ -77,7 +77,7 @@ Claude Code、Codex CLI、Gemini CLI 的註冊指令見
 
 ## 文件
 
-[快速上手](docs/getting-started.zh-TW.md) · 英文文件：[拍攝](docs/shooting.md) · [分集](docs/series.md) ·
+[快速上手](docs/getting-started.zh-TW.md) · [新手最常問的問題](docs/faq.zh-TW.md) · 英文文件：[拍攝](docs/shooting.md) · [分集](docs/series.md) ·
 [剪輯配方](docs/presets.md) · [AI 導演](docs/mcp.md) · [審片頁](docs/review.md) · [匯出](docs/export.md) ·
 [和成片對照](docs/compare.md) · [調色](docs/color.md)。簡體中文版在 [`docs/zh/`](docs/zh/)。
 

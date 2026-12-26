@@ -357,6 +357,9 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 
 ## 9. 常見錯誤
 
+不是錯誤訊息、而是疑問的那一類（第一次執行像卡住、轉錄很慢、Resolve 裡的顏色、隱私）：
+[faq.zh-TW.md](faq.zh-TW.md)。
+
 下面這些都是寫本頁時故意弄出來的。
 
 | 你看到 | 原因 | 怎麼辦 |

@@ -1,0 +1,107 @@
+# Questions people ask first
+
+Every answer here comes from the program, its documentation or a run; where something has not been tried, it says so.
+Step by step, with the output of each command: [getting-started.md](getting-started.md).
+中文（繁體）：[faq.zh-TW.md](faq.zh-TW.md)
+
+## 1. Installing: the warning, and `siftcut: command not found`
+
+- SiftCut is not on npm yet. It runs from its source and needs Node.js 20 or later and pnpm. The five lines are in the
+  README's [Install](../README.md#install).
+- `pnpm install` ends with "Ignored build scripts: esbuild, onnxruntime-node, protobufjs". Leave it. onnxruntime-node's
+  script only fetches GPU (CUDA) libraries SiftCut does not use; the other two work without theirs.
+- `siftcut: command not found`: inside the folder the command is `pnpm siftcut …`. To type `siftcut` anywhere, add
+  the alias from the README's Install section once.
+- Linux: install Node.js, pnpm and ffmpeg your own way, then run `./scripts/install-whisper.sh`. It builds whisper.cpp
+  and needs `cmake`, `c++`, `curl` and `tar`; if one is missing it stops with `Missing required tool: <tool>`. It ends
+  by printing where it put `whisper-cli` and the `SIFTCUT_WHISPER` line to use.
+- Windows: nothing has been tried there.
+
+## 2. `siftcut doctor` says `MISSING`
+
+- `ffmpeg` or `ffprobe` missing: both are required, and `doctor` ends with exit code 1. Install ffmpeg
+  (`brew install ffmpeg`), or point to your own with `SIFTCUT_FFMPEG` and `SIFTCUT_FFPROBE`.
+- `whisper` missing: only speech needs it, so `doctor` still ends with 0 and a montage to music works. For speech,
+  `brew install whisper-cpp` (Linux: the script above), or set `SIFTCUT_WHISPER` to your `whisper-cli`.
+- `MISSING SIFTCUT_HOME is <path>, but that folder does not exist`: SiftCut will not quietly make that folder
+  somewhere else. Connect the drive it is on, or create the folder (`mkdir -p <path>`).
+
+## 3. The first run seems to hang
+
+It is downloading models, and no progress is shown. Each is downloaded once; afterwards SiftCut works offline.
+
+| For | Downloaded | Measured on disk (2026-12-27) |
+|---|---|---|
+| a landscape montage | CLIP, the model that tells which way up a picture is, the beat model | 252 MB |
+| a vertical or square montage | the model that finds each shot's subject | 41 MB more |
+| Mandarin speech | whisper `large-v3-turbo-q5_0` and the voice detector | 563 MB more |
+| English speech | whisper `base.en` (148 MB by the README's table) | not downloaded for this page |
+
+- A download that does not connect, or runs under 1 kB/s for 30 seconds, is tried again (three times) and then fails
+  with `Could not download …` or `Could not load … (downloaded once from huggingface.co into …)`. Run the command
+  again when the connection is back.
+- Where they go: `~/.cache/siftcut/models`, or `$SIFTCUT_HOME/models` when `SIFTCUT_HOME` is set, or the folder named
+  in `SIFTCUT_MODELS_DIR`. `siftcut doctor` prints the folder in use.
+- A whisper model you already have: `siftcut transcribe <folder> --model /path/to/ggml-model.bin`.
+
+## 4. Transcribing is slow
+
+- English uses `base.en`. Mandarin and other languages use `large-v3-turbo-q5_0`, which is slower: roughly real time
+  on 4 CPU cores in an earlier test, and 16 minutes for an 84-minute trip on the test Mac (README, Limits). On an M5
+  Pro, 2 minutes 52 seconds of Mandarin took 52 seconds while the machine was busy.
+- Clips that are mostly silent, and clips in which no voice is heard, are not sent to whisper at all.
+- A second run reuses transcripts of clips that have not changed.
+- `-t <n>` sets the number of threads (default: all cores). `--model <name>` picks another model; an English-only
+  model with another language stops with `The model … only knows English`.
+- On a Mac, whisper.cpp from Homebrew comes with Metal acceleration.
+
+## 5. Phone footage and "Variable frame rate"
+
+- `scan` flags a clip (`VFR!`) when its frame intervals are irregular, and warns:
+  `Re-run with --fix-vfr to make a CFR proxy.`
+- `siftcut scan <folder> --fix-vfr` makes a constant-frame-rate copy of those clips only, in the work folder's
+  `proxies/`. The originals are not changed. `siftcut go` turns this on by itself.
+- If you had already transcribed and planned, run `transcribe`, `plan` and `export` again after it.
+- Not every phone clip is flagged: of twelve iPhone clips tried on 2026-12-27 none was, and the option made no copies.
+  `--fix-vfr` has been seen at work only on generated test footage.
+
+## 6. HLG clips look blown out, or yellow and flat, in DaVinci Resolve
+
+- Blown out: Resolve's automatic colour management was on. It overexposed the iPhone HLG clip it was tried on, and
+  together with SiftCut's LUT the clip would be converted twice.
+- Yellow and flat: colour management is off (DaVinci YRGB, as it should be) but the conversion LUT is not on the
+  clips yet. FCPXML cannot attach a LUT in Resolve.
+- On a Mac with Resolve installed, `siftcut export` puts the LUTs into Resolve's LUT folder and two entries into
+  Workspace → Scripts: **SiftCut import \<folder\>-\<id\>** (a new project, the timeline, its markers, the LUTs) and
+  **SiftCut LUT \<folder\>-\<id\>** (the LUTs on a timeline you imported by hand). With colour management on, the
+  script puts nothing on and leaves a red marker that says why. `SIFTCUT_RESOLVE=off` stops SiftCut writing these.
+- Elsewhere, by hand: [export.md, "Colour: the LUTs in DaVinci Resolve"](export.md).
+- Final Cut Pro 13: a cut with HLG or PQ clips is written as FCPXML 1.11, and the iPhone HLG clips tried looked right.
+- Not tried: log footage with these scripts, the App Store version of Resolve.
+
+## 7. No markers after importing into DaVinci Resolve
+
+Resolve reads no markers from FCPXML. Either use **SiftCut import** (above), which adds them, or after importing by
+hand right-click the timeline in the Media Pool: Timelines → Import → Timeline Markers from EDL →
+`timeline-markers.edl` (`rejects-markers.edl` for the rejects timeline). Every reason is also in `decisions.md`.
+
+## 8. Premiere Pro
+
+**Not yet imported into Premiere by anyone.** `export` writes `timeline.xml` (Final Cut Pro 7 XML, which Premiere
+reads; it reads neither FCPXML nor OTIO). So far that file has been read back with OpenTimelineIO's own FCP 7 adapter
+and imported into Resolve. Expect, compared with the FCPXML: hard cuts without audio fades (select all, ⌘⇧D), markers
+on the sequence without colours, no automatic crop for a vertical sequence, and no zoom keyframes, editable titles or
+end fade. Details: [export.md, "Open in Premiere Pro"](export.md). If you try it, please say how it went:
+<https://github.com/ouyowu/siftcut/issues>.
+
+## 9. Is my footage uploaded anywhere?
+
+- No. Scanning, transcription, tagging, beat finding, colour and the review page (`127.0.0.1`, this computer only) all
+  run locally. The only network use is downloading the models once. The usage reporting of the ONNX runtime SiftCut
+  uses is switched off before every model is loaded, and a test checks it.
+- With the optional AI director (MCP), your own AI client receives transcripts, small contact-sheet pictures, file
+  names, recording times and the brief, and sends them to whichever service it uses. After `siftcut review` has run,
+  it also gets the *path* of each clip's small 540p review copy; a client that can watch video may open it. Your
+  original files are never given to it. See [mcp.md, "Privacy"](mcp.md).
+- To send nothing to any AI service, do not use MCP: `siftcut plan` for a talking video, `siftcut go --music` for a
+  montage.

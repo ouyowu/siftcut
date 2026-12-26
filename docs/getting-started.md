@@ -363,6 +363,9 @@ Then: `siftcut scan`, `brief` and `transcribe` first, and ask the client: *"Use 
 
 ## 9. Common errors
 
+Questions rather than error messages (a first run that seems to hang, slow transcription, colours in Resolve,
+privacy): [faq.md](faq.md).
+
 These were all produced on purpose while writing this page.
 
 | You see | Why | Do this |

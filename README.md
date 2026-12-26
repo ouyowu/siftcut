@@ -365,7 +365,7 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
 
 ## Docs
 
-[Getting started](docs/getting-started.md) · [Shooting](docs/shooting.md) · [a trip into episodes](docs/series.md) · [edit presets](docs/presets.md) · [AI director](docs/mcp.md) ·
+[Getting started](docs/getting-started.md) · [questions people ask first](docs/faq.md) · [Shooting](docs/shooting.md) · [a trip into episodes](docs/series.md) · [edit presets](docs/presets.md) · [AI director](docs/mcp.md) ·
 [review page](docs/review.md) · [export](docs/export.md) · [compare with the finished film](docs/compare.md) · [colour](docs/color.md). 中文版：[`docs/zh/`](docs/zh/)；繁體中文：[`README.zh-TW.md`](README.zh-TW.md)。
 
 ## Development
