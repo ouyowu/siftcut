@@ -114,15 +114,15 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
 <main>
 <div class="lead">
  <h1>Hundreds of clips in. A&nbsp;rough cut you can keep editing.</h1>
- <div><p>Point SiftCut at your footage folder. It picks the shots, builds the timeline for DaVinci Resolve or Final Cut Pro, and writes down why each piece is there.</p>
- <a class="btn" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a><small>Free, open source. Made on a Mac; Linux partly tested</small></div>
+ <div><p>Point SiftCut at your footage folder. It picks the shots, builds the timeline for DaVinci Resolve or Final Cut Pro, and writes down why each shot is there.</p>
+ <a class="btn" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a><small>Free, open source, run from a terminal. Made on a Mac; Linux partly tested</small></div>
 </div>
 
 <div class="suite" id="suite">
  <div class="top">
   <div class="bin"><div class="bar"><b id="binhead"></b><span id="used"></span></div><div class="tiles" id="tiles"></div><p class="binfoot" id="binfoot">Dimmed clips were left out of the cut. Pick one to see why.</p></div>
   <div class="view"><div class="bar"><div class="tabs" role="tablist" aria-label="Example cuts"><button role="tab" id="tab-jp" aria-selected="true">Japan, 60 seconds to a song</button><button role="tab" id="tab-sea" aria-selected="false">Underwater, 8 minutes</button></div><span id="count"></span></div>
-   <div class="screen"><img id="still" src="jp/v/02.jpg" width="960" height="540" alt="A golden shop sign on a Dotonbori street at dusk"><video id="vid" muted playsinline preload="none"></video><div class="nope" id="nope"><p>Person in frame, hidden here</p></div></div>
+   <div class="screen"><img id="still" src="jp/v/02.jpg" width="960" height="540" alt="A golden shop sign on a Dotonbori street at dusk"><video id="vid" muted playsinline preload="none"></video><div class="nope" id="nope"><p>Person in frame, hidden on this page</p></div></div>
    <div class="why"><button class="play" id="play" aria-label="Play the cut"><svg viewBox="0 0 16 16"><path class="a" d="M3 1l11 7-11 7z"/><path class="b" d="M3 1h4v14H3zM9 1h4v14H9z"/></svg></button><div aria-live="off"><p id="reason">Cafe, wide</p><p id="from"></p></div><div class="tc" id="tc">0:03.9</div></div>
   </div>
  </div>
@@ -134,31 +134,31 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
  <h2>It tells you what it left out, and why.</h2>
  <p class="lede">From the underwater shoot: three of the clips that never made the cut.</p>
  <div class="out">
-  <figure><img src="left/48.webp" loading="lazy" alt="A sea horizon standing vertically because the camera was on its side"><figcaption>Camera on its side, the whole clip is unusable<span>20260320145401_D.MP4</span></figcaption></figure>
-  <figure><img src="left/39.webp" loading="lazy" alt="A tilted, pink-tinted view of the water's surface"><figcaption>Upside down or sideways, the whole clip is unusable<span></span></figcaption></figure>
-  <figure><img src="left/36.webp" loading="lazy" alt="A single striped fish in blurred blue water"><figcaption>The camera never stops swinging<span></span></figcaption></figure>
+  <figure><img src="left/48.webp" loading="lazy" alt="A sea horizon standing vertically because the camera was on its side"><figcaption>Camera on its side, the whole clip is unusable<span>20260320145424_0002_D.MP4</span></figcaption></figure>
+  <figure><img src="left/39.webp" loading="lazy" alt="A tilted, pink-tinted view of the water's surface"><figcaption>Upside down or sideways, the whole clip is unusable<span>20260319180214_0029_D.MP4</span></figcaption></figure>
+  <figure><img src="left/36.webp" loading="lazy" alt="A single striped fish in blurred blue water"><figcaption>The camera never stops swinging<span>20260319175711_0025_D.MP4</span></figcaption></figure>
   </div>
- <div class="two" style="margin-top:44px"><div></div><div><p style="margin:0">Everything that stayed out sits on its own <code>rejects</code> timeline, in shooting order, each piece with its reason as a marker. If the cut missed something, copy it back. Your originals are never moved, changed or re-encoded.</p></div></div>
+ <div class="two" style="margin-top:44px"><div></div><div><p style="margin:0">Everything that stayed out sits on its own <code>rejects</code> timeline, in shooting order, each piece with its reason as a marker. If the cut missed something, copy it into your timeline. Your originals are never moved, changed or re-encoded.</p></div></div>
 </section>
 
 <section id="files" class="two">
  <div><h2>You get a timeline, not a finished video.</h2><p>Every clip links to your original file. Trim it, reorder it, grade it, throw half of it away. SiftCut does the first pass and stops there.</p></div>
  <ul class="files">
   <li><code>timeline.fcpxml</code><span>DaVinci Resolve and Final Cut Pro</span></li>
-  <li><code>timeline.xml</code><span>Premiere Pro. Nobody has tried this one in Premiere yet</span></li>
+  <li><code>timeline.xml</code><span>Premiere Pro. Not opened in Premiere itself yet</span></li>
   <li><code>timeline.otio</code><span>Anything that reads OpenTimelineIO</span></li>
-  <li><code>timeline-markers.edl</code><span>The reasons, as coloured markers in Resolve</span></li>
+  <li><code>timeline-markers.edl</code><span>The reasons as coloured markers for Resolve, which reads none from the FCPXML</span></li>
   <li><code>rejects.fcpxml</code><span>Everything left out, with the reason</span></li>
-  <li><code>preview.mp4</code><span>A small video, to watch the cut before you open your editor</span></li>
-  <li><code>decisions.md</code><span>Every choice in writing, and the cuts to check by ear first</span></li>
+  <li><code>preview.mp4</code><span>A low-quality preview, to watch the cut before you open your editor</span></li>
+  <li><code>decisions.md</code><span>Every choice in writing, and the cuts to listen to first</span></li>
  </ul>
 </section>
 
 <section class="stay">
  <picture><source media="(max-width:900px)" srcset="wide-m.webp"><img src="wide.webp" loading="lazy" width="2000" height="1125" alt="A golden statue and fried-skewer signs over a restaurant front in Osaka"></picture>
  <div class="over"><h2>Your footage stays on your computer.</h2>
- <div class="cols"><p>Reading speech, tagging shots, finding the subject and mapping the beat all run locally. The models download once from huggingface.co, about 210 MB for a montage. There is no account.</p>
- <p>If you let your own AI client direct the cut, it reads transcripts and small still pictures, so those go to the AI service you chose. The footage does not. Cut by rules and nothing is sent at all.</p></div></div>
+ <div class="cols"><p>Transcribing speech, tagging shots, finding the subject and mapping the beat all run locally. The models download once, from huggingface.co (the voice detector from GitHub), about 250 MB for a montage. There is no account.</p>
+ <p>If you let your own AI client direct the cut, it reads transcripts and contact sheets (small grids of stills), so those go to the AI service you chose. Your original files do not; a client that can watch video may also open the small review copies. Cut by rules and nothing is sent at all.</p></div></div>
 </section>
 
 <section id="tested" class="two">
@@ -168,12 +168,12 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
   <tr><th>Speed</th><td>50 4K clips, 16.5 minutes in all, from scan to export in 5 min 42 s on an Apple M5 Pro.</td></tr>
   <tr><th>Final Cut Pro 13</th><td>Imports. Clip positions, dissolves and markers match. Colour has only been checked in part.</td></tr>
   <tr><th>Premiere Pro</th><td>Not tried yet. If you do, tell us how it went.</td></tr>
-  <tr><th>The cut on this page</th><td>Exported, not yet opened in an editor or watched from start to end.</td></tr>
+  <tr><th>The two cuts on this page</th><td>Exported, not yet opened in an editor or watched from start to end.</td></tr>
  </table>
 </section>
 
 <section id="install" class="two">
- <div><h2>Five lines to install, one to cut.</h2><p>You need a terminal. There is no Mac app or npm package yet. On a Mac, Homebrew brings the rest; whisper-cpp is only for speech.</p></div>
+ <div><h2>Five lines to install, one to cut.</h2><p>You need a terminal. There is no Mac app or npm package yet. On a Mac, Homebrew installs what it needs; whisper-cpp is only for speech.</p></div>
  <div><pre id="cmd"><button class="copy" id="copy">Copy</button><b>brew install git node pnpm ffmpeg whisper-cpp
 git clone https://github.com/ouyowu/siftcut
 cd siftcut
@@ -188,10 +188,10 @@ pnpm siftcut doctor</b></pre>
 const ALL=/*DATA*/;
 const P={
  jp:{dir:'jp/',ext:'.jpg',cols:10,rows:5,show:8,ccols:8,crows:3,mw:'900px',head:'50 clips, 21 minutes, 11.5 GB',used:'19 used',real:true,
-  cap:'A real cut, not a mock-up: 50 clips from a trip to Japan, cut to one minute of a song in 24 shots. No AI service was involved. SiftCut tagged the shots on this computer, threw out the shaky and dark stretches, and put each cut on a beat. The note under the picture is the tag and quality score it worked from.',
+  cap:'A real cut: 50 clips from a trip to Japan, cut to one minute of a song in 24 shots. No AI service was involved. SiftCut tagged the shots locally, left out the shaky and dark stretches, and put each cut on a beat. The note under the picture is the tag and quality score it worked from.',
   out:'Not picked. Other shots fitted the song better'},
  sea:{dir:'',ext:'.webp',cols:9,rows:7,show:9,ccols:10,crows:5,mw:'1500px',head:'63 clips, 66 minutes, 20.2 GB',used:'35 used',real:false,
-  cap:'A real cut, not a mock-up: 50 shots, 8 minutes 19 seconds, five chapters. SiftCut measured the footage, set the cut points and exported the timeline. An AI client (Claude, over MCP) chose the shots from small pictures and wrote the reasons, translated here from Chinese. Playback shows about three seconds of each shot.',
+  cap:'A real cut: 50 shots, 8 minutes 19 seconds, five chapters. SiftCut measured the footage, set the cut points and exported the timeline. An AI client (Claude, over MCP) chose the shots from contact sheets and wrote the reasons, translated here from Chinese. Playback shows about three seconds of each shot.',
   out:'Only its speech was judged, and none of it was used'}};
 const $=i=>document.getElementById(i),strip=$('strip'),vid=$('vid'),still=$('still'),suite=$('suite'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const pad=n=>String(n).padStart(2,'0'),mt=t=>Math.floor(t/60)+':'+(t%60<9.95?'0':'')+(t%60).toFixed(1);
@@ -209,7 +209,7 @@ function load(k){key=k;D=ALL[k];C=P[k];cancelAnimationFrame(raf);playing=false;s
  D.s.forEach((s,i)=>{const hid=!!s[7],e=el('seg'+(hid?' hid':''),s[1],s[2]);e.style.setProperty('--c',`var(--c${chs.length>1?chs.indexOf(s[4]):1+i%2})`);const p=document.createElement('i');
   if(!hid){p.style.backgroundImage=`url(${C.dir}cuts.webp)`;p.style.backgroundSize=`${C.ccols*128}px ${C.crows*72}px`;p.style.backgroundPosition=`-${i%C.ccols*128}px -${(i/C.ccols|0)*72}px`}
   e.append(p);segs.push(e);if(s[6])el('live',s[1],s[2]).style.setProperty('--c',`var(--c${chs.indexOf(s[4])})`)});
- D.m.forEach((m,i)=>el('mus',m[0],m[1],D.m.length==1?'Song, 96 beats a minute. Camera sound muted':i>1?`Song ${i}, under the sound`:''));
+ D.m.forEach((m,i)=>el('mus',m[0],m[1],D.m.length==1?'Song, 96 BPM. Camera sound muted':i>0?`Song ${i}, a bed under the sound`:''));
  ph=el('ph',0,0);ph.style.width='2px';
  D.c.forEach((c,i)=>{const b=document.createElement('button');b.className='tile'+(c[2]?'':' cutout')+(c[3]?' hid':'');
   if(!c[3]){b.style.backgroundImage=`url(${C.dir}bin.webp)`;b.style.backgroundSize=`${C.cols*100}% ${C.rows*100}%`;b.style.backgroundPosition=`${i%C.cols/(C.cols-1)*100}% ${(i/C.cols|0)/(C.rows-1)*100}%`}
