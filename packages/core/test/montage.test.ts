@@ -396,14 +396,16 @@ describe("siftcut montage", () => {
     expect(Number(counted[3])).toBeLessThanOrEqual(Math.round(1000 / fps) + 1);
     expect(ledger).not.toContain("| Cut | In the cut | From the beat |");
     expect(ledger).toMatch(/Preview sound \(EBU R128, after AAC\): -\d+\.\d LUFS, loudness range [\d.]+ LU, true peak -?[\d.]+ dBTP/);
-    await expect(createMontage(manifestPath)).rejects.toThrow(/already exists/);
+    await expect(createMontage(manifestPath)).rejects.toThrow(/already exists.*unchanged.*siftcut montage .*--force.*backup.json/i);
     // The picture fills the length asked for: no slot left empty.
     expect(plan.totalDurationSec).toBeGreaterThan(12 - 0.6);
     expect(plan.totalDurationSec).toBeLessThanOrEqual(12 + 0.001);
   }, 180_000);
 
   it("shows the whole frame over a blurred copy where a crop would cut someone in two, never cropped in any format", async () => {
+    const previous = readFileSync(join(workDir, "cut_plan.json"));
     const blurred = await createMontage(manifestPath, { force: true, length: 12, aspect: "9:16", reframer: { place: async () => ({ fit: "blur" as const, why: "shows the whole frame over a blurred copy: any crop would cut someone in two" }) } });
+    expect(readFileSync(blurred.backupPath!)).toEqual(previous);
     expect(blurred.plan.segments.some(isLandscape)).toBe(true);
     for (const s of blurred.plan.segments.filter(isLandscape)) expect([s.fit, s.frameX]).toEqual(["blur", undefined]);
     const bx = await exportCutPlan(manifestPath, { formats: ["fcpxml"] });

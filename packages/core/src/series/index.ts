@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, open, readFile, readdir, readlink, rename, rm, rmdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { noopProgress, type ProgressHandler } from "../events.ts";
@@ -192,12 +192,59 @@ export async function saveSeries(footageDir: string, raw: SeriesInput, o: { chec
   if (problems.length || o.checkOnly) return { problems, warnings, plan: null, episodes: [] };
   const out = seriesDir(footageDir);
   for (const file of [out, join(out, "episodes"), join(out, SERIES_PLAN_FILE), join(out, "series.md")]) rejectLinkedOutput(file);
-  const originals = new Set(catalog.clips.map((c) => c.file));
   const episodes: SavedEpisode[] = [];
+  const lock = join(out, ".series-save");
+  try {
+    await mkdir(lock);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    throw new Error(`Series save already in progress. Retry later. After an interruption, check the backups at ${lock} before moving it aside.`);
+  }
+  const undo: (() => Promise<void>)[] = [];
+  try {
+    await writeEpisodes(footageDir, catalog, plan, episodes, lock, undo);
+  } catch (error) {
+    const failures: unknown[] = [];
+    for (const rollback of undo.reverse()) {
+      try { await rollback(); } catch (failure) { failures.push(failure); }
+    }
+    if (failures.length) throw new AggregateError([error, ...failures], `Series rollback incomplete. Check backups at ${lock} before retrying.`);
+    await rmdir(lock);
+    throw error;
+  }
+  await rm(lock, { recursive: true });
+  return { problems, warnings, plan, episodes };
+}
+
+// Keep the old directory entries on the same volume until the last write succeeds.
+async function writeEpisodes(footageDir: string, catalog: Catalog, plan: SeriesPlan, episodes: SavedEpisode[], lock: string, undo: (() => Promise<void>)[]) {
+  const out = seriesDir(footageDir);
+  const clips = new Map(catalog.clips.map((c) => [c.id, c]));
+  const originals = new Set(catalog.clips.map((c) => c.file));
+  const preserve = async (path: string) => {
+    const backup = join(lock, String(undo.length));
+    await rename(path, backup);
+    undo.push(() => rename(backup, path));
+  };
+  const write = async (path: string, text: string) => {
+    if (existsSync(path)) {
+      if (!(await lstat(path)).isFile()) throw new Error(`Expected a file at ${path}. Move the conflicting entry aside and retry.`);
+      await preserve(path);
+    }
+    const file = await open(path, "wx");
+    undo.push(() => rm(path));
+    try { await file.writeFile(text); } finally { await file.close(); }
+  };
+  const ensureFolder = async (path: string) => {
+    if (existsSync(path)) return;
+    await mkdir(path);
+    undo.push(() => rmdir(path));
+  };
+  await ensureFolder(join(out, "episodes"));
   for (const e of plan.episodes) {
     const folder = join(out, "episodes", e.id);
     rejectLinkedOutput(folder);
-    await mkdir(folder, { recursive: true });
+    await ensureFolder(folder);
     const mine = e.sections.flatMap((s) => s.clips.map((id) => clips.get(id)!));
     // Links are named as the files are, so the recording time in a name is still read; two of one name get their id.
     const names = mine.map((c) => basename(c.file).toLowerCase());
@@ -229,19 +276,22 @@ export async function saveSeries(footageDir: string, raw: SeriesInput, o: { chec
       if (target && (originals.has(target) || moved)) oldLinks.push(path);
       else if (wantedHere) throw new Error(`Refusing to replace ${path} with a clip link. Move the conflicting file or link aside and retry.`);
     }
-    for (const path of oldLinks) await rm(path);
-    for (const [i, c] of mine.entries()) await symlink(c.file, join(folder, links[i]!));
+    for (const path of oldLinks) await preserve(path);
+    for (const [i, c] of mine.entries()) {
+      const path = join(folder, links[i]!);
+      await symlink(c.file, path);
+      undo.push(() => rm(path));
+    }
     // The ids scan will give them: it lists the folder in natural order.
     const listed = (await discoverMedia(folder)).map((f) => f.relPath);
     const scanned = makeClipIds(listed);
     const idOf = new Map(mine.map((c, i) => [c.id, scanned[listed.indexOf(links[i]!)]!]));
     const outline: Episode = { ...e, sections: e.sections.map((s) => ({ ...s, clips: s.clips.map((id) => idOf.get(id)!) })) };
-    await writeFile(join(folder, OUTLINE_FILE), `${JSON.stringify(outline, null, 2)}\n`);
+    await write(join(folder, OUTLINE_FILE), `${JSON.stringify(outline, null, 2)}\n`);
     episodes.push({ id: e.id, title: e.title, folder, clips: mine.length, minutes: Math.round(mine.reduce((s, c) => s + c.durationSec, 0) / 6) / 10 });
   }
-  await writeFile(join(out, SERIES_PLAN_FILE), `${JSON.stringify(plan, null, 2)}\n`);
-  await writeFile(join(out, "series.md"), seriesText(plan, catalog));
-  return { problems, warnings, plan, episodes };
+  await write(join(out, SERIES_PLAN_FILE), `${JSON.stringify(plan, null, 2)}\n`);
+  await write(join(out, "series.md"), seriesText(plan, catalog));
 }
 
 /** The outline beside an episode's clips, when the folder is one of a series. */

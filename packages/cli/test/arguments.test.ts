@@ -28,7 +28,7 @@ it("does not report a successful scan of an empty folder", async () => {
     const r = cli("scan", join(dir, "trip"), "--work-dir", join(dir, "work"));
     expect.soft(await readFile(manifest, "utf8")).toBe("previous");
     expect(r.status).toBe(1);
-    expect(r.stdout + r.stderr).toContain("--recursive");
+    expect(r.stdout + r.stderr).toMatch(/No video files.*unchanged.*--recursive/i);
   } finally {
     await rm(dir, { recursive: true });
   }
@@ -68,4 +68,10 @@ it("runs the source script from the install instructions without a listening soc
   const r = spawnSync(command, [...args, "--version"], { cwd: root, encoding: "utf8" });
   expect(r.status, r.stderr).toBe(0);
   expect(r.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
+});
+
+it("reports an invalid format before writing export files", () => {
+  const r = cli("export", "missing", "--format", "mp4");
+  expect(r.status).toBe(1);
+  expect(r.stderr).toMatch(/mp4.*nothing was written.*--format all/i);
 });

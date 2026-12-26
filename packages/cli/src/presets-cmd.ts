@@ -52,7 +52,6 @@ const T = {
   suggested: { en: "Suggested types (best match first)", zh: "推荐的类型（最匹配的在前）" },
   pick: { en: "Pick a type", zh: "选择类型" },
   saved: { en: "Saved", zh: "已保存" },
-  next: { en: "Next: siftcut transcribe, then siftcut plan or your AI director", zh: "下一步：siftcut transcribe，然后 siftcut plan 或让 AI 导演剪" },
   vocabulary: {
     en: "If whisper gets these names wrong, transcribe with",
     zh: "如果转录把这些名字写错了，可以这样转录",
@@ -226,7 +225,9 @@ export async function briefCommand(manifestPath: string, opts: { preset?: string
       });
       for (const n of notes) console.log(`\n  ${n[lang]}`);
       if (!rl) {
-        console.error(`\n--preset is required when not running interactively (best match: ${ranked[0]?.presetId}).`);
+        console.error(lang === "zh"
+          ? `\n非交互模式需要 --preset，简报未改动。运行 siftcut presets 查看选项，再加 --preset ${ranked[0]?.presetId} 等参数重试。`
+          : `\n--preset is required when not running interactively. Brief unchanged. Run siftcut presets to see the choices, then retry with a preset such as --preset ${ranked[0]?.presetId}.`);
         process.exitCode = 1;
         return;
       }
@@ -262,7 +263,11 @@ export async function briefCommand(manifestPath: string, opts: { preset?: string
     if (opts.print) console.log(`\n${brief.prompt}`);
     const names = briefVocabulary(brief);
     if (names) console.log(`  ${T.vocabulary[lang]}: siftcut transcribe <footage folder> --vocab ${JSON.stringify(names)}`);
-    if (opts.next !== false) console.log(`\n${T.next[lang]}`);
+    if (opts.next !== false) {
+      const file = JSON.stringify(manifestPath);
+      console.log(lang === "zh" ? `先运行 siftcut transcribe ${file}，再运行 siftcut plan ${file} 或让 AI 导演剪辑。`
+        : `Run siftcut transcribe ${file}, then siftcut plan ${file} or ask your AI director to cut it.`);
+    }
   } catch (e) {
     if (!(e instanceof InputEnded)) throw e;
     console.error(`\n${e.message}; nothing was saved.`);

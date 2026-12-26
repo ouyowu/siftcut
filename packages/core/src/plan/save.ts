@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { constants, copyFileSync, readFileSync, renameSync } from "node:fs";
+import { constants, copyFileSync, mkdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { CutPlanSchema, type CutPlan } from "./schema.ts";
 
@@ -9,8 +9,18 @@ export async function savePlan(path: string, plan: CutPlan, mode: { backup: stri
   if ("editing" in mode && !mode.editing) throw new Error("Reload the cut before saving an edit.");
   const text = `${JSON.stringify(plan, null, 2)}\n`;
   const tmp = `${path}.${randomUUID()}.tmp`;
+  const lock = path + ".lock";
+  let locked = false;
   try {
     await writeFile(tmp, text, { flag: "wx" });
+    // Even synchronous reads and renames can interleave across review and MCP processes.
+    try {
+      mkdirSync(lock);
+      locked = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      throw new Error(`Another save may be in progress. No changes written. Reload the cut and retry. If all writers have stopped, remove the stale lock at ${lock}.`);
+    }
     if ("backup" in mode && !mode.backup) {
       try {
         copyFileSync(tmp, path, constants.COPYFILE_EXCL);
@@ -21,7 +31,6 @@ export async function savePlan(path: string, plan: CutPlan, mode: { backup: stri
       }
       return;
     }
-    // No await between the last check and rename: two edits from this server cannot both win.
     if ("editing" in mode) {
       let current: CutPlan;
       try {
@@ -44,6 +53,7 @@ export async function savePlan(path: string, plan: CutPlan, mode: { backup: stri
     }
     renameSync(tmp, path);
   } finally {
+    if (locked) rmdirSync(lock);
     await rm(tmp, { force: true });
   }
 }

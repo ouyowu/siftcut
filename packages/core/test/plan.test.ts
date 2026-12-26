@@ -431,8 +431,8 @@ describe("createCutPlan on generated footage", () => {
   });
 
   it("needs a brief", async () => {
-    await expect(createCutPlan(manifestPath)).rejects.toThrow(/siftcut brief/);
-    await expect(checkCutPlan(manifestPath)).rejects.toThrow(/siftcut plan/);
+    await expect.soft(createCutPlan(manifestPath)).rejects.toThrow(/No edit_brief.*unchanged.*siftcut brief .+/i);
+    await expect(checkCutPlan(manifestPath)).rejects.toThrow(/cut_plan.json.*unchanged.*siftcut plan .+/i);
   });
 
   it("only one concurrent plan can create the cut without --force", async () => {
@@ -478,14 +478,14 @@ describe("createCutPlan on generated footage", () => {
     const edited = await readCutPlan(planFile());
     edited.segments[0]!.reason = "Edited by hand.";
     await writeFile(planFile(), JSON.stringify(edited));
-    await expect(createCutPlan(manifestPath)).rejects.toThrow(/--force/);
+    await expect.soft(createCutPlan(manifestPath)).rejects.toThrow(/unchanged.*siftcut plan .*--force.*backup.json/i);
     expect((await readCutPlan(planFile())).segments[0]!.reason).toBe("Edited by hand.");
 
     // Mark the longest shortened pause, by file name; it must survive the next run too.
     const pause = [...edited.pauses].sort((a, b) => b.end - b.start - (a.end - a.start))[0];
     const mark = pause ? { clipId: `${pause.clipId}.mp4`, time: (pause.start + pause.end) / 2 } : null;
     expect(mark, "the fixture has a pause longer than the limit").not.toBeNull();
-    const first = await createCutPlan(manifestPath, { force: true, keepPauses: [mark!] });
+    const first = await createCutPlan(manifestPath, { force: true, keepPauses: [{ ...mark!, keepSec: 0.2 }, mark!] });
     expect((await readCutPlan(first.backupPath!)).segments[0]!.reason).toBe("Edited by hand.");
     const second = await createCutPlan(manifestPath, { force: true });
     for (const r of [first, second]) {
@@ -498,11 +498,19 @@ describe("createCutPlan on generated footage", () => {
 
   it("explains what is wrong with a hand-edited file, including misspelled keys", async () => {
     const good = await readFile(planFile(), "utf8");
+    await writeFile(planFile(), "{");
+    await expect.soft(readCutPlan(planFile())).rejects.toThrow(/cut_plan.json.*JSON.*unchanged.*restore/i);
+    await expect.soft(createCutPlan(manifestPath, { force: true })).rejects.toThrow(/cut_plan.json.*JSON.*unchanged.*restore/i);
+    expect(await readFile(planFile(), "utf8")).toBe("{");
+    await writeFile(planFile(), "{}");
+    await expect.soft(createCutPlan(manifestPath, { force: true })).rejects.toThrow(/keepPauses.*unchanged.*restore/i);
+    expect(await readFile(planFile(), "utf8")).toBe("{}");
     const { confidence: _, ...noConfidence } = (JSON.parse(good) as CutPlan).segments[0]!;
     await writeFile(planFile(), JSON.stringify({ ...JSON.parse(good), keepPause: [], segments: [noConfidence] }));
     await expect(checkCutPlan(manifestPath)).rejects.toThrow(/segments\.0\.confidence: Required[\s\S]*keepPause/);
+    await expect.soft(readCutPlan(planFile())).rejects.toThrow(/unchanged.*repair/i);
     await writeFile(planFile(), good);
-    await expect(createCutPlan(manifestPath, { force: true, keepPauses: [{ clipId: "nope", time: 1 }] })).rejects.toThrow(/No clip "nope"/);
+    await expect(createCutPlan(manifestPath, { force: true, keepPauses: [{ clipId: "nope", time: 1 }] })).rejects.toThrow(/No clip "nope".*unchanged.*--keep-pause/i);
     expect(await readFile(planFile(), "utf8")).toBe(good);
   });
 });

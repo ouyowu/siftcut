@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { COMPARE_DIR, ComparisonSchema, type Comparison } from "../compare/schema.ts";
-import { lessonsPath } from "../paths.ts";
+import { lessonsPath, rejectLinkedOutput } from "../paths.ts";
 import { CUT_PLAN_FILE, readCutPlan } from "../plan/index.ts";
 import type { CutPlan } from "../plan/schema.ts";
 import { manifestDir, readManifest } from "../scan.ts";
@@ -81,8 +82,14 @@ export async function readLessons(file = lessonsPath()): Promise<LessonsFile> {
 async function write(file: string, data: LessonsFile) {
   await mkdir(dirname(file), { recursive: true });
   // Whole or not at all: this file is the user's, and nothing can make it again.
-  await writeFile(`${file}.tmp`, `${JSON.stringify(LessonsFileSchema.parse(data), null, 2)}\n`);
-  await rename(`${file}.tmp`, file);
+  rejectLinkedOutput(file);
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, `${JSON.stringify(LessonsFileSchema.parse(data), null, 2)}\n`, { flag: "wx" });
+    await rename(tmp, file);
+  } finally {
+    await rm(tmp, { force: true });
+  }
 }
 
 export const kindOf = (plan: Pick<CutPlan, "kind" | "briefPresetId">): string => (plan.kind === "montage" ? "montage" : plan.briefPresetId);

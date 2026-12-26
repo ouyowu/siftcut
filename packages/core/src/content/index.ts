@@ -210,7 +210,7 @@ export interface FoundShot {
  */
 export async function findShots(manifestPath: string, query: string, o: { limit?: number; modelsDir?: string; model?: ClipModel } = {}): Promise<FoundShot[]> {
   const path = join(manifestDir(manifestPath), CONTENT_FILE);
-  if (!existsSync(path)) throw new Error("No content.json yet: run `siftcut tag` first.");
+  if (!existsSync(path)) throw new Error(`No content.json yet. Files unchanged. Run siftcut tag ${JSON.stringify(manifestPath)} before searching.`);
   const content = await readContent(path);
   const label = [...CONTENT_LABELS, ...FRAMING_LABELS].find((l) => l.name.zh === query.trim() || l.name.en === query.trim());
   const text = label ? label.prompt : query.trim();

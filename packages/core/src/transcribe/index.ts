@@ -1,3 +1,4 @@
+import { rejectLinkedOutput } from "../paths.ts";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
@@ -202,6 +203,8 @@ export async function transcribeManifest(manifestPath: string, o: TranscribeOpti
   if (language !== "en" && /\.en(?:[-_.]|$)/.test(model)) throw new Error(`The model ${model} only knows English; for ${language}, leave out --model (${defaultModel(language)}) or use a multilingual one.`);
   const modelLabel = model.endsWith(".bin") ? basename(model) : model;
   const vocabulary = o.vocabulary?.trim() || null;
+  rejectLinkedOutput(manifestPath);
+  rejectLinkedOutput(join(workDir, "transcripts"));
   await mkdir(join(workDir, "transcripts"), { recursive: true });
 
   const todo = manifest.clips.filter((c) => !shouldTranscribe(c));
@@ -216,6 +219,7 @@ export async function transcribeManifest(manifestPath: string, o: TranscribeOpti
   emit({ type: "stage", stage: "transcribe", message: `${todo.length} clips` });
   for (const [i, clip] of todo.entries()) {
     const outAbs = join(workDir, "transcripts", `${clip.id}.json`);
+    rejectLinkedOutput(outAbs);
     const old = !o.force && existsSync(outAbs) ? await loadIfSame(outAbs, clip, modelLabel, language, vocabulary) : null;
     let t: Transcript;
     if (old?.revision === TRANSCRIPT_REVISION) {

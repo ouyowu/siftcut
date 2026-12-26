@@ -51,9 +51,9 @@ export async function colorDetectCommand(manifest: string, opts: { look?: string
   const unknown = plan.clips.filter((c) => !c.profile);
   if (unknown.length) {
     const cams = [...new Set(unknown.map((c) => c.camera).filter(Boolean))];
-    console.log(lang === "zh" ? `\n${unknown.length} 条素材判断不出是哪种 Log，请按机型或单条指定，例如：` : `\n${unknown.length} clip(s) need a profile. Set one per camera or per clip, e.g.:`);
-    if (cams.length) console.log(`  siftcut color detect ${manifest} --camera "${cams[0]}=dji-dlog"`);
-    console.log(`  siftcut color detect ${manifest} --clip "${unknown[0]!.relPath}=sony-slog3-sgamut3cine"`);
+    console.log(lang === "zh" ? `\n${unknown.length} 条素材的色彩配置不确定，不做转换。请先核对拍摄设置，再把示例中的 <profile> 替换成对应配置。` : `\n${unknown.length} clip(s) with unknown colour profile. No conversion applied. Check the recording settings before replacing <profile> below.`);
+    if (cams.length) console.log(`  siftcut color detect ${JSON.stringify(manifest)} --camera "${cams[0]}=<profile>"`);
+    console.log(`  siftcut color detect ${JSON.stringify(manifest)} --clip "${unknown[0]!.relPath}=<profile>"`);
     console.log(lang === "zh" ? "  所有可选值：siftcut color profiles --lang zh" : "  All profiles: siftcut color profiles");
   }
   const look = color.getLook(plan.look);

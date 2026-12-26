@@ -14,12 +14,13 @@ export function reviewPort(value: string): number {
  * `siftcut review`: a page in the browser to go through the cut line by line. Serves only this computer
  * (127.0.0.1). Every change is checked and written to cut_plan.json at once; undo goes back one change at a time.
  */
-export async function reviewCommand(manifestPath: string, opts: { port: string; open: boolean }) {
+export async function reviewCommand(manifestPath: string, opts: { port: string; open: boolean; lang?: string }) {
+  const zh = opts.lang === "zh";
   let port = reviewPort(opts.port);
   const onProgress = (e: ProgressEvent) => {
-    if (e.type === "progress" && e.stage === "review") process.stderr.write(`\r  review copies ${e.done}/${e.total}`.padEnd(40));
+    if (e.type === "progress" && e.stage === "review") process.stderr.write(`\r  ${zh ? "审片副本" : "review copies"} ${e.done}/${e.total}`.padEnd(40));
   };
-  console.log("Making small copies of the clips for the browser (only the first time; kept in the work folder)...");
+  console.log(zh ? "正在准备浏览器审片副本，已有副本会尽量复用。" : "Preparing browser copies in the work folder, reusing current copies...");
   const { files, warnings } = await makeReviewCopies(manifestPath, { onProgress });
   process.stderr.write("\n");
   for (const w of warnings) console.log(`warning ${w}`);
@@ -110,13 +111,20 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
   });
   await new Promise<void>((resolve, reject) =>
     server
-      .once("error", (e: NodeJS.ErrnoException) => reject(e.code === "EADDRINUSE" ? new Error(`Port ${port} is in use (another review page?). Stop it, or pass --port ${port + 1}.`) : e))
+      .once("error", (e: NodeJS.ErrnoException) => {
+        const busy = e.code === "EADDRINUSE";
+        if (!busy && e.code !== "EPERM" && e.code !== "EACCES") return reject(e);
+        const retry = `siftcut review ${JSON.stringify(manifestPath)}${busy ? " --port 0" : ""}`;
+        reject(new Error(zh
+          ? `${e.message}。审片页未启动，剪辑表已保留。${busy ? "换用空闲端口" : "请在允许本地监听的终端重试"}。 ${retry}`
+          : `${e.message}. Review page did not start. Cut plan kept. ${busy ? "Use a free port" : "Retry in a terminal that allows local listening"}: ${retry}`, { cause: e }));
+      })
       .listen(port, "127.0.0.1", resolve),
   );
   const bound = server.address();
   if (bound && typeof bound !== "string") port = bound.port;
   const address = `http://127.0.0.1:${port}/`;
-  console.log(`Review page: ${address}  (Ctrl+C to stop; every change is already saved to cut_plan.json)`);
+  console.log(zh ? `审片页 ${address}（Ctrl+C 停止，修改会自动保存到 cut_plan.json）` : `Review page: ${address}  (Ctrl+C to stop; every change is already saved to cut_plan.json)`);
   if (opts.open && (process.platform === "darwin" || process.platform === "linux")) {
     await run(process.platform === "darwin" ? "open" : "xdg-open", [address]).catch(() => console.log("Open the address above in your browser."));
   }

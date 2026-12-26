@@ -17,44 +17,52 @@ import { tagCommand } from "./tag-cmd.ts";
  */
 export async function goCommand(dir: string, opts: { port: string; open: boolean; model?: string; language?: string; music?: string[]; length?: string; aspect?: string; like?: string; lang?: string; preset?: string }): Promise<number | void> {
   if (opts.music?.length) return goMontage(dir, { ...opts, music: opts.music });
-  const step = (n: number, what: string) => console.log(`\n[${n}/5] ${what}`);
+  const zh = opts.lang === "zh";
+  const step = (n: number, en: string, cn: string) => console.log(`\n[${n}/5] ${zh ? cn : en}`);
   const progress = (label: string) => (e: ProgressEvent) => {
     if (e.type === "progress") process.stderr.write(`\r  ${label} ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
     if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
   };
 
-  step(1, "Scanning the footage (unchanged clips are reused; phone clips with a variable frame rate get a fixed copy)");
-  await scanCommand(dir, { fixVfr: true });
+  step(1, "Scanning the footage and making fixed-rate copies where needed", "扫描素材，必要时生成固定帧率副本");
+  await scanCommand(dir, { fixVfr: true, lang: opts.lang });
   const manifest = resolveManifestPath(dir);
   const workDir = manifestDir(manifest);
 
-  step(2, "Edit brief");
+  step(2, "Edit brief", "剪辑简报");
   if (existsSync(join(workDir, EDIT_BRIEF_FILE))) {
-    console.log("  Using the brief you filled in before. To change it: siftcut brief <footage folder>, then run go again.");
+    console.log(zh ? `  沿用已有简报。要修改请运行 siftcut brief ${JSON.stringify(dir)}，已有剪辑表会保留。`
+      : `  Using the brief you filled in before. To change it, run siftcut brief ${JSON.stringify(dir)}. Existing cuts are kept.`);
   } else {
     await briefCommand(manifest, { set: [], lang: opts.lang === "zh" ? "zh" : "en", next: false, preset: opts.preset });
     if (process.exitCode) {
       // Not in a terminal, nobody answers the questions: the brief can be filled in on its own first.
-      if (!process.stdin.isTTY) console.error(`\nFill in the brief first: siftcut brief ${JSON.stringify(dir)} --preset <id> --set <field>=<value> ..., then run go again.`);
+      if (!process.stdin.isTTY) console.error(opts.lang === "zh"
+        ? `\n扫描结果已保存，剪辑表未改动。先填写简报 siftcut brief ${JSON.stringify(dir)} --preset <id> --set <field>=<value> --yes，然后重新运行 go。`
+        : `\nScan saved. No cut created or changed. Fill in the brief first: siftcut brief ${JSON.stringify(dir)} --preset <id> --set <field>=<value> --yes, then run go again.`);
       return;
     }
   }
 
-  step(3, "Transcribing (clips already transcribed are reused)");
-  const t = await transcribeManifest(manifest, { model: opts.model, language: opts.language, onProgress: progress("transcribing") });
-  console.log(`  ${t.transcribed} transcribed, ${t.reused} reused, ${t.skipped.length} without speech to transcribe.`);
+  const language = opts.language ?? "en";
+  step(3, `Transcribing (spoken language ${language}, change with --language)`, `转写台词（素材语言 ${language}，可用 --language 更改）`);
+  const t = await transcribeManifest(manifest, { model: opts.model, language: opts.language, onProgress: progress(zh ? "转写" : "transcribing") });
+  console.log(zh ? `  新处理 ${t.transcribed} 条，复用 ${t.reused} 条，跳过 ${t.skipped.length} 条（未入选、无音轨或大多静音）。`
+    : `  ${t.transcribed} transcribed, ${t.reused} reused, ${t.skipped.length} skipped (excluded, no audio or mostly silent).`);
 
-  step(4, "Rough cut");
+  step(4, "Rough cut", "生成粗剪");
   if (existsSync(join(workDir, CUT_PLAN_FILE))) {
-    console.log("  Keeping your cut_plan.json: it may hold your edits or the AI director's cut. To start over: siftcut plan <folder> --force (it backs up first).");
+    console.log(zh ? `  保留已有剪辑表。要备份并重剪，请运行 siftcut plan ${JSON.stringify(dir)} --force。`
+      : `  Keeping your cut_plan.json. To back it up and start over, run siftcut plan ${JSON.stringify(dir)} --force.`);
   } else {
     const { plan, warnings } = await createCutPlan(manifest);
-    for (const w of warnings) console.log(`  warning: ${w.message}`);
-    console.log(`  ${plan.segments.length} pieces, ${Math.round(plan.totalDurationSec)} s, ${plan.segments.filter((s) => s.review).length} to check. Made by rules; to let your AI client direct instead, see docs/mcp.md.`);
+    for (const w of warnings) console.log(zh && w.code === "story_order" ? "  简报由导演决定顺序，本次规则粗剪按拍摄顺序排列。" : `  warning: ${w.message}`);
+    console.log(zh ? `  按规则剪出 ${plan.segments.length} 段，约 ${Math.round(plan.totalDurationSec)} 秒，${plan.segments.filter((s) => s.review).length} 段待核对。` : `  ${plan.segments.length} pieces, ${Math.round(plan.totalDurationSec)} s, ${plan.segments.filter((s) => s.review).length} to check. Made by rules; to let your AI client direct instead, see docs/mcp.md.`);
   }
 
-  step(5, "Review page: go through the cut, then click Export timelines");
-  await reviewCommand(manifest, { port: opts.port, open: opts.open });
+  console.log(join(workDir, CUT_PLAN_FILE));
+  step(5, "Review page: go through the cut, then click Export timelines", "审片后点击 Export timelines 导出时间线");
+  await reviewCommand(manifest, { port: opts.port, open: opts.open, lang: opts.lang });
 }
 
 /**
@@ -67,7 +75,7 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   const step = (n: number, en: string, cn: string) => console.log(`\n[${n}/6] ${zh ? cn : en}`);
 
   step(1, "Scanning the footage (unchanged clips are reused)", "扫描素材（没变的片段直接复用）");
-  await scanCommand(dir, { fixVfr: true });
+  await scanCommand(dir, { fixVfr: true, lang: opts.lang });
   const manifest = resolveManifestPath(dir);
   const workDir = manifestDir(manifest);
 
@@ -81,8 +89,8 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   if (existsSync(join(workDir, CUT_PLAN_FILE))) {
     console.log(
       zh
-        ? "  保留现有的 cut_plan.json（里面可能有你或 AI 导演的修改）。要重新剪：siftcut montage <素材文件夹> --force（会先备份）。"
-        : "  Keeping your cut_plan.json: it may hold your edits or the AI director's cut. To cut again: siftcut montage <footage folder> --force (it backs up first).",
+        ? `  保留现有 cut_plan.json。本次配乐分析和长度选项未用于重剪。要备份并重剪，请运行 siftcut montage ${JSON.stringify(dir)} --force${opts.length ? " --length " + opts.length : ""}。`
+        : `  Keeping your cut_plan.json. New music analysis and length options do not change this cut. To back it up and recut, run siftcut montage ${JSON.stringify(dir)} --force${opts.length ? " --length " + opts.length : ""}.`,
     );
   } else {
     await montageCommand(manifest, { length: opts.length, aspect: opts.aspect, like: opts.like, lang: opts.lang, next: false });
@@ -94,5 +102,5 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   await colorBalanceCommand(manifest, { lang: opts.lang });
 
   step(6, "Timelines for Resolve / Premiere / Final Cut, and a preview", "导出达芬奇 / Premiere / Final Cut 时间线和预览");
-  return exportCommand(manifest, { format: "all", preview: true });
+  return exportCommand(manifest, { format: "all", preview: true, lang: opts.lang });
 }

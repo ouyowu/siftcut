@@ -6,7 +6,7 @@ export const RejectReason = z.enum(["misfire", "black", "no_video"]);
 export type RejectReason = z.infer<typeof RejectReason>;
 
 export const ClipSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().min(1).regex(/^[^/\\]+$/, "Clip ID cannot contain a path separator. Scan the footage again."),
   file: z.string(), // absolute path to the original
   relPath: z.string(),
   sizeBytes: z.number().int().nonnegative(),

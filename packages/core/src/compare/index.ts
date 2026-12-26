@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
+import { rejectLinkedOutput } from "../paths.ts";
 import { mediaPath } from "../export/index.ts";
 import type { Manifest } from "../manifest/schema.ts";
 import { CUT_PLAN_FILE, readCutPlan } from "../plan/index.ts";
@@ -47,8 +48,8 @@ export async function compareWithFinished(manifestPath: string, finishedPath: st
   const film = await readFinishedTimeline(finishedPath);
   const find = clipFinder(manifest, workDir);
   // The titles SiftCut itself put on V3 (`<kind>-<text>.mov`, export/titles.ts) are not the editor's additions.
-  const ownTitle = (p: string) => plan.titles !== undefined && /^(place|emphasis)-.+\.mov$/i.test(basename(p));
-  const used = film.clips.filter((c) => !ownTitle(c.path)).map((c) => ({ ...c, clipId: find(c.path) }));
+  const ownTitle = (p: string) => plan.titles?.some((t) => basename(p).toLowerCase().startsWith(t.kind + "-")) && /\.mov$/i.test(p);
+  const used = film.clips.map((c) => ({ ...c, clipId: find(c.path) })).filter((c) => c.clipId || !ownTitle(c.path));
   if (!used.some((u) => u.clipId)) throw new Error(`No clip of ${finishedPath} is in ${manifest.footageDir}. Is it the film made from this footage folder?`);
   const { shots, added, moved } = compareCut(plan, manifest, used);
 
@@ -68,8 +69,9 @@ export async function compareWithFinished(manifestPath: string, finishedPath: st
     moved, shots, added, unread: film.unread, ...(lessons.length && { lessons }),
   });
   const dir = join(workDir, COMPARE_DIR);
-  await mkdir(dir, { recursive: true });
   const stem = join(dir, basename(finishedPath, extname(finishedPath)));
+  for (const path of [dir, `${stem}.json`, `${stem}.md`]) rejectLinkedOutput(path);
+  await mkdir(dir, { recursive: true });
   await writeFile(`${stem}.json`, `${JSON.stringify(comparison, null, 2)}\n`);
   await writeFile(`${stem}.md`, report(comparison));
   return { comparison, files: [`${stem}.md`, `${stem}.json`] };

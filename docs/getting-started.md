@@ -23,7 +23,7 @@ waiting until it finishes (`whisper-cpp` is only needed for videos with speech):
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.2/siftcut-0.1.2.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.3/siftcut-0.1.3.tgz
 siftcut doctor
 ```
 

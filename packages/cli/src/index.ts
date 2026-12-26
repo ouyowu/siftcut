@@ -102,6 +102,7 @@ program
 program
   .command("scan")
   .argument("<dir>", "footage folder")
+  .option("--lang <code>", "en | zh", "en")
   .option("--fix-vfr", "transcode variable-frame-rate clips to constant-frame-rate proxies")
   .option("-r, --recursive", "include subfolders")
   .option("--work-dir <dir>", "where manifest.json, audio/ and proxies/ go (default: $SIFTCUT_HOME/projects/<folder>-<id>, else <dir>/.siftcut)")
@@ -152,6 +153,7 @@ program
   .command("find")
   .argument("<manifest>", "manifest.json, its work folder, or the footage folder", (v: string) => resolveManifestPath(v))
   .argument("<description>", 'what the shot shows, in English ("dancers in costume", "sunset over the sea") or a tag name such as 美食')
+  .option("--lang <code>", "en | zh", "en")
   .option("--limit <n>", "how many shots", "10")
   .description("find shots by what they show, from `siftcut tag`'s image vectors (local, nothing uploaded)")
   .action(findCommand);
@@ -275,6 +277,7 @@ program
 program
   .command("review")
   .argument("<manifest>", "manifest.json, its work folder, or the footage folder", (v: string) => resolveManifestPath(v))
+  .option("--lang <code>", "en | zh", "en")
   .option("--port <n>", "port on this computer", "4600")
   .option("--no-open", "do not open the browser")
   .description("go through cut_plan.json line by line in your browser: keep, leave out, swap takes, then export")

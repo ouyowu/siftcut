@@ -1,3 +1,4 @@
+import { rejectLinkedOutput } from "../paths.ts";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -37,6 +38,7 @@ export interface OrganizeResult {
   keywords: Record<string, number>;
   rejectedSec: number;
   favoriteSec: number;
+  hasPlan: boolean;
   /** Clips left out because they have no picture. */
   skipped: string[];
 }
@@ -101,8 +103,9 @@ export async function organizeFootage(manifestPath: string, o: OrganizeOptions =
     });
   }
   const file = join(workDir, ORGANIZE_FILE);
+  rejectLinkedOutput(file);
   await writeFile(file, toEventFcpxml(basename(manifest.footageDir), clips));
-  return { file, clips: clips.length, keywords, rejectedSec, favoriteSec, skipped };
+  return { file, clips: clips.length, keywords, rejectedSec, favoriteSec, hasPlan: !!plan, skipped };
 }
 
 /** The day a clip was shot, where it was shot (`localRecordingTime`). */

@@ -131,7 +131,7 @@ export function preflight(i: PreflightInput): PreflightReport {
   plan.segments.forEach((s, k) => source(s.clipId, `segments[${k}]`));
   (plan.cutaways ?? []).forEach((c, k) => source(c.clipId, `cutaways[${k}]`));
   (plan.music ?? []).forEach((s, k) => {
-    if (!exists(s.file)) invalid.push({ code: "missing_song", at: `music[${k}]`, message: `the song ${s.file} is missing. If it moved, run \`siftcut music\` again.` });
+    if (!exists(s.file)) invalid.push({ code: "missing_song", at: `music[${k}]`, message: `The song ${s.file} is missing. No new timeline written. Restore the file or update its path in the cut plan before exporting.` });
   });
   for (const kind of ["place", "emphasis", "reaction"] as const) {
     const path = plan.titleSounds?.[kind];

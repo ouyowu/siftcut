@@ -56,12 +56,14 @@ export async function createCutPlan(manifestPath: string, o: CreateCutPlanOption
   const workDir = manifestDir(manifestPath);
   const planPath = join(workDir, CUT_PLAN_FILE);
   const briefPath = join(workDir, EDIT_BRIEF_FILE);
-  if (!existsSync(briefPath)) throw new Error(`No ${EDIT_BRIEF_FILE} in ${workDir}: run \`siftcut brief\` first.`);
+  if (!existsSync(briefPath)) throw new Error(`No ${EDIT_BRIEF_FILE} in ${workDir}. Cut plan unchanged. Run siftcut brief ${JSON.stringify(manifestPath)} first.`);
   const exists = existsSync(planPath);
-  if (exists && !o.force) throw new Error(`${planPath} already exists and may have been edited by hand. Use --force to replace it (the old one is saved as ${CUT_PLAN_BACKUP_FILE}).`);
+  if (exists && !o.force) throw new Error(`${planPath} already exists. Your cut is unchanged. To replace it, run siftcut plan ${JSON.stringify(manifestPath)} --force (backs up the current cut to ${CUT_PLAN_BACKUP_FILE}).`);
 
   // Only the marks are needed, so an old plan that is otherwise out of date can still be replaced.
-  const marked = exists ? z.object({ keepPauses: z.array(KeepPauseSchema) }).parse(JSON.parse(await readFile(planPath, "utf8"))).keepPauses : [];
+  const marks = exists ? z.object({ keepPauses: z.array(KeepPauseSchema) }).safeParse(await planJson(planPath)) : null;
+  if (marks && !marks.success) throw new Error(`Cannot read keepPauses in ${planPath}. File unchanged. Repair the pause marks or restore a backup before replacing this cut.`);
+  const marked = marks?.data.keepPauses ?? [];
   const brief = await readEditBrief(briefPath);
   const ctx = await loadContext(manifestPath);
   const added = (o.keepPauses ?? []).map((k) => ({ ...k, clipId: findClipId(ctx.manifest, k.clipId) }));
@@ -78,15 +80,24 @@ export async function createCutPlan(manifestPath: string, o: CreateCutPlanOption
 
 function findClipId(manifest: Manifest, nameOrId: string): string {
   const clip = manifest.clips.find((c) => c.id === nameOrId || c.relPath === nameOrId);
-  if (!clip) throw new Error(`No clip "${nameOrId}" in the manifest.`);
+  if (!clip) throw new Error(`No clip "${nameOrId}" in the scan. Cut plan unchanged. Use the exact filename or clip ID with --keep-pause.`);
   return clip.id;
+}
+
+async function planJson(path: string): Promise<unknown> {
+  const text = await readFile(path, "utf8");
+  try {
+    return JSON.parse(text);
+  } catch (cause) {
+    throw new Error(`${path} contains invalid JSON. File unchanged. Repair the syntax or restore a backup, then retry.`, { cause });
+  }
 }
 
 /** Reads cut_plan.json. A file that breaks the schema gives one readable error listing every problem. */
 export async function readCutPlan(path: string): Promise<CutPlan> {
-  if (!existsSync(path)) throw new Error(`No ${path}: run \`siftcut plan\` first.`);
-  const r = CutPlanSchema.safeParse(JSON.parse(await readFile(path, "utf8")));
-  if (!r.success) throw new Error(`${path} is not a valid cut plan:\n${r.error.issues.map((i) => `  ${i.path.join(".") || "(top level)"}: ${i.message}`).join("\n")}`);
+  if (!existsSync(path)) throw new Error(`No ${path}. Files unchanged. Check the plan path or run siftcut plan <footage-folder> to create a cut.`);
+  const r = CutPlanSchema.safeParse(await planJson(path));
+  if (!r.success) throw new Error(`${path} is not a valid cut plan. File unchanged. Repair the fields below or restore a backup.\n${r.error.issues.map((i) => `  ${i.path.join(".") || "(top level)"}: ${i.message}`).join("\n")}`);
   return r.data;
 }
 

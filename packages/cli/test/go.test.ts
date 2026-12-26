@@ -70,6 +70,8 @@ describe("siftcut go", () => {
     expect(prompt.stdout).toContain("Ctrl+C");
     expect(first.out).toContain("--preset is required when not running interactively");
     expect(first.out).toContain(`Fill in the brief first: siftcut brief ${JSON.stringify(footage)} --preset <id>`);
+    expect.soft(first.out).toMatch(/--preset is required.*brief unchanged.*siftcut presets/i);
+    expect.soft(first.out).toMatch(/scan saved.*no cut.*siftcut brief .*--yes/i);
     expect(first.out).not.toContain("[3/5]");
     expect(first.code).not.toBe(0);
 
@@ -81,6 +83,8 @@ describe("siftcut go", () => {
     const second = await go(footage);
     expect(second.out).toContain("Using the brief you filled in before");
     expect(second.out).toContain("[5/5] Review page");
+    expect(second.out).toMatch(/spoken language en.*--language/);
+    expect(second.out).toContain(join(workDir, "cut_plan.json"));
     expect(second.out).toContain("Review page: http://127.0.0.1:4617/");
     const plan = await readCutPlan(join(workDir, "cut_plan.json"));
     expect(plan.segments.length).toBeGreaterThan(0);
@@ -113,12 +117,14 @@ describe("siftcut go", () => {
     };
     await tagContent(join(workDir, "manifest.json"), { model: stand });
     const song = join(dir, "song.m4a");
-    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.9*sin(2*PI*(50+120*exp(-25*mod(t,0.5)))*t)*exp(-12*mod(t,0.5))':s=44100:d=12", "-ac", "1", "-c:a", "aac", song]);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.9*sin(2*PI*(50+120*exp(-25*mod(t,0.5)))*t)*exp(-12*mod(t,0.5))':s=44100:d=65", "-ac", "1", "-c:a", "aac", song]);
 
     const run = await go(footage, "", ["--music", song, "--length", "8"]);
     expect(run.code, run.out).toBe(0);
     for (const n of [1, 2, 3, 4, 5, 6]) expect(run.out).toContain(`[${n}/6]`);
     expect(run.out).not.toContain("Edit brief");
+    expect(run.out).toMatch(/Beta.*Experimental/);
+    expect(run.out).toMatch(/Beat data.*Cut plan unchanged/);
     const plan = await readCutPlan(join(workDir, "cut_plan.json"));
     expect(plan.kind).toBe("montage");
     expect(plan.totalDurationSec).toBeGreaterThan(7);
@@ -148,6 +154,12 @@ describe("siftcut go", () => {
     // Again: the cut (which may hold edits) is kept.
     const again = await go(footage, "", ["--music", song]);
     expect(again.out).toContain("Keeping your cut_plan.json");
+    expect(again.out).toContain("do not change this cut");
+    await rm(join(workDir, "cut_plan.json"));
+    const short = await go(footage, "", ["--music", song, "--length", "60"]);
+    expect(short.code, short.out).toBe(2);
+    expect(short.out).toContain("Export will continue");
+    expect(short.out.trim().split("\n").slice(-2).join("\n")).toMatch(/written.*shorter.*60.*\n.*export\/preview\.mp4/i);
   }, 240_000);
 
   it("doctor says when the folder in SIFTCUT_HOME is not there, before any work starts", async () => {

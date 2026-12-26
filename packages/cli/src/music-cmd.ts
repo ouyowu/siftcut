@@ -15,7 +15,7 @@ export async function musicCommand(manifest: string, songs: string[], opts: { la
   const total = analysed.reduce((s, m) => s + m.durationSec, 0);
   console.log(
     zh
-      ? `共 ${clock(total)}，按这个顺序播放。只保存了节拍数据，音乐文件没有复制：${path}`
-      : `${clock(total)} in all, played in this order. Only the beat data is saved; the songs are not copied: ${path}`,
+      ? `共 ${clock(total)}，已按顺序分析节拍，未改动剪辑表。请保留原音乐文件。\n${path}`
+      : `${clock(total)} analysed in order. Beat data saved. Cut plan unchanged. Keep the original audio files in place.\n${path}`,
   );
 }

@@ -535,6 +535,7 @@ export function chapterStarts(
 }
 
 export interface MontageOptions {
+  lang?: string;
   /** Seconds; default: all the songs, one after another. */
   length?: number;
   /** Default: the brief's, else 16:9. */
@@ -556,7 +557,7 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
   const workDir = manifestDir(manifestPath);
   const planPath = join(workDir, CUT_PLAN_FILE);
   if (!existsSync(join(workDir, MUSIC_FILE))) throw new Error("No music.json: run `siftcut music <folder> <song>` first.");
-  if (existsSync(planPath) && !o.force) throw new Error(`${planPath} already exists and may have been edited. Use --force to replace it (the old one is saved as ${CUT_PLAN_BACKUP_FILE}).`);
+  if (existsSync(planPath) && !o.force) throw new Error(`${planPath} already exists. Your cut is unchanged. To replace it, run siftcut montage ${JSON.stringify(manifestPath)} --force (backs up the current cut to ${CUT_PLAN_BACKUP_FILE}).`);
   const manifest = await readManifest(manifestPath);
   const playlist = await readPlaylist(join(workDir, MUSIC_FILE));
   const content = existsSync(join(workDir, CONTENT_FILE)) ? await readContent(join(workDir, CONTENT_FILE)) : null;
@@ -670,7 +671,9 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
   }
   if (shortened) {
     const cut = picks.reduce((s, p) => s + p.slot.end - p.slot.start, 0);
-    warnings.push(`The usable footage fills about ${cut.toFixed(0)} s without showing a shot twice or a bad one, so the cut is that long, not ${o.length ? `the ${o.length} s asked for` : `the ${asked.toFixed(0)} s of music`}: add footage for a longer cut.`);
+    warnings.push(o.lang === "zh"
+      ? `不重复使用镜头时可剪约 ${cut.toFixed(0)} 秒，短于${o.length ? `目标 ${o.length}` : `配乐时长 ${asked.toFixed(0)}`} 秒。要剪得更长，请补充素材。`
+      : `The usable footage fills about ${cut.toFixed(0)} s without showing a shot twice, so the cut is that long, not ${o.length ? `the ${o.length} s asked for` : `the ${asked.toFixed(0)} s of music`}: add footage for a longer cut.`);
   } else if (songs.length < playlist.length) warnings.push(`${playlist.length - songs.length} of the ${playlist.length} songs did not fit the length asked for.`);
   const repeats = picks.filter((p) => p.why.includes("used again")).length;
   if (repeats) warnings.push(`${repeats} shot${repeats === 1 ? " is" : "s are"} used more than once: the usable footage is short for this length. Use --length, or a shorter song.`);

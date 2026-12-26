@@ -174,5 +174,19 @@ describe("compareWithFinished", () => {
 
     await writeFile(edited, xml('<asset-clip ref="b" offset="0s" duration="2s"/>'));
     await expect(compareWithFinished(manifestPath, edited)).rejects.toThrow(/Is it the film made from this footage folder/);
+
+    // A real clip named like a caption, a rendered reaction and two ambiguous names.
+    usable[0]!.file = "/footage/place-Café.mov";
+    usable[1]!.file = "/one/b.mov";
+    usable[2]!.file = "/two/b.mov";
+    await writeFile(manifestPath, JSON.stringify(m));
+    plan.titles = [{ kind: "reaction", text: "Yes", over: { clipId: usable[0]!.id, at: 1 }, reason: "Cheers" }];
+    await writeFile(join(work, "cut_plan.json"), JSON.stringify(plan));
+    const tagged = xml('<asset-clip ref="a" offset="0s" start="7201/2s" duration="2s"/><asset-clip ref="b" offset="2s" duration="2s"/><asset-clip ref="r" offset="4s" duration="2s"/>',
+      '<asset id="r" start="0s" duration="2s" hasVideo="1"><media-rep kind="original-media" src="file:///work/titles/reaction-Yes.mov"/></asset>');
+    await writeFile(edited, tagged.replace("%E6%B5%B7%20%26%201.MP4", "place-Cafe%CC%81.mov"));
+    const { comparison: result } = await compareWithFinished(manifestPath, edited);
+    expect(result.shots[0]!.outcome).toBe("same");
+    expect(result.added.map((c) => c.clipId)).toEqual([null]);
   });
 });

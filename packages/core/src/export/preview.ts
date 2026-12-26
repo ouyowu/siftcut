@@ -1,3 +1,4 @@
+import { rejectLinkedOutput } from "../paths.ts";
 import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { buildLut, getProfile, readCube, writeCube, type Balance, type ColorClip, type ColorPlan } from "../color/index.ts";
@@ -108,6 +109,7 @@ export function lutWriter(o: Pick<RenderPreviewOptions, "color" | "tmpDir" | "wo
     if (profile.support === "official-lut" && !path) return warn(` needs the manufacturer's LUT for ${profile.name.en}.`);
     const officialLut = path && profile.support === "official-lut" ? await readCube(isAbsolute(path) ? path : resolve(o.workDir, path)) : undefined;
     const name = `${key}.cube`;
+    rejectLinkedOutput(join(o.tmpDir, name));
     await writeCube(join(o.tmpDir, name), buildLut({ profileId: profile.id, lookId: "none", range: c.range, size: balance ? 33 : (o.size ?? 33), officialLut, balance }));
     return name;
   }

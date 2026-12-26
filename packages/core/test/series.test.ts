@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chapterLines, chaptersOf } from "../src/export/review.ts";
 import type { CutPlan } from "../src/plan/schema.ts";
-import { checkOutline, checkSeries, dropInvented, makeCatalog, readCatalog, readOutline, saveSeries, type Catalog, type Episode, type SeriesInput } from "../src/series/index.ts";
+import { checkOutline, checkSeries, dropInvented, makeCatalog, readCatalog, readOutline, saveSeries, seriesDir, type Catalog, type Episode, type SeriesInput } from "../src/series/index.ts";
 
 const clip = (id: string, min = 5) => ({ id, file: `/f/${id}.mp4`, relPath: `${id}.mp4`, durationSec: min * 60, recordedAt: null, hasAudio: true, sheet: 1, tile: 1, opening: null });
 const CATALOG: Catalog = { schema: "siftcut.catalog", version: 1, footageDir: "/f", sheets: [], clips: ["plane", "hotel", "drone", "lunch", "board", "dinner", "advice"].map((id) => clip(id)) };
@@ -220,4 +220,39 @@ describe("catalogue edge cases", () => {
       await rm(dir, { recursive: true });
     }
   });
+});
+
+it("rolls back both episodes and the plan if the final summary cannot be written", async () => {
+  const trip = await mkdtemp(join(tmpdir(), "series-save-"));
+  try {
+    vi.stubEnv("SIFTCUT_HOME", trip);
+    const out = seriesDir(trip);
+    await mkdir(out, { recursive: true });
+    const clips = ["a", "b"].map((id) => ({ ...clip(id), file: join(trip, id + ".mp4") }));
+    for (const c of clips) await writeFile(c.file, c.id);
+    await writeFile(join(out, "catalog.json"), JSON.stringify({ ...CATALOG, footageDir: trip, clips }));
+    const save = (a: string, b: string) => saveSeries(trip, { episodes: [a, b].map((id, i) =>
+      ({ ...episode("subject", section(id, [id])), id: "ep" + i })) });
+    const check = await saveSeries(trip, { episodes: [episode("subject", section("all", ["a", "b"]))] }, { checkOnly: true });
+    expect(check.problems).toEqual([]);
+    expect(await readdir(out)).toEqual(["catalog.json"]);
+    const { episodes } = await save("a", "b");
+    const plan = join(out, "series_plan.json");
+    const before = await readFile(plan, "utf8");
+    const summary = join(out, "series.md");
+    await rm(summary);
+    await mkdir(summary);
+    await expect(save("b", "a")).rejects.toThrow(/series.md/);
+    expect.soft(await readFile(plan, "utf8")).toBe(before);
+    for (const [i, c] of clips.entries()) {
+      const folder = episodes[i]!.folder;
+      expect.soft((await readOutline(folder))!.sections[0]!.clips).toEqual([c.id]);
+      expect.soft(await readdir(folder)).toContain(c.id + ".mp4");
+      expect(await readFile(c.file, "utf8")).toBe(c.id);
+    }
+    expect(await readdir(summary)).toEqual([]);
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(trip, { recursive: true });
+  }
 });

@@ -44,13 +44,13 @@ it.each(["..json", "...json", "seams.json", ".tmp.json", ".verify.json"])("keeps
   expect(() => exportDir("/work/manifest.json", name)).toThrow(/plan/i);
 });
 
-it("does not overwrite a file linked as preflight.json", async () => {
+it.each(["preflight.json", "timeline.fcpxml", "preview.mp4", "seams", "alternate", ""])("does not overwrite links in export/%s", async (name) => {
   const work = await mkdtemp(join(tmpdir(), "siftcut-links-"));
   try {
-    await mkdir(join(work, "export"));
+    if (name) await mkdir(join(work, "export"));
     await writeFile(join(work, "original"), "mine");
-    await symlink(join(work, "original"), join(work, "export", "preflight.json"));
-    await expect(exportCutPlan(join(work, "manifest.json"), { preview: false })).rejects.toThrow();
+    await symlink(name && name.includes(".") ? join(work, "original") : work, join(work, "export", name));
+    await expect(exportCutPlan(join(work, "manifest.json"), { preview: false, planPath: name === "alternate" ? join(work, "alternate.json") : undefined })).rejects.toThrow(/linked/);
     expect(readFileSync(join(work, "original"), "utf8")).toBe("mine");
   } finally {
     await rm(work, { recursive: true, force: true });
@@ -721,6 +721,27 @@ describe("exportCutPlan on generated footage", () => {
     await rm(workDir, { recursive: true, force: true });
   });
 
+  it("checks missing and silent songs before writing a timeline", async () => {
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    const planPath = join(workDir, "offline.json");
+    const file = join(workDir, "silent.mp4");
+    await writeFile(planPath, JSON.stringify({ ...plan, music: [{ at: 0, file, durationSec: 1, start: 0, bpm: 120 }] }));
+    const run = () => exportCutPlan(manifestPath, { planPath, preview: false });
+    await expect.soft(run()).rejects.toThrow(/silent.mp4.*missing.*timeline.*restore/i);
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=s=64x64:d=1", file]);
+    await expect.soft(run()).rejects.toThrow(/silent.mp4.*audio track.*timeline.*choose/i);
+    expect(existsSync(join(workDir, "export", "offline", "timeline.fcpxml"))).toBe(false);
+  });
+
+  it("refuses an empty music range instead of silently losing the song", async () => {
+    const plan = await readCutPlan(join(workDir, "cut_plan.json"));
+    const file = join(workDir, "short.wav");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=1", file]);
+    const planPath = join(workDir, "bad-song.json");
+    await writeFile(planPath, JSON.stringify({ ...plan, music: [{ at: 0, file, durationSec: 5, start: 2, bpm: 120 }] }));
+    await expect(exportCutPlan(manifestPath, { planPath, preview: false })).rejects.toThrow(/short.wav.*start/i);
+  });
+
   it("keeps adjacent music changes on one frame boundary in all timelines", async () => {
     const plan = await readCutPlan(join(workDir, "cut_plan.json"));
     const file = join(workDir, "boundary.wav");
@@ -981,6 +1002,9 @@ describe("exportCutPlan on generated footage", () => {
       ],
       subtitles: [{ clipId: first!.clipId, sentenceId: first!.sentenceIds[0]!, text: "Fixed subtitle text." }],
     };
+    const sound = join(workDir, "caption.wav");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=duration=0.25", sound]);
+    hand.titleSounds = { place: sound, gainDb: -14 };
     const planPath = join(workDir, "titles_plan.json");
     await writeFile(planPath, JSON.stringify(hand));
     // Only the place card is rendered: a red box in the middle of a transparent frame, ProRes 4444.
@@ -989,6 +1013,8 @@ describe("exportCutPlan on generated footage", () => {
     execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black@0:s=640x360:d=4:r=30,format=rgba,drawbox=x=240:y=135:w=160:h=90:color=red@1:t=fill:replace=1", "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", card]);
     const { timeline: t, files, warnings } = await exportCutPlan(manifestPath, { planPath });
     const out = (name: string) => readFileSync(files.find((f) => f.endsWith(name))!, "utf8");
+    expect(t.sounds).toMatchObject([{ path: sound, gainDb: -14 }]);
+    expect(out("timeline.fcpxml")).toMatch(/lane="-2"[^>]*audioRole="effects"/);
     const listed = JSON.parse(out("titles.json")) as { width: number; titles: { kind: string; text: string; file: string; start: number; durationSec: number }[] };
     expect(listed.width).toBe(t.width);
     expect(listed.titles.map((x) => [x.kind, x.file, x.durationSec])).toEqual([

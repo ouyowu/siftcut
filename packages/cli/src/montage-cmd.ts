@@ -10,7 +10,7 @@ export async function montageCommand(manifest: string, opts: { length?: string; 
   const log = (s: string) => console.error(s);
   const like = opts.like ? await measureFilmPacing(resolve(opts.like), { tmpDir: manifestDir(manifest), log }) : undefined;
   if (like?.rhythm) console.log(`${basename(like.file)}${zh ? "：" : ": "}${rhythmLine(like.rhythm, zh)}`);
-  const { plan, planPath, backupPath, warnings, shots, rhythm } = await createMontage(manifest, { length: opts.length ? Number(opts.length) : undefined, aspect, like, force: opts.force, log });
+  const { plan, planPath, backupPath, warnings, shots, rhythm } = await createMontage(manifest, { length: opts.length ? Number(opts.length) : undefined, aspect, like, force: opts.force, lang: opts.lang, log });
   for (const w of warnings) console.error(`! ${w}`);
   const clips = new Set(plan.segments.map((s) => s.clipId)).size;
   console.log(
@@ -26,7 +26,9 @@ export async function montageCommand(manifest: string, opts: { length?: string; 
   if (opts.next === false) console.log(zh ? `已写入 ${planPath}` : `Written to ${planPath}`);
   else console.log(zh ? `已写入 ${planPath}。下一步：siftcut export` : `Written to ${planPath}. Next: siftcut export`);
   const { report } = await preflightCutPlan(manifest);
-  for (const g of [...report.invalid, ...report.gaps]) console.error(`! ${g.at}: ${g.message}  [${g.code}]`);
-  if (report.status !== "pass") console.error(zh ? `预检：${report.status === "draft" ? "草稿" : "无效"}（退出码 ${report.exitCode}）` : `preflight: ${report.status} (exit code ${report.exitCode})`);
+  for (const g of [...report.invalid, ...report.gaps]) if (opts.next !== false || g.code !== "short_of_target") console.error(`! ${g.at}: ${g.message}  [${g.code}]`);
+  if (report.status === "draft" && opts.next === false)
+    console.error(zh ? "这是草稿，仍会继续导出。请在预览中核对以上问题。" : "This is a draft. Export will continue. Check the issues above in the preview.");
+  else if (report.status !== "pass") console.error(zh ? `预检：${report.status === "draft" ? "草稿" : "无效"}（退出码 ${report.exitCode}）` : `preflight: ${report.status} (exit code ${report.exitCode})`);
   return report.exitCode;
 }

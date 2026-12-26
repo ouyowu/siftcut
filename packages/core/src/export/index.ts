@@ -110,6 +110,7 @@ export interface ExportResult {
   warnings: ExportWarning[];
   /** The check before anything was written (preflight.json): pass, or a draft with its gaps. An invalid plan throws. */
   preflight: PreflightReport;
+  targetDurationSec: number | null;
   /** With `verifyStills`, and a preview. */
   verify?: VerifyResult;
 }
@@ -298,7 +299,7 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
     if (!verify.ok) warnings.push({ code: "verify", message: `preview.mp4 did not check out (${verify.decodeErrors.length} decoding complaints, ${verify.frames} frames for the timeline's ${verify.expectedFrames}); see "Verify stills" in decisions.md.` });
   }
   emit({ type: "stage", stage: "done", message: outDir });
-  return { timeline, rejects, files, warnings, preflight: bound, ...(resolveScripts && { resolveScripts }), ...(verify && { verify }) };
+  return { timeline, rejects, files, warnings, targetDurationSec: plan.targetDurationSec, preflight: bound, ...(resolveScripts && { resolveScripts }), ...(verify && { verify }) };
 }
 
 /** Where a plan's export goes: export/, or export/<its file name>/ for a plan other than cut_plan.json. */
@@ -331,15 +332,16 @@ async function musicTracks(songs: Song[], t: Timeline, tools: ToolPaths, level: 
   const out: NonNullable<Timeline["music"]> = [];
   const of: Song[] = [];
   for (const s of songs) {
-    if (!existsSync(s.file)) throw new Error(`The montage's song ${s.file} is missing. If it moved, run \`siftcut music\` again.`);
+    if (!existsSync(s.file)) throw new Error(`The song ${s.file} is missing. No new timeline written. Restore the file or update its path in the cut plan before exporting.`);
     const info = await probeMedia(s.file, tools);
-    if (!info.audio) throw new Error(`${s.file} has no sound.`);
+    if (!info.audio) throw new Error(`${s.file} has no audio track. No new timeline written. Choose a file with audio and update the cut plan.`);
     const frames = (sec: number) => secondsToFrames(fromSecondsFloat(sec), t.fps);
     const [available, start, at] = [frames(info.durationSec), frames(s.start), frames(s.at)];
     // Round shared boundaries once. Rounding the length separately can overlap the next song by one frame.
     const wanted = s.length === undefined ? t.duration - at : frames(s.at + s.length) - at;
     const duration = [available - start, wanted, t.duration - at].reduce((a, b) => (b < a ? b : a));
-    if (duration <= 0n) continue;
+    if (at >= t.duration) continue;
+    if (duration <= 0n) throw new Error(`No playable frames in ${s.file} starting at ${s.start} s. No new timeline written. Check the song's start and length in the cut plan before exporting again.`);
     // Every song at MUSIC_LUFS over the stretch played (a montage's too: REPORT-RESOLVE's was −10.3 LUFS, +0.6 dBTP as mastered).
     const norm = await speechGain(s.file, s.start, s.start + toNumber(framesToSeconds(duration, t.fps)), tools, MUSIC_LUFS);
     out.push({ path: s.file, at, available, start, duration, channels: Math.min(2, info.audio.channels), sampleRate: info.audio.sampleRate, gainDb: norm + (s.gainDb ?? 0) });

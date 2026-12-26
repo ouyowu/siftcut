@@ -1,10 +1,16 @@
 import { existsSync, readFileSync } from "node:fs";
-import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, symlink, cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getClip, getPlanMaterial, getProject, saveClipSummary, saveDirection, type Direction } from "../src/director/index.ts";
 import { BED_GAIN_DB } from "../src/director/compile.ts";
+import { readPlaylist } from "../src/music/index.ts";
+import { findShots } from "../src/content/index.ts";
+import { organizeFootage } from "../src/export/organize.ts";
+import { findTakes } from "../src/takes/index.ts";
+import { transcribeManifest } from "../src/transcribe/index.ts";
+import { makeReviewCopies } from "../src/review/index.ts";
 import { REVIEW_DIR, reviewCopyPath } from "../src/paths.ts";
 import { applyEdit, lineKey, loadReview, reviewModel } from "../src/review/index.ts";
 import { DROP_KINDS, dropClassifier } from "../src/export/review.ts";
@@ -489,4 +495,65 @@ describe("the director's cut", () => {
     await rm(join(workDir, "edit_brief.json"));
     await expect(getProject(manifestPath)).rejects.toThrow(/siftcut brief/);
   });
+});
+
+it.each(["edit_brief.json", "takes.json", "organize.fcpxml", "report.md", "summaries", "review", "transcripts", "manifest.json"])("protects originals linked at %s", async (path) => {
+  const outside = join(workDir, "original");
+  const target = join(workDir, path);
+  const folder = ["summaries", "review", "transcripts"].includes(path);
+  if (folder) await mkdir(outside);
+  else await writeFile(outside, path === "manifest.json" ? await readFile(manifestPath) : "mine");
+  const before = folder ? null : readFileSync(outside);
+  await rm(target, { force: true, recursive: true });
+  await symlink(outside, target);
+  const run = async () => {
+    if (path === "edit_brief.json") return writeEditBrief(manifestPath, createEditBrief("selects", { purpose: "edit" }));
+    if (path === "takes.json") return findTakes(manifestPath);
+    if (path === "organize.fcpxml") return organizeFootage(manifestPath);
+    if (path === "review") {
+      await createCutPlan(manifestPath);
+      return makeReviewCopies(manifestPath);
+    }
+    if (path === "transcripts" || path === "manifest.json") return transcribeManifest(manifestPath, { tools: { whisper: "false" }, model: manifestPath + ".bin" });
+    return saveClipSummary(manifestPath, { clipId: SILENT, summary: "A pattern.", usable: [], dropped: [{ start: 0, end: 4, reason: "Pattern." }], shots: await tagAll(SILENT) });
+  };
+  await expect.soft(run()).rejects.toThrow(/linked/);
+  if (folder) expect(await readdir(outside)).toEqual([]);
+  else expect(readFileSync(outside)).toEqual(before);
+});
+
+it("rejects path separators in clip IDs before creating transcript files", async () => {
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  manifest.clips[0].id = "../cut_plan";
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await expect(transcribeManifest(manifestPath, { model: manifestPath + ".bin" })).rejects.toThrow(/clip id/i);
+});
+
+it("keeps the user's cut on unknown lessons and unreadable originals", async () => {
+  vi.stubEnv("SIFTCUT_HOME", workDir);
+  try {
+    await summarise();
+    const path = join(workDir, "cut_plan.json");
+    await createCutPlan(manifestPath);
+    const saved = await readFile(path);
+    const keep = DIRECTION.keep.map((k) => ({ ...k, lessons: ["L99"] }));
+    const result = await saveDirection(manifestPath, { ...DIRECTION, keep }, { replace: true });
+    expect(result.problems[0]!.message).toMatch(/no active lesson L99/);
+    expect(await readFile(path)).toEqual(saved);
+    await writeFile(path, "{");
+    await expect(saveDirection(manifestPath, DIRECTION, { replace: true })).rejects.toThrow(/restore/i);
+    expect(await readFile(path, "utf8")).toBe("{");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("explains how to recover absent tags and broken playlists", async () => {
+  await expect.soft(findShots(manifestPath, "ocean")).rejects.toThrow(/content.json.*siftcut tag .+/);
+  const file = join(workDir, "music.json");
+  for (const text of ["null", "{", "{}"]) {
+    await writeFile(file, text);
+    await expect.soft(readPlaylist(file)).rejects.toThrow(/music.json.*unchanged.*siftcut music/i);
+    expect(await readFile(file, "utf8")).toBe(text);
+  }
 });

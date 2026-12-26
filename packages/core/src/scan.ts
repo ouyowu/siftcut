@@ -89,7 +89,7 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
 
   emit({ type: "stage", stage: "discover", message: dir });
   const files = await discoverMedia(dir, { recursive: opts.recursive });
-  if (!files.length) throw new Error(`No video files found in ${dir}. ${opts.recursive ? "Check the footage folder." : "Use --recursive to include subfolders."}`);
+  if (!files.length) throw new Error(`No video files found in ${dir}. The scan list and cut plan are unchanged. ${opts.recursive ? "Check the footage folder." : "Use --recursive to include subfolders."}`);
   await mkdir(join(workDir, "audio"), { recursive: true });
   await mkdir(join(workDir, "contact"), { recursive: true });
   if (opts.fixVfr) await mkdir(join(workDir, "proxies"), { recursive: true });

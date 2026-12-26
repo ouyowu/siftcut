@@ -1,3 +1,4 @@
+import { rejectLinkedOutput } from "../paths.ts";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { noopProgress, type ProgressHandler } from "../events.ts";
@@ -110,6 +111,7 @@ export async function findTakes(manifestPath: string, o: FindTakesOptions = {}):
     ),
   } satisfies Takes);
   const takesPath = join(workDir, TAKES_FILE);
+  rejectLinkedOutput(takesPath);
   await writeFile(takesPath, `${JSON.stringify(takes, null, 2)}\n`);
   emit({ type: "stage", stage: "done", message: takesPath });
   return { takes, takesPath, sentences: lines.length };

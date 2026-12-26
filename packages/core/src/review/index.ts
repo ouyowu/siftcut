@@ -8,7 +8,7 @@ import { colorPlanFor, exportMedia, mediaPath } from "../export/index.ts";
 import { lutWriter, type PreviewWarning } from "../export/preview.ts";
 import { CUT_PLAN_FILE, checkCutPlan } from "../plan/index.ts";
 import type { CutPlan } from "../plan/schema.ts";
-import { REVIEW_DIR, reviewCopyPath } from "../paths.ts";
+import { rejectLinkedOutput, REVIEW_DIR, reviewCopyPath } from "../paths.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 import { hardwareDecode, resolveToolPaths, type ToolPaths } from "../tools.ts";
 import { mapLimit, run } from "../util/exec.ts";
@@ -55,6 +55,8 @@ export async function makeReviewCopies(manifestPath: string, o: ReviewCopiesOpti
   const clips = manifest.clips.filter((c) => wanted.has(c.id));
   const dir = join(workDir, REVIEW_DIR);
   const lutDir = join(dir, ".luts");
+  rejectLinkedOutput(dir);
+  rejectLinkedOutput(lutDir);
   await mkdir(lutDir, { recursive: true });
   const lutWarnings: PreviewWarning[] = [];
   const warnings: string[] = [];
@@ -70,6 +72,7 @@ export async function makeReviewCopies(manifestPath: string, o: ReviewCopiesOpti
     const out = reviewCopyPath(workDir, clip.id);
     try {
       // Compared before the clip is probed: 74 copies already made took 10–17 s of ffprobe (REPORT-REVIEW-BROWSER).
+      rejectLinkedOutput(out);
       const source = mediaPath(clip, workDir);
       const fresh = existsSync(out) && existsSync(source) && (await stat(out)).mtimeMs >= (await stat(source)).mtimeMs;
       if (!fresh) {
@@ -83,6 +86,7 @@ export async function makeReviewCopies(manifestPath: string, o: ReviewCopiesOpti
           "format=yuv420p",
         ];
         const tmp = `${out}.part.mp4`;
+        rejectLinkedOutput(tmp);
         // A keyframe every half second, so the page can jump to any line at once. cwd: the LUT is passed by bare name.
         await run(
           tools.ffmpeg,

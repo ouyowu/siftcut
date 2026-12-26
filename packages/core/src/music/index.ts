@@ -135,8 +135,13 @@ export async function setMusic(manifestPath: string, files: string | string[], o
 
 /** The songs in music.json; one written before playlists (a single song) reads as a playlist of one. */
 export async function readPlaylist(path: string): Promise<Music[]> {
-  const raw = JSON.parse(await readFile(path, "utf8")) as { schema?: string };
-  return raw.schema === "siftcut.music" ? [MusicSchema.parse(raw)] : PlaylistSchema.parse(raw).songs;
+  const text = await readFile(path, "utf8");
+  try {
+    const raw = JSON.parse(text) as { schema?: string } | null;
+    return raw?.schema === "siftcut.music" ? [MusicSchema.parse(raw)] : PlaylistSchema.parse(raw).songs;
+  } catch (cause) {
+    throw new Error(`Invalid playlist in ${path}. File unchanged. Restore it or run siftcut music <footage-folder> <song> to rebuild it.`, { cause });
+  }
 }
 
 export const songName = (m: Pick<Music, "file">) => basename(m.file);

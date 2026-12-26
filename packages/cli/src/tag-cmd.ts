@@ -7,6 +7,8 @@ export async function tagCommand(manifest: string, opts: { lang?: string }) {
   const onProgress = (e: ProgressEvent) => {
     if (e.type === "progress") process.stderr.write(`\r  ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
   };
+  console.log(lang === "zh" ? "画面标签为 Beta，质量标记为 Experimental。请核对画面，标记不会删除原片。"
+    : "Shot tags are Beta. Quality flags are Experimental. Check the picture before discarding a shot.");
   const first = !existsSync(join(defaultModelsDir(), "transformers", CLIP_MODEL)) || !existsSync(join(defaultModelsDir(), UPRIGHT_MODEL.file));
   process.stderr.write(lang === "zh" ? `本地识别画面内容${first ? "（先下载模型，约 250 MB，只下载一次，没有进度条）" : ""}…\n` : `Tagging what each shot shows, on this computer${first ? " (first downloading models, about 250 MB, once; no progress is shown)" : ""}…\n`);
   const { content, path } = await tagContent(manifest, { onProgress });
@@ -30,7 +32,10 @@ export async function tagCommand(manifest: string, opts: { lang?: string }) {
   );
 }
 
-export async function findCommand(manifest: string, query: string, opts: { limit?: string }) {
+export async function findCommand(manifest: string, query: string, opts: { limit?: string; lang?: string }) {
   const found = await findShots(manifest, query, { limit: Number(opts.limit ?? 10) });
+  console.log(opts.lang === "zh"
+    ? "相似度（越高越接近，非概率）  片段编号  片内时间（分:秒）"
+    : "Similarity (higher is closer, not a probability)  Clip ID  Time in clip (min:sec)");
   for (const f of found) console.log(`${f.score.toFixed(3)}  ${f.clipId.padEnd(34)} ${clock(f.time)}`);
 }

@@ -1,3 +1,4 @@
+import { rejectLinkedOutput } from "../paths.ts";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { manifestDir } from "../scan.ts";
@@ -172,6 +173,7 @@ export function createEditBrief(presetId: string, raw: Answers, o: CreateBriefOp
 /** Writes edit_brief.json next to the manifest and returns its path. */
 export async function writeEditBrief(manifestPath: string, brief: EditBrief): Promise<string> {
   const out = join(manifestDir(manifestPath), EDIT_BRIEF_FILE);
+  rejectLinkedOutput(out);
   await writeFile(out, `${JSON.stringify(EditBriefSchema.parse(brief), null, 2)}\n`);
   return out;
 }

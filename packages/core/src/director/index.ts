@@ -13,7 +13,7 @@ import type { PlanContext } from "../plan/validate.ts";
 import { round3, sentenceRange, speechSpans } from "../plan/speech.ts";
 import { EDIT_BRIEF_FILE, readEditBrief } from "../presets/index.ts";
 import type { EditBrief } from "../presets/schema.ts";
-import { reviewCopyPath } from "../paths.ts";
+import { rejectLinkedOutput, reviewCopyPath } from "../paths.ts";
 import { probeColor } from "../color/detect.ts";
 import { TURNED_WHY, doubtedTurns } from "../montage/index.ts";
 import { resolveToolPaths } from "../tools.ts";
@@ -222,6 +222,7 @@ export async function saveClipSummary(manifestPath: string, raw: SummaryInput): 
   if (problems.length) return { problems, summaryPath: null, reportPath: null };
 
   const summary = ClipSummarySchema.parse({ schema: "siftcut.summary", version: 1, clipId: clip.id, basis: basisOf(clip, transcript), summary: input.summary, usable, dropped, shots } satisfies ClipSummary);
+  for (const path of [join(workDir, SUMMARY_DIR), summaryPath, reportPath]) rejectLinkedOutput(path);
   await mkdir(join(workDir, SUMMARY_DIR), { recursive: true });
   await writeFile(summaryPath, `${JSON.stringify(summary, null, 2)}\n`);
   const transcripts = await readTranscripts(manifest, workDir);

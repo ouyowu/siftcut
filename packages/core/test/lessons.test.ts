@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { symlink, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -54,6 +54,24 @@ describe("lessons", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  it("keeps a linked temporary file intact, respects consent and retires only on success", async () => {
+    const original = join(dir, "original");
+    await writeFile(original, "mine");
+    await symlink(original, file + ".tmp");
+    const rule = lesson("Give the last shot time.");
+    await expect(saveLessons(manifestPath, { add: [{ ...rule, agreed: "" }] })).rejects.toThrow();
+    expect(existsSync(file)).toBe(false);
+    await saveLessons(manifestPath, { decline: [rule.rule] });
+    expect.soft(readFileSync(original, "utf8")).toBe("mine");
+    await saveLessons(manifestPath, { add: [rule] });
+    expect((await readLessons()).declined).toEqual([]);
+    const saved = readFileSync(file);
+    expect((await saveLessons(manifestPath, { retire: ["L1"], add: [{ ...rule, clipIds: ["gone"] }] })).saved).toBe(false);
+    expect(readFileSync(file)).toEqual(saved);
+    await retireLessons(["L1"]);
+    expect((await readLessons()).lessons[0]!.retiredAt).toBeTruthy();
+  });
+
   it("saves what the user agreed to, for that kind of film only, and gives it to the director", async () => {
     expect((await getMontage(manifestPath)).lessons).toEqual([]);
     const r = await saveLessons(manifestPath, { add: [lesson("No screens of ordering machines.")], decline: ["Never open on a crowd."] });
@@ -96,6 +114,14 @@ describe("lessons", () => {
     let n = 0;
     const edited = join(dir, "edited.fcpxml");
     await writeFile(edited, readFileSync(exported, "utf8").replace(/<asset-clip /g, (t) => (++n === 2 ? `${t}enabled="0" ` : t)));
+    const report = join(dir, "work", "compare", "edited.md");
+    const original = join(dir, "original-report");
+    await mkdir(join(dir, "work", "compare"), { recursive: true });
+    await writeFile(original, "mine");
+    await symlink(original, report);
+    await expect.soft(compareWithFinished(manifestPath, edited)).rejects.toThrow(/linked/);
+    expect.soft(readFileSync(original, "utf8")).toBe("mine");
+    await rm(report);
     const { comparison, files } = await compareWithFinished(manifestPath, edited);
     expect(comparison.lessons).toEqual([{ id: "L1", chosen: { planned: 1, kept: 0 }, others: { planned: 2, kept: 2 } }]);
     expect(readFileSync(files[0]!, "utf8")).toContain("- L1: 0 of the 1 shots it chose stayed; of the others 2 of 2");

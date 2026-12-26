@@ -3,6 +3,16 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.3 (2026-12-27)
+
+A third audit round.
+
+- **Plans:** two programs saving `cut_plan.json` at once (the review page and an AI client, or two clients) can no
+  longer overwrite each other: the second is told to reload and retry.
+- **Series:** a save that fails part-way puts back what it had replaced.
+- **Messages:** `go`, `scan`, `export` and `montage` end by saying what was written, what was left alone and the
+  command to run next. `scan`, `review` and `go` take `--lang zh`.
+
 ## 0.1.2 (2026-12-27)
 
 A second audit round. Every fix was reproduced in a test before it was changed.
