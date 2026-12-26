@@ -6,8 +6,8 @@
 
 ```bash
 siftcut scan <素材文件夹>
-siftcut color detect <素材文件夹>/.siftcut/manifest.json --look cinematic --lang zh
-siftcut color apply  <素材文件夹>/.siftcut/manifest.json --lang zh
+siftcut color detect <素材文件夹> --look cinematic --lang zh
+siftcut color apply  <素材文件夹> --lang zh
 ```
 
 - `detect`：逐条判断素材是用哪种 Log 拍的，结果写进 `color.json`。
@@ -104,7 +104,7 @@ siftcut color looks --lang zh
 
 ## HLG / HDR10 的转换（和 Log 分开）
 
-HLG 和 PQ 不走 Log 的曲线，代码在 `core/src/color/hdr.ts`：
+HLG 和 PQ 不走 Log 的曲线，代码在 `packages/core/src/color/hdr.ts`：
 
 | 格式 id | 用在 | 方法 |
 |---|---|---|
@@ -112,7 +112,7 @@ HLG 和 PQ 不走 Log 的曲线，代码在 `core/src/color/hdr.ts`：
 | `hlg-graded` | 调过色的 HLG | BT.2446-1 Method A |
 | `pq` | HDR10 / PQ | BT.2446-1 Method A |
 
-文件里看不出 HLG 有没有调过色，所以要自己指定：`--clip "成片.mov=hlg-graded"`，或按机型用 `--camera`。`scan` 测曝光时，HLG 一律按相机原片处理。
+文件里看不出 HLG 有没有调过色，所以要自己指定：`--clip "成片.mov=hlg-graded"`（`--camera` 规则不行：文件自己写的 HLG 先于机型规则）。`scan` 测曝光时，HLG 一律按相机原片处理。
 
 **场景光**：反 HLG OETF 得到场景光，转到 709，再用 BT.709 OETF。增益取自 BT.2408-9 第 5.1.4.1 节的示例（75% HLG = 100% SDR）。高光拐点用附录 5 的样条，按三个通道里最大的那个计算，再用同一比例缩放三个通道（附录 5 的 maxRGB），所以高光不容易偏色。
 
@@ -165,5 +165,5 @@ npx tsx scripts/hdr-compare.ts --out <目录> --frame 名字=<素材>@<秒>
 ## 不做的事
 
 - 不重新编码原片，只生成 LUT 和预览图。
-- 不做逐镜头的自动白平衡和曝光匹配（以后可以加）。
+- 除了上面的 `siftcut color balance`（把每个镜头的曝光和白平衡往全片的中位数靠一部分），不做别的自动调色。
 - FCPXML 没法把 LUT 挂到达芬奇的素材上。在 Mac 上，`siftcut export` 会往达芬奇的脚本菜单里放一个脚本，点一下就套上还原用的 LUT（不带风格），见 [export.md](export.md)。带风格的 LUT 还是要手动套。

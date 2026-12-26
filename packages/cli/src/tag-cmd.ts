@@ -8,7 +8,7 @@ export async function tagCommand(manifest: string, opts: { lang?: string }) {
     if (e.type === "progress") process.stderr.write(`\r  ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
   };
   const first = !existsSync(join(defaultModelsDir(), "transformers", CLIP_MODEL)) || !existsSync(join(defaultModelsDir(), UPRIGHT_MODEL.file));
-  process.stderr.write(lang === "zh" ? `本地识别画面内容${first ? "（先下载模型，最多约 230 MB，只下载一次，没有进度条）" : ""}…\n` : `Tagging what each shot shows, on this computer${first ? " (first downloading models, up to ~230 MB, once; no progress is shown)" : ""}…\n`);
+  process.stderr.write(lang === "zh" ? `本地识别画面内容${first ? "（先下载模型，约 250 MB，只下载一次，没有进度条）" : ""}…\n` : `Tagging what each shot shows, on this computer${first ? " (first downloading models, about 250 MB, once; no progress is shown)" : ""}…\n`);
   const { content, path } = await tagContent(manifest, { onProgress });
   process.stderr.write("\n");
   let stretches = 0;

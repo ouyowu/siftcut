@@ -102,7 +102,7 @@ Speech: English and Mandarin (other whisper languages untested). macOS is the ma
 
 
 **Models.** Each is downloaded once, on first use, from huggingface.co (Silero VAD from GitHub) into the models folder; no account is needed, and
-afterwards SiftCut works offline. A landscape montage needs about 240 MB of them, a vertical or square one about 43 MB more. No progress is shown, so a slow connection can
+afterwards SiftCut works offline. A landscape montage needs about 250 MB of them (252 MB on disk when measured), a vertical or square one about 41 MB more. No progress is shown, so a slow connection can
 look like a stop:
 
 | Model | For | Size |
@@ -306,7 +306,7 @@ siftcut export ~/Footage/tripod-video
 Writes to the `export/` folder: the timelines, the `rejects` timelines, `decisions.md` and a low-quality
 `preview.mp4` to watch. The timelines point at your original files.
 
-- **DaVinci Resolve on a Mac:** Workspace → Scripts → **SiftCut import \<folder\>**. One click makes a new project with the
+- **DaVinci Resolve on a Mac:** Workspace → Scripts → **SiftCut import \<folder\>-\<id\>** (the footage folder's name with an 8-character id after it). One click makes a new project with the
   timeline, its markers and the LUTs your log and HDR clips need (it saves the project you have open first).
 - **DaVinci Resolve elsewhere, or by hand:** create a project with the frame rate `export` prints, then File → Import →
   Timeline → `timeline.fcpxml`. Resolve reads no markers from it: add them with Timelines → Import → Timeline Markers from EDL →
