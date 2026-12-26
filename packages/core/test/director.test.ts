@@ -293,7 +293,7 @@ describe("the director's cut", () => {
     expect(loud).toEqual({ file: "/music/song.mp3", durationSec: 60, bpm: 120, start: expect.any(Number), at: 0, length: 2 });
     expect(loud!.start).toBeGreaterThan(19); // the loud stretch
     // The song goes on where the teaser left it, BED_GAIN_DB lower, to the end of the cut (from the top when it ends).
-    expect(bed[0]).toMatchObject({ start: loud!.start + 2, at: 2, gainDb: BED_GAIN_DB });
+    expect(bed[0]).toMatchObject({ start: loud!.start + 2, at: 2, gainDb: BED_GAIN_DB, rises: true });
     expect(bed.reduce((a, m) => a + m.length!, 2)).toBeCloseTo(plan!.totalDurationSec, 2);
     // An edit keeps the teaser's song as it was and lays the bed again.
     const { relayMusic } = await import("../src/director/compile.ts");
@@ -331,6 +331,19 @@ describe("the director's cut", () => {
     expect(edited.totalDurationSec).toBeLessThan(plan!.totalDurationSec);
     expect(edited.music!.map((m) => m.file)).toEqual(["/a.mp3", "/b.mp3"]);
     expect(edited.music!.reduce((a, m) => a + m.length!, 0)).toBeCloseTo(edited.totalDurationSec, 2);
+  });
+
+  it("dissolves where an episode's next section begins picture to picture, and nowhere else", async () => {
+    await summarise();
+    const shot = (start: number, section: string) => ({ clipId: SILENT, start, end: start + 0.8, reason: "A shot.", confidence: 0.8, muted: true, section });
+    const { plan, problems } = await saveDirection(manifestPath, { ...DIRECTION, keep: [shot(0.2, "Reef"), shot(1.2, "Reef"), shot(2.2, "Turtles"), ...DIRECTION.keep] }, { checkOnly: true });
+    expect(problems).toEqual([]);
+    expect(plan!.segments.slice(0, 4).map((s) => s.transition?.type ?? null)).toEqual([null, null, "dissolve", null]);
+    // The place's own sound is kept low where asked, and only a shot without its own sound can ask.
+    const wet = await saveDirection(manifestPath, { ...DIRECTION, keep: [{ ...shot(0.2, "Reef"), ambient: true }, { ...DIRECTION.keep[0]!, ambient: true }] }, { checkOnly: true });
+    expect(wet.problems.map((p) => [p.at, p.message])).toEqual([["keep[1]", expect.stringContaining("ambient is for a muted or teaser shot")]]);
+    // Muted shots that open a film are not a teaser unless they are marked as one: no push in, and the bed is under them.
+    expect(plan!.segments.some((s) => s.motion)).toBe(false);
   });
 
   it("starts the bed's last song earlier rather than play a few seconds of another before it", async () => {

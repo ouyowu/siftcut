@@ -8,6 +8,13 @@ export const SPEECH_LUFS = -16;
  * as mastered (often −8 LUFS) it was 12 LU over the speech and clipped (REPORT-3 §2.4). A montage plays its song as is.
  */
 export const MUSIC_LUFS = -17;
+/**
+ * The place's own sound under the music, where nobody speaks (a segment's `ambient`): 10 LU below the music, as the
+ * maintainer's underwater film has it (28 of its 33 shots; none of the four films of that trip has a silent one). Knocks
+ * on the housing peak 20 dB over the water, so they are held down too.
+ */
+export const AMBIENT_LUFS = MUSIC_LUFS - 10;
+export const AMBIENT_PEAK_DBTP = -12;
 /** Highest true peak the gain may raise speech to, in dBTP. */
 export const PEAK_DBTP = -1;
 /**

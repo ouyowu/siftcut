@@ -19,20 +19,22 @@ export function toMarkersEdl(t: Timeline): string | null {
       "",
     ].join("\n"),
   );
-  return events.length ? [`TITLE: ${t.name}`, `FCM: NON-DROP FRAME`, "", ...events].join("\n") : null;
+  return events.length ? [`TITLE: ${clean(t.name)}`, `FCM: NON-DROP FRAME`, "", ...events].join("\n") : null;
 }
 
 /** Every marker at its own frame, in order, with the colour as Resolve names it. */
 export function placedMarkers(t: Timeline): { frame: bigint; color: string; title: string; note: string }[] {
-  const used = new Set<bigint>();
-  return t.pieces
+  const markers = t.pieces
     .flatMap((p) => p.markers.map((mk) => ({ mk, at: p.offset + mk.at })))
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
-    .map(({ mk, at }) => {
-      let frame = at;
-      while (used.has(frame)) frame += 1n;
-      used.add(frame);
-      const color = mk.color ?? (mk.review ? "RED" : "GREEN");
-      return { frame, color: color[0] + color.slice(1).toLowerCase(), title: mk.title, note: mk.note ?? "" };
-    });
+    .slice(0, Number(t.duration));
+  let next = 0n;
+  return markers.map(({ mk, at }, i) => {
+    // Reserve one frame for each later marker, even when all land on the last frame.
+    const latest = t.duration - BigInt(markers.length - i);
+    const frame = at > latest ? latest : at < next ? next : at;
+    next = frame + 1n;
+    const color = mk.color ?? (mk.review ? "RED" : "GREEN");
+    return { frame, color: color[0] + color.slice(1).toLowerCase(), title: mk.title, note: mk.note ?? "" };
+  });
 }

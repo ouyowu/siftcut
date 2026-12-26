@@ -2,7 +2,7 @@ import { basename, extname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { framesToSeconds, mul, secondsToFrames, toNumber, type Rational } from "../time/rational.ts";
 import { escape } from "./fcpxml.ts";
-import { formatTimecode, type ExportMedia, type Piece, type Timeline } from "./timeline.ts";
+import { formatTimecode, levelAt, type ExportMedia, type Piece, type Timeline, type TimelineMusic } from "./timeline.ts";
 
 /**
  * Final Cut Pro 7 XML (xmeml version 4), the timeline format Adobe Premiere Pro imports (File > Import). Laid out
@@ -28,6 +28,16 @@ function rate(fps: Rational): string {
   const timebase = Math.round(n);
   const ntsc = Math.abs(n - (timebase * 1000) / 1001) < Math.abs(n - timebase);
   return tag("rate", [tag("timebase", timebase), tag("ntsc", ntsc ? "TRUE" : "FALSE")]);
+}
+
+/** A bed that comes up where nobody is heard, as one clip per level: no ramps, like its fades, which are not written here either. */
+function steps(m: TimelineMusic): TimelineMusic[] {
+  const turns = (m.levels ?? []).slice(1).flatMap((l, i) => (l.db === m.levels![i]!.db ? [] : [(m.levels![i]!.at + l.at) / 2n]));
+  const bounds = [0n, ...turns, m.duration];
+  return bounds.slice(1).map((end, i) => {
+    const at = bounds[i]!;
+    return { ...m, at: m.at + at, start: m.start + at, duration: end - at, gainDb: levelAt(m, (at + end) / 2n), levels: undefined };
+  });
 }
 
 const videoCharacteristics = (fps: Rational, width: number, height: number) =>
@@ -130,8 +140,9 @@ export function toXmeml(t: Timeline): string {
   // A montage's songs, one track per channel like the clips' sound, each at its place in the sequence. A file is
   // described once, then referred to by its id.
   const songFiles = new Map<string, string>();
-  const songTracks = (all: NonNullable<Timeline["music"]>) =>
-    Array.from({ length: Math.max(...all.map((m) => m.channels)) }, (_, k) =>
+  const songTracks = (songs: NonNullable<Timeline["music"]>) => {
+    const all = songs.flatMap(steps);
+    return Array.from({ length: Math.max(...all.map((m) => m.channels)) }, (_, k) =>
       tag(
         "track",
         all.flatMap((m, n) => {
@@ -174,6 +185,7 @@ export function toXmeml(t: Timeline): string {
         }),
       ),
     );
+  };
   // The clips' own sound, then the songs (a montage has only songs; a teaser's song comes after the clips' tracks).
   const audio = [
     ...Array.from({ length: audioTracks }, (_, k) => tag("track", t.pieces.flatMap((p, i) => (channels(p) > k ? [clipitem(p, i, k + 1)] : [])))),

@@ -15,7 +15,7 @@ describe("onnxruntime's telemetry", () => {
   it("is off before every place that loads it", () => {
     const loads = files(join(CORE, "src")).filter((f) => f.endsWith(".ts")).map((f) => ({ f, s: readFileSync(join(CORE, "src", f), "utf8") }))
       .filter(({ s }) => /import\((pkg|"onnxruntime-node"|"@huggingface\/transformers")\)/.test(s));
-    expect(loads.map((l) => l.f).sort()).toEqual([join("content", "clip.ts"), join("content", "reframe.ts"), join("content", "upright.ts"), join("music", "beats.ts")]);
+    expect(loads.map((l) => l.f).sort()).toEqual([join("content", "clip.ts"), join("content", "reframe.ts"), join("content", "upright.ts"), join("music", "beats.ts"), join("transcribe", "voice.ts")]);
     for (const { f, s } of loads) expect(s.indexOf("disableOnnxTelemetry();"), f).toBeGreaterThan(-1);
     for (const { f, s } of loads) expect(s.indexOf("disableOnnxTelemetry();"), f).toBeLessThan(s.search(/import\((pkg|"onnxruntime-node"|"@huggingface\/transformers")\)/));
   });

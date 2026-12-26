@@ -23,7 +23,7 @@ With the [AI director](mcp.md) connected, ask: *"Use SiftCut to sort ~/Footage/t
 | `topics` | several subjects, each told completely before the next, whatever day they were shot | from the air, the boards, the food |
 | `guide` | what a viewer needs first comes first | getting there, staying, eating, what to avoid |
 
-A plan is refused when a clip has no place (and no reason for having none), has two, when a journey goes backwards, or when one subject is told in two goes. Read `series.md`, the plan on one page, and have it changed before you go on.
+A plan is refused when a clip has no place (and no reason for having none), has two, when a journey goes backwards, when one subject is told in two goes, or when a clip's file is no longer where the catalogue found it. Read `series.md`, the plan on one page, and have it changed before you go on.
 
 Without an AI client you can write the plan yourself, as JSON with `episodes` (`id`, `title`, `kind`, `promise`, `hook`, `sections` with `title`, `point`, `order`, `clips`) and `unused` (`clips`, `reason`), then:
 

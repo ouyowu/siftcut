@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, symlink, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { scanFolder, readManifest } from "../src/scan.ts";
 import type { Manifest } from "../src/manifest/schema.ts";
@@ -31,6 +31,52 @@ afterAll(async () => {
 });
 
 const clip = (file: string) => manifest.clips.find((c) => c.relPath === file)!;
+
+describe("scan safeguards", () => {
+  it.each([
+    ["missing ffprobe", { tools: { ffprobe: "siftcut-nonexistent-ffprobe" } }, /ffprobe.*doctor/i],
+    ["invalid parallelism", { concurrency: NaN }, /concurrency/i],
+  ] as const)("preserves the previous manifest on %s", async (_, options, message) => {
+    const path = join(workDir, "previous", "manifest.json");
+    mkdirSync(join(workDir, "previous"), { recursive: true });
+    writeFileSync(path, "previous");
+    await expect(scanFolder(FOOTAGE_DIR, { workDir: dirname(path), ...options })).rejects.toThrow(message);
+    expect(readFileSync(path, "utf8")).toBe("previous");
+  });
+
+  it("handles a literal percent in ffmpeg image sequence directories", async () => {
+    const dir = join(workDir, "小岛 100% #1 & '");
+    await mkdir(dir);
+    await copyFile(join(FOOTAGE_DIR, "clip1_2398.mp4"), join(dir, "-take #1.mp4"));
+    const { manifest } = await scanFolder(dir, { workDir: join(dir, ".siftcut") });
+    expect(manifest.clips[0]?.contactSheet, JSON.stringify(manifest.warnings)).toBeTruthy();
+  });
+
+  it("does not overwrite a file linked from the audio cache", async () => {
+    const src = join(workDir, "audio-trip");
+    const out = join(workDir, "audio-out");
+    await mkdir(src);
+    await mkdir(join(out, "audio"), { recursive: true });
+    await copyFile(join(FOOTAGE_DIR, "clip1_2398.mp4"), join(src, "clip.mp4"));
+    const file = join(src, "sound.wav");
+    writeFileSync(file, "only copy");
+    await symlink(file, join(out, "audio", "clip.wav"));
+    await expect(scanFolder(src, { workDir: out })).rejects.toThrow(/clip.wav/);
+    expect(readFileSync(file, "utf8")).toBe("only copy");
+  });
+
+  it("does not clear a footage subfolder when the frame cache is linked to it", async () => {
+    const src = join(workDir, "trip");
+    const out = join(workDir, "linked");
+    await mkdir(join(src, "clip"), { recursive: true });
+    await mkdir(out);
+    writeFileSync(join(src, "clip", "original.mov"), "only copy");
+    await copyFile(join(FOOTAGE_DIR, "clip1_2398.mp4"), join(src, "clip.mp4"));
+    await symlink(src, join(out, "frames"));
+    await expect(scanFolder(src, { workDir: out })).rejects.toThrow(/frames/);
+    expect(readFileSync(join(src, "clip", "original.mov"), "utf8")).toBe("only copy");
+  });
+});
 
 describe("scanFolder on fixtures", () => {
   it("finds every clip in natural filename order and writes a valid manifest", async () => {
@@ -221,5 +267,9 @@ describe("scanFolder on fixtures", () => {
     expect(info.streams[0].avg_frame_rate).toBe(info.streams[0].r_frame_rate);
     expect(Number(info.format.duration)).toBeCloseTo(c.durationSec, 1);
     expect(r.manifest.warnings.some((w) => w.code === "vfr")).toBe(false);
+    await rm(proxy);
+    const plain = await scanFolder(FOOTAGE_DIR, { workDir });
+    expect(plain.manifest.clips.find((x) => x.id === c.id)!.proxy).toBeNull();
+    expect(plain.manifest.warnings.some((w) => w.code === "vfr")).toBe(true);
   });
 });

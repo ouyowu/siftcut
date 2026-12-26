@@ -7,7 +7,7 @@
  * Stills picked by a machine do not replace watching and listening to the whole cut: they show that it rendered and
  * where to start looking, not that it plays well.
  */
-import { rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { buildContactSheet } from "../media/vision.ts";
 import { fromSecondsFloat, parseRational, secondsToFrames, toNumber, type Rational } from "../time/rational.ts";
@@ -99,7 +99,7 @@ export async function verifyPreview(preview: string, layout: CutLayout | { cutsA
   const tiles = l && decoded.frames ? verifyTiles({ ...l, frames: Math.min(l.frames, decoded.frames) }) : [];
   let file: string | null = null;
   if (tiles.length) {
-    const tmp = join(dirname(out), ".verify");
+    const tmp = await mkdtemp(join(dirname(out), ".verify-"));
     try {
       const wanted = [...new Set(tiles.map((x) => x.frame))].sort((a, b) => a - b);
       const got = await grabFrames(preview, wanted, join(tmp, "frames"), tools, 480);

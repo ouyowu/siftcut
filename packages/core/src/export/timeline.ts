@@ -22,6 +22,8 @@ export interface ExportMedia {
   color: "rec709" | "hlg" | "pq";
   /** Level of its sound in dB (speech brought to SPEECH_LUFS); absent = as recorded. */
   gainDb?: number;
+  /** The same where it only lies under the music (a segment's `ambient`). */
+  ambientDb?: number;
 }
 
 /** Marker colours both OTIO and DaVinci Resolve have. FCPXML cannot colour markers. */
@@ -64,6 +66,8 @@ export interface Piece {
   dissolveIn: bigint;
   /** Plays sentences (not footage without speech): its cuts must not clip words. */
   speech: boolean;
+  /** Its own sound is only the place's, low under the music (the segment's `ambient`). */
+  ambient?: true;
   markers: TimelineMarker[];
 }
 
@@ -86,6 +90,18 @@ export interface TimelineMusic {
   /** A talking cut's bed: frames it fades in over (it starts inside the song) and out over (it stops before it ends). */
   fadeIn?: bigint;
   fadeOut?: bigint;
+  /** A bed that comes up where nobody is heard: its level in dB at frames from its start, in order, straight lines between them. Absent: `gainDb` throughout. */
+  levels?: { at: bigint; db: number }[];
+}
+
+/** The level of a song `frame` frames into it, its fades aside. */
+export function levelAt(m: TimelineMusic, frame: bigint): number {
+  const ls = m.levels ?? [];
+  const k = ls.findIndex((l) => l.at >= frame);
+  if (k < 0) return ls.at(-1)?.db ?? m.gainDb;
+  if (k === 0) return ls[0]!.db;
+  const [a, b] = [ls[k - 1]!, ls[k]!];
+  return a.db + ((b.db - a.db) * Number(frame - a.at)) / Number(b.at - a.at);
 }
 
 /** A short sound as a caption appears (the plan's `titleSounds`). */
@@ -232,7 +248,7 @@ export function buildTimeline(
   const groups: CutSegment[][] = [];
   for (const s of plan.segments) {
     const last = groups.at(-1)?.at(-1);
-    if (last && last.clipId === s.clipId && last.end === s.start && !last.muted === !s.muted && !s.transition && last.motion === s.motion) groups.at(-1)!.push(s);
+    if (last && last.clipId === s.clipId && last.end === s.start && !last.muted === !s.muted && !last.ambient === !s.ambient && !s.transition && last.motion === s.motion) groups.at(-1)!.push(s);
     else groups.push([s]);
   }
 
@@ -249,8 +265,9 @@ export function buildTimeline(
   const startOf = new Map<CutSegment, bigint>();
   const pieces = groups.map((group): Piece => {
     const found = media.get(group[0]!.clipId)!;
-    // A muted (teaser) piece plays without its own sound.
-    const m = group[0]!.muted ? { ...found, audioChannels: 0 } : found;
+    // A muted (teaser) piece plays without its own sound, or with it low under the music.
+    const ambient = !!group[0]!.ambient && found.audioChannels > 0;
+    const m = ambient ? { ...found, gainDb: found.ambientDb } : group[0]!.muted ? { ...found, audioChannels: 0 } : found;
     const start = fromSecondsFloat(group[0]!.start);
     const end = fromSecondsFloat(group.at(-1)!.end);
     // The last frame that still leaves a whole timeline frame, which can be several frames of the file.
@@ -279,6 +296,7 @@ export function buildTimeline(
       motion: group[0]!.motion ?? null,
       dissolveIn: 0n,
       speech: group.some((s) => s.sentenceIds.length > 0),
+      ...(ambient && { ambient }),
       markers: group.flatMap((s, i) => {
         const at = i === 0 ? 0n : secondsToFrames(sub(fromSecondsFloat(s.start), from), fps);
         startOf.set(s, offset + at);

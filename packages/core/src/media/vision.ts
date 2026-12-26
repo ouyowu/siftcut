@@ -183,7 +183,7 @@ export async function buildContactSheet(images: string[], out: string, columns: 
     const rows = Math.ceil(images.length / cols);
     await run(tools.ffmpeg, [
       "-hide_banner", "-nostats", "-v", "error", "-y",
-      "-start_number", "0", "-i", join(tmpDir, "%04d.jpg"),
+      "-start_number", "0", "-i", join(tmpDir.replaceAll("%", "%%"), "%04d.jpg"),
       "-vf", `tile=${cols}x${rows}:padding=4:margin=4:color=0x202020`,
       "-frames:v", "1", "-q:v", "3", out,
     ]);

@@ -10,7 +10,7 @@ const OUT = join(ROOT, "dist", "npm");
 
 describe("npm package", () => {
   it("builds one runnable file with the review page beside it", () => {
-    execFileSync(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "scripts/build-npm.ts")], { stdio: "pipe" });
+    execFileSync(process.execPath, ["--import", "tsx", join(ROOT, "scripts/build-npm.ts")], { stdio: "pipe" });
     const pkg = JSON.parse(readFileSync(join(OUT, "package.json"), "utf8")) as { name: string; bin: Record<string, string>; files: string[] };
     expect(pkg.name).toBe("siftcut");
     for (const f of pkg.files) expect(existsSync(join(OUT, f)), f).toBe(true);

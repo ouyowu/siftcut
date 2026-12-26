@@ -449,7 +449,7 @@ Structure:
 
 Keep: lines that set context or show a feeling, reactions in the moment, and the speaker's natural tone (some fillers are fine; this is a vlog, not a lecture).
 Cut: repeated comments about the same scene (keep the most vivid), walking-and-talking with nothing said, and lines about filming itself.
-Clips without speech: keep short ones (a few seconds) as transitions next to the moment they belong to and mark them for review. Do not judge them by how they look; you cannot see them. Do not let silent clips run longer than the talking around them.
+Clips without speech: keep short ones (a few seconds) as transitions next to the moment they belong to and mark them for review if you cannot see them; if you can (contact sheets, tags), judge them by their pictures. Where people talk, silent clips do not run longer than the talking around them; where hardly anyone does, the pictures are the film.
 Clip order: shooting time is given for each clip but may be wrong; if a clip's text contradicts its timestamp, trust the text and say so.`,
 };
 
@@ -513,7 +513,7 @@ Structure: follow the event in time. Each key moment above gets its own section.
 Keep: vows, toasts and speeches at their emotional peak (a speech can be shortened to its strongest lines, but keep its opening and its ending), laughter, applause and reactions after a big moment, names being said.
 Cut: setup and waiting time, announcements about logistics, false starts of speeches, the same moment filmed twice (keep the take with clearer audio).
 There are no retakes at a live event: a repeated line is usually a different person or a different moment, so do not drop it just because the text repeats.
-Clips without speech: keep them in time order inside the section they belong to and mark them for review; you cannot see them.
+Clips without speech: keep them in time order inside the section they belong to; judge them by their pictures if you can see them (contact sheets, tags), and mark them for review if you cannot.
 {{#people}}
 These people must appear (listen for their names):
 {{people}}

@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { ALL_LABELS, createEditBrief, readCutPlan, tagContent, writeEditBrief, type ClipModel } from "@siftcut/core";
+import { defaultModelsDir, ALL_LABELS, createEditBrief, readCutPlan, tagContent, writeEditBrief, type ClipModel } from "@siftcut/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FOOTAGE_DIR } from "../../../scripts/gen-fixtures.ts";
 
@@ -38,7 +38,7 @@ describe("siftcut go", () => {
     await writeFile(model, "not a model");
     // SIFTCUT_HOME keeps the footage folder clean, as users are told to.
     await mkdir(join(dir, "home"));
-    env = { ...process.env, SIFTCUT_WHISPER: whisper, FAKE_WHISPER_LOG: join(dir, "whisper.log"), SIFTCUT_HOME: join(dir, "home") };
+    env = { ...process.env, SIFTCUT_MODELS_DIR: defaultModelsDir(), SIFTCUT_WHISPER: whisper, FAKE_WHISPER_LOG: join(dir, "whisper.log"), SIFTCUT_HOME: join(dir, "home") };
   });
   afterAll(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -47,7 +47,7 @@ describe("siftcut go", () => {
   /** Runs go until the review page is up (then stops it) or the process ends; returns what it printed. */
   const go = (footage: string, input = "", extra: string[] = []) =>
     new Promise<{ out: string; code: number | null }>((resolve) => {
-      const child = spawn(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "packages/cli/src/index.ts"), "go", footage, "--no-open", "--port", "4617", "--model", model, ...extra], { env });
+      const child = spawn(process.execPath, ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), "go", footage, "--no-open", "--port", "4617", "--model", model, ...extra], { env });
       let out = "";
       const read = (b: Buffer) => {
         out += b.toString();
@@ -100,10 +100,11 @@ describe("siftcut go", () => {
     await mkdir(footage);
     for (const f of ["clip1_2398.mp4", "clip2_2997.mp4", "clip17_takes_best.mp4"]) await copyFile(join(FOOTAGE_DIR, f), join(footage, f));
     // Tag with a stand-in for CLIP first; go then reuses the tags instead of downloading the model.
-    execFileSync(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "packages/cli/src/index.ts"), "scan", footage], { env, stdio: "ignore" });
+    execFileSync(process.execPath, ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), "scan", footage], { env, stdio: "ignore" });
     const workDir = join(dir, "home", "projects", (await readdir(join(dir, "home", "projects"))).find((p) => p.startsWith("trip-"))!);
     const stand: ClipModel = {
       embedText: async (t) => t.map(() => new Float32Array(2)),
+      probs: () => [],
       classify: async (paths) => paths.map(() => { const probs = new Float32Array(ALL_LABELS.length); probs[0] = 1; return { embedding: Float32Array.of(1, 0), probs: [probs, Float32Array.of(1, 0, 0)] }; }),
     };
     await tagContent(join(workDir, "manifest.json"), { model: stand });
@@ -124,7 +125,7 @@ describe("siftcut go", () => {
     expect(existsSync(join(footage, ".siftcut"))).toBe(false);
     // The preflight passed (go ended with 0), and `check` says the same of the plan and looks at the preview it finds.
     expect(run.out).toContain("preflight: pass (exit code 0)");
-    const check = spawnSync(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "packages/cli/src/index.ts"), "check", footage], { env, encoding: "utf8" });
+    const check = spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), "check", footage], { env, encoding: "utf8" });
     expect(check.status, check.stdout + check.stderr).toBe(0);
     expect(check.stdout).toContain("preflight: pass (exit code 0)");
     expect(check.stdout).toContain(`verify stills: ${join(workDir, "export", "verify-stills.jpg")}`);
@@ -135,7 +136,7 @@ describe("siftcut go", () => {
     // A plan that is not bound: exit code 2 from `plan --check`, with the gap named.
     const draft = join(workDir, "cut_plan.draft.json");
     await writeFile(draft, JSON.stringify({ ...plan, segments: plan.segments.map((s, i) => (i ? s : { ...s, reason: "TODO" })) }));
-    const checked = spawnSync(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "packages/cli/src/index.ts"), "plan", footage, "--check", "--plan", draft], { env, encoding: "utf8" });
+    const checked = spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), "plan", footage, "--check", "--plan", draft], { env, encoding: "utf8" });
     expect(checked.status, checked.stdout + checked.stderr).toBe(2);
     expect(checked.stdout).toContain("segments[0]: the reason is \"TODO\": say why it is there  [placeholder_reason]");
     expect(checked.stdout).toContain("preflight: draft (exit code 2): 1 gap open in cut_plan.draft.json");
@@ -146,7 +147,7 @@ describe("siftcut go", () => {
   }, 240_000);
 
   it("doctor says when the folder in SIFTCUT_HOME is not there, before any work starts", async () => {
-    const doctor = (home: string) => spawnSync(join(ROOT, "node_modules/.bin/tsx"), [join(ROOT, "packages/cli/src/index.ts"), "doctor"], { env: { ...env, SIFTCUT_HOME: home }, encoding: "utf8" });
+    const doctor = (home: string) => spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), "doctor"], { env: { ...env, SIFTCUT_HOME: home }, encoding: "utf8" });
     expect(doctor(join(dir, "home"))).toMatchObject({ status: 0 });
     const missing = doctor(join(dir, "unplugged"));
     expect(missing.status).toBe(1);

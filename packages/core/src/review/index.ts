@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { mkdir, rename, stat, writeFile } from "node:fs/promises";
+import { savePlan } from "../plan/save.ts";
+import { mkdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { noopProgress, type ProgressHandler } from "../events.ts";
 import { BALANCE_FILE, readBalance } from "../color/index.ts";
@@ -29,9 +30,9 @@ export async function loadReview(manifestPath: string) {
 }
 
 /** Writes the edited plan over cut_plan.json: the human's version is the one that counts. */
-export async function saveReviewedPlan(manifestPath: string, plan: CutPlan): Promise<string> {
+export async function saveReviewedPlan(manifestPath: string, plan: CutPlan, original?: CutPlan): Promise<string> {
   const path = join(manifestDir(manifestPath), CUT_PLAN_FILE);
-  await writeFile(path, `${JSON.stringify(plan, null, 2)}\n`);
+  await savePlan(path, plan, { editing: original });
   return path;
 }
 

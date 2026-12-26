@@ -1,7 +1,7 @@
 import { basename, extname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { add, frameDuration, framesToSeconds, fromSecondsFloat, secondsToFrames, toFcpxmlTime, toNumber, type Rational } from "../time/rational.ts";
-import { END_FADE_SEC, sameRate, sourceStart, zoomKeys, type ExportMedia, type Piece, type Timeline, type TimelineCaption, type TimelineMusic } from "./timeline.ts";
+import { END_FADE_SEC, levelAt, sameRate, sourceStart, zoomKeys, type ExportMedia, type Piece, type Timeline, type TimelineCaption, type TimelineMusic } from "./timeline.ts";
 import { MOTION_SCALE, PUNCH_SCALE } from "../plan/schema.ts";
 
 /**
@@ -227,7 +227,7 @@ export function toFcpxml(t: Timeline): string {
         // A clip the cut plays without its own sound, for importers that go by the file but read this (OpenChatCut
         // played the camera sound over the music); Final Cut Pro needs the volume above.
         srcEnable: m.audioChannels ? null : "video",
-        audioRole: m.audioChannels ? "dialogue" : null,
+        audioRole: m.audioChannels ? (p.ambient ? "effects" : "dialogue") : null,
       },
       children,
     );
@@ -286,13 +286,16 @@ function title(c: TimelineCaption, i: number, ref: string, offset: string, t: Ti
  * zoom: DaVinci Resolve 20 showed no fade from <fadeIn>/<fadeOut> on these clips (EP2 v3), and did import keyframes.
  */
 function songVolume(m: TimelineMusic, t: Timeline): string[] {
-  if (!m.gainDb && !m.fadeIn && !m.fadeOut) return [];
+  if (!m.gainDb && !m.fadeIn && !m.fadeOut && !m.levels) return [];
   const amount = `${m.gainDb}dB`;
   const at = (frames: bigint) => toFcpxmlTime(framesToSeconds(m.start + frames, t.fps));
   const key = (frames: bigint, value: string) => element("keyframe", { time: at(frames), value, curve: "linear" });
+  const level = (frames: bigint) => `${Math.round(levelAt(m, frames) * 100) / 100}dB`;
+  const [from, to] = [m.fadeIn ?? -1n, m.duration - (m.fadeOut ?? -1n)];
   const keys = [
-    ...(m.fadeIn ? [key(0n, SILENT), key(m.fadeIn, amount)] : []),
-    ...(m.fadeOut ? [key(m.duration - m.fadeOut, amount), key(m.duration, SILENT)] : []),
+    ...(m.fadeIn ? [key(0n, SILENT), key(from, level(from))] : []),
+    ...(m.levels ?? []).filter((l) => l.at > from && l.at < to).map((l) => key(l.at, level(l.at))),
+    ...(m.fadeOut ? [key(to, level(to)), key(m.duration, SILENT)] : []),
   ];
   return [element("adjust-volume", { amount }, keys.length ? [element("param", { name: "amount", value: amount }, [element("keyframeAnimation", {}, keys)])] : [])];
 }

@@ -1,15 +1,17 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { noopProgress, type ProgressHandler } from "../events.ts";
 import { localRecordingTime, resolveCreationTime } from "../media/creation-time.ts";
 import { discoverMedia, makeClipIds } from "../media/discover.ts";
 import { probeMedia } from "../media/probe.ts";
-import { checkSiftcutHome, defaultWorkDir } from "../paths.ts";
+import { checkSiftcutHome, defaultWorkDir, rejectLinkedOutput } from "../paths.ts";
 import { resolveToolPaths, type ToolPaths } from "../tools.ts";
 import { defaultModel } from "../transcribe/index.ts";
 import { ensureModel } from "../transcribe/models.ts";
+import { loadVoice, MIN_VOICE_SEC, voiceSec } from "../transcribe/voice.ts";
+import { readWavMono16 } from "../transcribe/wav.ts";
 import { dropKnownHallucinations, dropSoundTags, joinText, runWhisper } from "../transcribe/whisper.ts";
 import { mapLimit, run } from "../util/exec.ts";
 import { checkSeries, type SeriesProblem } from "./check.ts";
@@ -106,14 +108,17 @@ export async function makeCatalog(footageDir: string, o: CatalogOptions = {}): P
       sheets.push(file);
     }
     if (o.language) {
-      const modelPath = await ensureModel(defaultModel(o.language), { log: (message) => emit({ type: "log", level: "info", message }) });
+      const log = (message: string) => emit({ type: "log", level: "info", message });
+      const modelPath = await ensureModel(defaultModel(o.language), { log });
+      const voice = await loadVoice({ log });
       const heard = clips.filter((c) => c.hasAudio && !c.copyOf && c.durationSec >= 2);
       let listened = 0;
       await mapLimit(heard, 2, async (c) => {
         const hear = async (from: number) => {
           const wav = join(tmp, `${c.id}.wav`);
           await run(tools.ffmpeg, ["-nostdin", "-v", "error", "-y", "-ss", from.toFixed(2), "-t", String(LISTEN_SEC), "-i", c.file, "-vn", "-ac", "1", "-ar", "16000", wav]);
-          const words = dropKnownHallucinations(dropSoundTags(await runWhisper(wav, tools, { modelPath, language: o.language! })));
+          const said = voiceSec(await voice((await readWavMono16(wav)).samples)) >= MIN_VOICE_SEC;
+          const words = said ? dropKnownHallucinations(dropSoundTags(await runWhisper(wav, tools, { modelPath, language: o.language! }))) : [];
           await rm(wav, { force: true });
           const text = words.reduce((t, w) => joinText(t, w.text), "").trim();
           return text ? (text.length > 160 ? `${text.slice(0, 160)}…` : text) : null;
@@ -170,23 +175,40 @@ export async function saveSeries(footageDir: string, raw: SeriesInput, o: { chec
   const catalog = await readCatalog(footageDir);
   const plan = SeriesPlanSchema.parse({ schema: "siftcut.series_plan", version: 1, ...SeriesInputSchema.parse(raw) });
   const { problems, warnings } = checkSeries(plan, catalog);
+  const clips = new Map(catalog.clips.map((c) => [c.id, c]));
+  // Deleted or moved since the catalogue: the link would lead nowhere, and the outline could not name the clip.
+  plan.episodes.forEach((e, i) => {
+    const gone = e.sections.flatMap((s) => s.clips).flatMap((id) => clips.get(id) ?? []).filter((c) => !existsSync(c.file));
+    if (gone.length) problems.push({ at: `episodes[${i}]`, message: `${gone.length} clips of ${e.id} are no longer where the catalogue found them: ${gone.map((c) => c.file).join(", ")}. Put them back, or run \`siftcut catalog\` again and leave them out.` });
+  });
   if (problems.length || o.checkOnly) return { problems, warnings, plan: null, episodes: [] };
   const out = seriesDir(footageDir);
-  const clips = new Map(catalog.clips.map((c) => [c.id, c]));
+  for (const file of [out, join(out, "episodes"), join(out, SERIES_PLAN_FILE), join(out, "series.md")]) rejectLinkedOutput(file);
+  const originals = new Set(catalog.clips.map((c) => c.file));
   const episodes: SavedEpisode[] = [];
   for (const e of plan.episodes) {
     const folder = join(out, "episodes", e.id);
     await mkdir(folder, { recursive: true });
     const mine = e.sections.flatMap((s) => s.clips.map((id) => clips.get(id)!));
     // Links are named as the files are, so the recording time in a name is still read; two of one name get their id.
-    const names = mine.map((c) => basename(c.file));
-    const links = mine.map((c, i) => (names.filter((n) => n.toLowerCase() === names[i]!.toLowerCase()).length > 1 ? `${c.id}${extname(c.file)}` : names[i]!));
-    for (const [i, c] of mine.entries()) {
-      await rm(join(folder, links[i]!), { force: true });
-      await symlink(c.file, join(folder, links[i]!));
+    const names = mine.map((c) => basename(c.file).toLowerCase());
+    const counts = new Map<string, number>();
+    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+    const links = mine.map((c, i) => counts.get(names[i]!)! > 1 ? `${c.id}${extname(c.file)}` : basename(c.file));
+    const wanted = new Set(links.map((name) => name.toLowerCase()));
+    if (wanted.size !== links.length || links.some((name) => basename(name) !== name)) throw new Error(`Conflicting clip names in ${folder}`);
+    rejectLinkedOutput(folder);
+    rejectLinkedOutput(join(folder, OUTLINE_FILE));
+    const existing = await readdir(folder, { withFileTypes: true });
+    // Check the whole folder before removing links. Leave unrelated files and links in place.
+    const oldLinks: string[] = [];
+    for (const f of existing) {
+      const path = join(folder, f.name);
+      if (f.isSymbolicLink() && originals.has(await readlink(path))) oldLinks.push(path);
+      else if (wanted.has(f.name.toLowerCase())) throw new Error(`Refusing to replace ${path} with a clip link.`);
     }
-    // A plan saved again may have moved clips to another episode: their old links would be scanned here too.
-    for (const f of await readdir(folder, { withFileTypes: true })) if (f.isSymbolicLink() && !links.includes(f.name)) await rm(join(folder, f.name));
+    for (const path of oldLinks) await rm(path);
+    for (const [i, c] of mine.entries()) await symlink(c.file, join(folder, links[i]!));
     // The ids scan will give them: it lists the folder in natural order.
     const listed = (await discoverMedia(folder)).map((f) => f.relPath);
     const scanned = makeClipIds(listed);

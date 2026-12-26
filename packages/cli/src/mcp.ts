@@ -1,9 +1,10 @@
+import { generatedFile } from "./generated-file.ts";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { LessonInputSchema, getLessons, saveLessons, CUT_PLAN_FILE, DirectionSchema, EXPORT_DIR, SEAM_DIR, SummaryInputSchema, VERSION, manifestDir, readSeams, editPlan, createMontage, getCandidates, getMontage, replaceShots, getClip, getPlanMaterial, getProject, loadReview, measureFilmPacing, resolveManifestPath, SeriesInputSchema, readCatalog, reviewModel, saveSeries, seriesDir, saveClipSummary, saveDirection, saveReviewedPlan, type ReviewEdit, type WordsRequest } from "@siftcut/core";
+import { LOOK_MAX, LOOK_TILES, LessonInputSchema, getLessons, saveLessons, CUT_PLAN_FILE, DirectionSchema, EXPORT_DIR, SEAM_DIR, SummaryInputSchema, VERSION, manifestDir, readSeams, editPlan, createMontage, getCandidates, getMontage, replaceShots, getClip, getPlanMaterial, getProject, loadReview, lookAt, measureFilmPacing, resolveManifestPath, SeriesInputSchema, readCatalog, reviewModel, saveSeries, seriesDir, saveClipSummary, saveDirection, saveReviewedPlan, type ReviewEdit, type WordsRequest } from "@siftcut/core";
 import { z } from "zod";
 import { CUTTING, DIRECTING, LEARNING, MONTAGE, SORTING } from "./mcp-guides.ts";
 
@@ -45,7 +46,7 @@ export function createMcpServer(): McpServer {
       if (a.sheet === undefined) return guided(SORTING, { sheets: catalog.sheets.length, clips: catalog.clips.map(({ file: _file, relPath: _rel, ...c }) => c) });
       const file = catalog.sheets[a.sheet - 1];
       if (!file) throw new Error(`There are ${catalog.sheets.length} sheets.`);
-      const image = { type: "image" as const, data: (await readFile(join(seriesDir(a.footage), file))).toString("base64"), mimeType: "image/jpeg" };
+      const image = { type: "image" as const, data: (await readFile(await generatedFile(seriesDir(a.footage), "sheets", join(seriesDir(a.footage), file), ".jpg"))).toString("base64"), mimeType: "image/jpeg" };
       return { content: [...json({ sheet: a.sheet, clips: catalog.clips.filter((c) => c.sheet === a.sheet).map((c) => ({ tile: c.tile, id: c.id })) }).content, image] };
     },
   );
@@ -67,10 +68,11 @@ export function createMcpServer(): McpServer {
     "get_clip",
     { description: "One clip: sentences with their times and pauses, picture quality, scenes, and its contact sheet as an image (tile times in contactSheet.times, left to right, top to bottom). video, when present, is a small copy of the clip with the same times.", inputSchema: { footage, clipId: z.string() }, annotations: readOnly },
     async (a) => {
-      const { contactSheet, ...clip } = await getClip(resolveManifestPath(a.footage), a.clipId);
+      const manifest = resolveManifestPath(a.footage);
+      const { contactSheet, ...clip } = await getClip(manifest, a.clipId);
       if (!contactSheet) return json({ ...clip, contactSheet: null });
       const { path, ...tiles } = contactSheet;
-      const image = { type: "image" as const, data: (await readFile(path)).toString("base64"), mimeType: "image/jpeg" };
+      const image = { type: "image" as const, data: (await readFile(await generatedFile(manifestDir(manifest), "contact", path, ".jpg"))).toString("base64"), mimeType: "image/jpeg" };
       return { content: [...json({ ...clip, contactSheet: tiles }).content, image] };
     },
   );
@@ -85,6 +87,22 @@ export function createMcpServer(): McpServer {
     "get_plan_material",
     { description: "Everything for planning the whole cut: the brief, all clip summaries with the usable sentences (id, start–end: text), long pauses (start–end, after or in which sentence), lines recorded more than once (with ranked takes; speech recognition errors can hide some), and pauses the user marked.", inputSchema: { footage }, annotations: { ...writes, idempotentHint: true, destructiveHint: false } },
     async (a) => guided(CUTTING, await getPlanMaterial(resolveManifestPath(a.footage))),
+  );
+
+  server.registerTool(
+    "look",
+    {
+      description: `Look at stretches of clips before you use them: ${LOOK_TILES} pictures of each, from its first frame to its last, one stretch a row, ten rows a sheet, at most ${LOOK_MAX} stretches a call. A tile of a clip's contact sheet can stand for many seconds; this shows the ones you chose.`,
+      inputSchema: {
+        footage,
+        stretches: z.array(z.strictObject({ clipId: z.string(), start: z.number().nonnegative().describe("Seconds in the clip."), end: z.number().positive() })).min(1).max(LOOK_MAX),
+      },
+      annotations: readOnly,
+    },
+    async (a) => {
+      const { rows, sheets } = await lookAt(resolveManifestPath(a.footage), a.stretches);
+      return { content: [...json({ rows }).content, ...sheets.map((s) => ({ type: "image" as const, data: s.toString("base64"), mimeType: "image/jpeg" }))] };
+    },
   );
 
   server.registerTool(
@@ -169,7 +187,7 @@ export function createMcpServer(): McpServer {
           return result({ problems: [{ at: `edits[${i}]`, message: (err as Error).message }] });
         }
       }
-      if (!checkOnly) await saveReviewedPlan(manifestPath, next);
+      if (!checkOnly) await saveReviewedPlan(manifestPath, next, plan);
       const kept = new Set((next.titles ?? []).map((t) => JSON.stringify(t)));
       const captions = (plan.titles ?? []).filter((t) => !kept.has(JSON.stringify(t))).map((t) => t.text);
       return result({ problems: [], saved: !checkOnly, totalDurationSec: next.totalDurationSec, toReview: next.segments.filter((s) => s.review).length, pauses: next.pauses, ...(captions.length && { captionsGoneWithTheirMoment: captions }) });
@@ -225,7 +243,7 @@ export function createMcpServer(): McpServer {
       if (!seams) throw new Error("No pictures of the cuts yet: run `siftcut export` on this folder first.");
       const changed = (await stat(join(manifestDir(manifestPath), CUT_PLAN_FILE))).mtimeMs > (await stat(join(dir, "seams.json"))).mtimeMs;
       const sheets = [...new Set(seams.seams.flatMap((s) => (s.sheet ? [s.sheet] : [])))];
-      const images = await Promise.all(sheets.map(async (f) => ({ type: "image" as const, data: (await readFile(join(dir, f))).toString("base64"), mimeType: "image/jpeg" })));
+      const images = await Promise.all(sheets.map(async (f) => ({ type: "image" as const, data: (await readFile(await generatedFile(manifestDir(manifestPath), join(EXPORT_DIR, SEAM_DIR), join(dir, f), ".jpg"))).toString("base64"), mimeType: "image/jpeg" })));
       return { content: [...json({ ...(changed && { warning: "cut_plan.json changed after this export: export again to see the cut as it is now." }), ...seams, sheets }).content, ...images] };
     },
   );

@@ -3,11 +3,15 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { defaultModelsDir, defaultWorkDir, resolveManifestPath } from "../src/paths.ts";
+import { checkSiftcutHome, defaultModelsDir, defaultWorkDir, resolveManifestPath } from "../src/paths.ts";
 import { scanFolder } from "../src/scan.ts";
 import { FOOTAGE_DIR } from "../../../scripts/gen-fixtures.ts";
 
 describe("data locations", () => {
+  it("rejects a regular file as the home folder", () => {
+    expect(() => checkSiftcutHome({ SIFTCUT_HOME: import.meta.filename })).toThrow(/directory|folder/);
+  });
+
   const home = "/Volumes/Media/SiftCut";
 
   it("keeps the old defaults when SIFTCUT_HOME is not set", () => {

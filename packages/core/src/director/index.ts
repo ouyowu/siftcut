@@ -2,7 +2,8 @@ import { checkLessonIds, lessonsFor } from "../lessons/index.ts";
 import { readOutline } from "../series/index.ts";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { savePlan } from "../plan/save.ts";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Clip, Manifest } from "../manifest/schema.ts";
 import { CUT_PLAN_BACKUP_FILE, CUT_PLAN_FILE, loadContext, readCutPlan } from "../plan/index.ts";
@@ -30,6 +31,7 @@ import { ClipSummarySchema, SummaryInputSchema, type ClipSummary, type Direction
 export * from "./schema.ts";
 export { compileDirection } from "./compile.ts";
 export type { CompileInput, DirectionProblem } from "./compile.ts";
+export { LOOK_MAX, LOOK_TILES, lookAt, type Stretch } from "./look.ts";
 export { materialReport } from "./report.ts";
 export { getCandidates, getMontage, replaceShots, MONTAGE_SHEET_DIR, type ShotChange } from "./montage.ts";
 
@@ -303,7 +305,6 @@ export async function saveDirection(manifestPath: string, direction: Direction, 
   });
   if (!result.plan || o.checkOnly) return { ...result, planPath: null, backupPath: null };
   const backupPath = exists ? join(workDir, CUT_PLAN_BACKUP_FILE) : null;
-  if (backupPath) await copyFile(path, backupPath);
-  await writeFile(path, `${JSON.stringify(result.plan, null, 2)}\n`);
+  await savePlan(path, result.plan, { backup: backupPath });
   return { ...result, planPath: path, backupPath };
 }

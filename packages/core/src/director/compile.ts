@@ -73,6 +73,7 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
     if (outside(k.clipId)) return problems.push({ at, message: `${k.clipId} is not in this episode's clips: add it there or use another clip` });
     if (clip.status === "rejected") return problems.push({ at, message: `${k.clipId} was rejected by scan (${clip.rejectReasons.join(", ")})` });
     const review = k.review || k.confidence < REVIEW_BELOW;
+    if (k.ambient && !quiet(k)) return problems.push({ at, message: "ambient is for a muted or teaser shot; any other keeps its own sound anyway" });
     if (quiet(k) && (k.sentenceIds.length || k.start === undefined)) return problems.push({ at, message: "a muted or teaser shot is a start–end range of picture, without sentenceIds" });
     if (k.teaser && direction.keep.slice(0, i).some((x) => !x.teaser)) return problems.push({ at, message: "teaser shots come first, before the first line" });
 
@@ -112,7 +113,7 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
     const under = own.filter((s) => range && s.end > k.start! && s.start < k.end!);
     const onlyNoise = under.length > 0 && under.every((s) => summaries.get(clip.id)?.dropped.some((d) => d.sentenceIds.includes(s.id)));
     // A range plays as one piece, its pauses as they are: the director kept that picture.
-    if (range) return placed.push({ index: -1, segment: { ...newSegment(clip.id, ids, k.start!, k.end!, k.reason, k.confidence), review, takeRank, alternatives, ...((ids.length || onlyNoise) && { asShot: true as const }), ...(quiet(k) && { muted: true as const }), ...(k.teaser && { teaser: true as const }), ...placeOf(k) } });
+    if (range) return placed.push({ index: -1, segment: { ...newSegment(clip.id, ids, k.start!, k.end!, k.reason, k.confidence), review, takeRank, alternatives, ...((ids.length || onlyNoise) && { asShot: true as const }), ...(quiet(k) && { muted: true as const }), ...(k.teaser && { teaser: true as const }), ...(quiet(k) && k.ambient && { ambient: true as const }), ...placeOf(k) } });
     let first = true;
     own.forEach((span, index) => {
       if (!k.sentenceIds.includes(span.id)) return;
@@ -176,14 +177,15 @@ export function compileDirection(raw: Direction, input: CompileInput): { plan: C
   const keepPauses = [...direction.keepPauses.map((k): KeepPause => ({ ...k, by: "director" })), ...input.humanMarks];
   const warnings: PlanWarning[] = [];
   if (missed.length) {
-    const lines = missed.reduce((n, m) => n + m.ids.length, 0);
+    // A clip without lines counts as one shot.
+    const lines = missed.reduce((n, m) => n + Math.max(1, m.ids.length), 0);
     const top = missed.sort((a, b) => b.score - a.score).slice(0, MISSED_SHOWN).map((m) => `${m.clipId}${m.ids.length ? ` ${m.ids.join(", ")}` : ""} (${m.score}): ${m.text.length > 80 ? `${m.text.slice(0, 80)}…` : m.text}`);
     warnings.push({ code: "not_chosen", message: `${lines} usable lines and shots in ${missed.length} clips are neither kept nor in dropped, so they are left out as "not chosen". Look through the best of them for something forgotten:\n${top.join("\n")}` });
   }
   const assembled = assemblePlan({ placed, spans, brief, dropped, keepPauses, createdAt: input.createdAt, warnings });
   const plan: CutPlan = { ...assembled, ...(direction.cutaways.length && { cutaways: direction.cutaways }), ...(direction.titles.length && { titles: direction.titles }), ...(direction.subtitles.length && { subtitles: direction.subtitles }), ...(direction.zooms.length && { zooms: direction.zooms }), ...(direction.captionStyle && { captionStyle: direction.captionStyle }), ...(direction.titleSounds && { titleSounds: direction.titleSounds }), ...(direction.clips && { clips: direction.clips }) };
   musicUnder(plan, input.music ?? [], warnings, clips);
-  teaserMovement(plan, clips);
+  movement(plan, clips);
   const target = brief.params.targetDurationSec;
   if (target !== null && plan.totalDurationSec > target) warnings.push({ code: "over_target", message: `The cut is ${plan.totalDurationSec.toFixed(1)}s, ${(plan.totalDurationSec - target).toFixed(1)}s over the target.` });
   const invalid = validateCutPlan(plan, input);
@@ -213,12 +215,16 @@ export const TEASER_DISSOLVE_SEC = 0.5;
  * The teaser moves: each shot a slow push in or pull out, in turn, and a dissolve (at most TEASER_DISSOLVE_SEC and a
  * third of either shot, where both files have half of it beyond the cut) into each next shot and into the first line.
  * A teaser shot without that half beyond it is moved within its clip, as long as it is (so its cut stays on the beat):
- * shots picked from a clip's first or last moment left 6 of 8 cuts hard (REPORT-4 §d).
+ * shots picked from a clip's first or last moment left 6 of 8 cuts hard (REPORT-4 §d). The same dissolve where an
+ * episode's next section begins, picture to picture: with no line to open it, nothing else says that it does.
  */
-function teaserMovement(plan: CutPlan, clips: ReadonlyMap<string, { durationSec: number }>) {
-  const count = teaserOf(plan).length;
-  for (let k = 0; k <= count && k < plan.segments.length; k++) {
+function movement(plan: CutPlan, clips: ReadonlyMap<string, { durationSec: number }>) {
+  const count = plan.segments.filter((s) => s.teaser).length;
+  for (let k = 0; k < plan.segments.length; k++) {
     const s = plan.segments[k]!;
+    const before = plan.segments[k - 1];
+    const newSection = s.muted && before?.muted && s.section !== undefined && s.section !== before.section;
+    if (k > count && !newSection) continue;
     if (k < count) {
       s.motion = k % 2 ? "out" : "in";
       s.reason += k % 2 ? " Slow pull out." : " Slow push in.";
@@ -261,7 +267,7 @@ function musicUnder(plan: CutPlan, playlist: readonly Music[], warnings: PlanWar
     if (plan.segments.some((s) => s.muted)) warnings.push({ code: "no_music", message: "The muted shots have no music: run `siftcut music <folder> <song>` and save the cut again, or add music in the editor." });
     return;
   }
-  const teaser = teaserOf(plan);
+  const teaser = plan.segments.filter((s) => s.teaser);
   const songs: NonNullable<CutPlan["music"]> = [];
   // The bed plays each song to where it is still heard, not into its fade-out and the silence after it.
   const songOf = (m: Music) => ({ file: m.file, durationSec: audibleEnd(m), bpm: m.bpm });
@@ -281,7 +287,7 @@ function musicUnder(plan: CutPlan, playlist: readonly Music[], warnings: PlanWar
     from = start + at;
   }
   plan.totalDurationSec = ms(plan.segments.reduce((a, s) => a + s.end - s.start, 0));
-  songs.push(...bedUnder(music.map(songOf), plan.totalDurationSec, at, from));
+  songs.push(...bedUnder(music.map(songOf), plan.totalDurationSec, at, from, true));
   const repeats = musicRepeats(songs);
   if (repeats) warnings.push(repeats);
   if (songs.length) plan.music = songs;
@@ -303,7 +309,7 @@ type Song = NonNullable<CutPlan["music"]>[number];
  * The bed from `at` seconds into the cut to its end: the songs in turn, the first from `from` seconds into it. With two
  * songs or more the last ends the cut, playing to its own end as the cut ends (an outro; EP1-V2 §3 had it in the middle).
  */
-function bedUnder(playlist: readonly Pick<Song, "file" | "durationSec" | "bpm">[], total: number, at: number, from: number): Song[] {
+function bedUnder(playlist: readonly Pick<Song, "file" | "durationSec" | "bpm">[], total: number, at: number, from: number, rises: boolean): Song[] {
   const ms = (x: number) => Math.round(x * 1000) / 1000;
   const songs: Song[] = [];
   const list = playlist.filter((m) => m.durationSec >= 1);
@@ -311,7 +317,7 @@ function bedUnder(playlist: readonly Pick<Song, "file" | "durationSec" | "bpm">[
   const last = list.length > 1 ? list.at(-1)! : null;
   const fill = last ? list.slice(0, -1) : list;
   const lay = (m: (typeof list)[number], start: number, length: number) => {
-    songs.push({ file: m.file, durationSec: m.durationSec, bpm: m.bpm, start: ms(start), at: ms(at), length: ms(length), gainDb: BED_GAIN_DB });
+    songs.push({ file: m.file, durationSec: m.durationSec, bpm: m.bpm, start: ms(start), at: ms(at), length: ms(length), gainDb: BED_GAIN_DB, ...(rises && { rises }) });
     at += length;
   };
   const endAt = last ? Math.max(at, total - last.durationSec) : total;
@@ -348,7 +354,7 @@ export function relayMusic(plan: CutPlan): void {
   const teaserSec = ms(teaserOf(plan).reduce((a, s) => a + s.end - s.start, 0));
   const loud = plan.music[0]!.gainDb === undefined && teaserSec > 0 ? { ...plan.music[0]!, length: teaserSec } : null;
   const playlist = [...new Map(plan.music.map((m) => [m.file, { file: m.file, durationSec: m.durationSec, bpm: m.bpm }])).values()];
-  const songs = [...(loud ? [loud] : []), ...bedUnder(playlist, plan.totalDurationSec, loud ? teaserSec : 0, loud ? loud.start + teaserSec : 0)];
+  const songs = [...(loud ? [loud] : []), ...bedUnder(playlist, plan.totalDurationSec, loud ? teaserSec : 0, loud ? loud.start + teaserSec : 0, plan.music.some((m) => m.rises))];
   if (songs.length) plan.music = songs;
   else delete plan.music;
 }

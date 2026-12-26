@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { buildContactSheet } from "../media/vision.ts";
@@ -77,7 +77,7 @@ export async function grabFrames(video: string, wanted: readonly number[], dir: 
     await mkdir(out, { recursive: true });
     await run(tools.ffmpeg, [
       "-hide_banner", "-nostats", "-v", "error", "-y", "-i", video,
-      "-vf", `select='${batch.map((f) => `eq(n\\,${f})`).join("+")}',scale=${width}:-2`, "-fps_mode", "passthrough", "-q:v", "4", join(out, "%05d.jpg"),
+      "-vf", `select='${batch.map((f) => `eq(n\\,${f})`).join("+")}',scale=${width}:-2`, "-fps_mode", "passthrough", "-q:v", "4", join(out.replaceAll("%", "%%"), "%05d.jpg"),
     ]);
     const got = (await readdir(out)).sort();
     files.push(...(got.length === batch.length ? got.map((f) => join(out, f)) : batch.map(() => "")));
@@ -90,24 +90,30 @@ export async function grabFrames(video: string, wanted: readonly number[], dir: 
  * seam, PER_SHEET rows a sheet; writes them and seams.json into `dir`.
  */
 export async function writeSeams(preview: string | null, t: Timeline, dir: string, tools: Pick<ToolPaths, "ffmpeg">): Promise<Seam[]> {
-  await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
+  // Remove only our generated files, leaving notes and other exports alone.
+  for (const name of await readdir(dir)) {
+    if (name === SEAM_FILE || /^seams-\d+\.jpg$/.test(name)) await rm(join(dir, name));
+  }
   const seams = seamList(t);
   if (preview && seams.length) {
     const last = Number(t.duration) - 1;
     const cuts = t.pieces.slice(1).map((p) => Number(p.offset));
     const wanted = [...new Set(cuts.flatMap((c) => SEAM_FRAMES.map((d) => Math.min(last, Math.max(0, c + d)))))].sort((a, b) => a - b);
-    const frames = join(dir, ".frames");
-    const files = await grabFrames(preview, wanted, frames, tools);
-    const fileOf = new Map(wanted.map((f, i) => [f, files[i] || null]));
-    for (let i = 0; i < seams.length; i += PER_SHEET) {
-      const name = `seams-${i / PER_SHEET + 1}.jpg`;
-      const tiles = cuts.slice(i, i + PER_SHEET).flatMap((c) => SEAM_FRAMES.map((d) => fileOf.get(Math.min(last, Math.max(0, c + d)))));
-      if (tiles.some((f) => !f)) continue;
-      await buildContactSheet(tiles as string[], join(dir, name), SEAM_FRAMES.length, join(dir, ".tiles"), tools, { width: 240, height: 134 });
-      for (const s of seams.slice(i, i + PER_SHEET)) s.sheet = name;
+    const frames = await mkdtemp(join(dir, ".frames-"));
+    try {
+      const files = await grabFrames(preview, wanted, frames, tools);
+      const fileOf = new Map(wanted.map((f, i) => [f, files[i] || null]));
+      for (let i = 0; i < seams.length; i += PER_SHEET) {
+        const name = `seams-${i / PER_SHEET + 1}.jpg`;
+        const tiles = cuts.slice(i, i + PER_SHEET).flatMap((c) => SEAM_FRAMES.map((d) => fileOf.get(Math.min(last, Math.max(0, c + d)))));
+        if (tiles.some((f) => !f)) continue;
+        await buildContactSheet(tiles as string[], join(dir, name), SEAM_FRAMES.length, join(frames, ".tiles"), tools, { width: 240, height: 134 });
+        for (const s of seams.slice(i, i + PER_SHEET)) s.sheet = name;
+      }
+    } finally {
+      await rm(frames, { recursive: true, force: true });
     }
-    await rm(frames, { recursive: true, force: true });
   }
   await writeFile(join(dir, SEAM_FILE), `${JSON.stringify({ frames: [...SEAM_FRAMES], seams }, null, 2)}\n`);
   return seams;

@@ -14,11 +14,17 @@ import { restoreRepeats } from "./repeats.ts";
 import { isRestartCue } from "./restarts.ts";
 import { detectRetakes, normalizeText } from "./retakes.ts";
 import { TranscriptSchema, type Transcript } from "./schema.ts";
+import { loadVoice, MIN_VOICE_SEC, voiceSec, wordsAtVoice, type Voice } from "./voice.ts";
 import { readWavMono16 } from "./wav.ts";
-import { groupSentences, hearParts, joinText, runWhisper, type Word } from "./whisper.ts";
+import { dropKnownHallucinations, groupSentences, hearParts, joinText, runWhisper, UNSPACED_LANGUAGES, type Word } from "./whisper.ts";
 
 /** Raise it when the steps after whisper change, so cached transcripts are made again. */
-const TRANSCRIPT_REVISION = 9;
+const TRANSCRIPT_REVISION = 11;
+/** Transcripts made since this revision hold the words as whisper's part still gives them: only the rest is made again. */
+const WORDS_REVISION = 9;
+
+/** Whisper's times for an invented or a short line are off by this much and more, so the voice is looked for around it too. */
+const VOICE_REACH_SEC = 0.5;
 
 /** A repeat inside a sentence starts with this many words of it, after a pause at least this long. */
 const REPEAT_WORDS = 3;
@@ -75,8 +81,9 @@ export interface BuildTranscriptOptions {
 }
 
 /** Pure post-processing: words + audio -> sentences with snapped cut points and NG verdicts. */
-export function buildTranscript(words: Word[], audio: { samples: Float32Array; sampleRate: number }, o: BuildTranscriptOptions): Transcript {
+export function buildTranscript(heard: Word[], audio: { samples: Float32Array; sampleRate: number; voice?: Voice }, o: BuildTranscriptOptions): Transcript {
   const durationSec = audio.samples.length / audio.sampleRate;
+  const words = audio.voice && UNSPACED_LANGUAGES.has(o.language) ? wordsAtVoice(heard, audio.voice) : heard;
   const env = energyEnvelope(audio.samples, audio.sampleRate);
   // Abandoned takes rarely end with punctuation, so also split where the audio shows a real pause.
   const pauseAt = assignPauses(words, findPauses(env, o.minPauseSec));
@@ -109,7 +116,15 @@ export function buildTranscript(words: Word[], audio: { samples: Float32Array; s
     ? { reason: `whisper wrote "${loop.text}" ${loop.repeats} times in a row, which it does on music or speech in another language`, sentences: groups.map((g) => g.text) }
     : null;
   if (loop) groups.length = 0;
-  const aligned = alignSpans(env, hints, { durationSec, padSec: o.padSec });
+  const spans = alignSpans(env, hints, { durationSec, padSec: o.padSec });
+  // Lines with nobody's voice under them (voice.ts).
+  const said = groups.map((g, i) => {
+    const { speechStart, speechEnd } = spans[i]!;
+    return !audio.voice || voiceSec(audio.voice, Math.min(g.start, speechStart) - VOICE_REACH_SEC, Math.max(g.end, speechEnd) + VOICE_REACH_SEC) >= MIN_VOICE_SEC;
+  });
+  const unheard = groups.filter((_, i) => !said[i]).map((g) => g.text);
+  const aligned = spans.filter((_, i) => said[i]);
+  groups.splice(0, groups.length, ...groups.filter((_, i) => said[i]));
   const ids = groups.map((_, i) => `s${i + 1}`);
   const verdicts = detectRetakes(groups.map((g, i) => ({ id: ids[i]!, text: g.text })));
   return TranscriptSchema.parse({
@@ -136,6 +151,7 @@ export function buildTranscript(words: Word[], audio: { samples: Float32Array; s
       similarity: verdicts[i]!.similarity,
     })),
     discarded,
+    unheard,
   });
 }
 
@@ -190,7 +206,9 @@ export async function transcribeManifest(manifestPath: string, o: TranscribeOpti
 
   const todo = manifest.clips.filter((c) => !shouldTranscribe(c));
   const skipped = manifest.clips.filter((c) => shouldTranscribe(c)).map((c) => ({ clip: c.relPath, reason: shouldTranscribe(c)! }));
+  const log = (message: string) => emit({ type: "log", level: "info", message });
   let modelPath: string | null = null;
+  let voice: ReturnType<typeof loadVoice> | null = null;
   const transcripts = new Map<string, Transcript>();
   let transcribed = 0;
   let reused = 0;
@@ -198,17 +216,22 @@ export async function transcribeManifest(manifestPath: string, o: TranscribeOpti
   emit({ type: "stage", stage: "transcribe", message: `${todo.length} clips` });
   for (const [i, clip] of todo.entries()) {
     const outAbs = join(workDir, "transcripts", `${clip.id}.json`);
-    const cached = !o.force && existsSync(outAbs) ? await loadIfFresh(outAbs, clip, modelLabel, language, vocabulary) : null;
+    const old = !o.force && existsSync(outAbs) ? await loadIfSame(outAbs, clip, modelLabel, language, vocabulary) : null;
     let t: Transcript;
-    if (cached) {
-      t = cached;
+    if (old?.revision === TRANSCRIPT_REVISION) {
+      t = old;
       reused++;
     } else {
-      modelPath ??= await ensureModel(model, { modelsDir: o.modelsDir, log: (m) => emit({ type: "log", level: "info", message: m }) });
       const wavAbs = join(workDir, clip.audioWav!);
-      const options = { modelPath, language, vocabulary: vocabulary ?? undefined, threads: o.threads ?? Math.max(1, cpus().length) };
-      const audio = await readWavMono16(wavAbs);
-      const words = await restoreRepeats(await runWhisper(wavAbs, tools, options), energyEnvelope(audio.samples, audio.sampleRate), (parts) => hearParts(audio, parts, tools, options));
+      const wav = await readWavMono16(wavAbs);
+      const audio = { ...wav, voice: await (await (voice ??= loadVoice({ modelsDir: o.modelsDir, log })))(wav.samples) };
+      const hear = async () => {
+        modelPath ??= await ensureModel(model, { modelsDir: o.modelsDir, log });
+        const options = { modelPath, language, vocabulary: vocabulary ?? undefined, threads: o.threads, defaultThreads: Math.max(1, cpus().length) };
+        return restoreRepeats(await runWhisper(wavAbs, tools, options), energyEnvelope(audio.samples, audio.sampleRate), (parts) => hearParts(audio, parts, tools, options));
+      };
+      // Without a voice in the whole clip there is nothing to listen to, only lines for whisper to invent.
+      const words = old && old.revision >= WORDS_REVISION ? dropKnownHallucinations(old.words) : voiceSec(audio.voice) < MIN_VOICE_SEC ? [] : await hear();
       t = buildTranscript(words, audio, { clipId: clip.id, model: modelLabel, language, vocabulary, sourceMtimeMs: clip.mtimeMs, padSec: o.padSec });
       await writeFile(outAbs, `${JSON.stringify(t, null, 2)}\n`);
       transcribed++;
@@ -224,10 +247,11 @@ export async function transcribeManifest(manifestPath: string, o: TranscribeOpti
   return { manifest: updated, transcripts, transcribed, reused, skipped, vocabulary };
 }
 
-async function loadIfFresh(path: string, clip: Clip, model: string, language: string, vocabulary: string | null): Promise<Transcript | null> {
+/** The transcript on disk, when it was made from the same file with the same settings (perhaps by an older SiftCut). */
+async function loadIfSame(path: string, clip: Clip, model: string, language: string, vocabulary: string | null): Promise<Transcript | null> {
   try {
     const t = TranscriptSchema.parse(JSON.parse(await readFile(path, "utf8")));
-    return t.revision === TRANSCRIPT_REVISION && t.model === model && t.language === language && t.vocabulary === vocabulary && t.sourceMtimeMs === clip.mtimeMs ? t : null;
+    return t.model === model && t.language === language && t.vocabulary === vocabulary && t.sourceMtimeMs === clip.mtimeMs ? t : null;
   } catch {
     return null;
   }

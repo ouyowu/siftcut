@@ -1,5 +1,5 @@
-import { checkSiftcutHome, defaultWorkDir } from "./paths.ts";
-import { existsSync } from "node:fs";
+import { checkSiftcutHome, defaultWorkDir, rejectLinkedOutput } from "./paths.ts";
+import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -77,6 +77,11 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
   if (!opts.workDir) checkSiftcutHome();
   const workDir = resolve(opts.workDir ?? defaultWorkDir(dir));
   const manifestPath = join(workDir, "manifest.json");
+  if (opts.concurrency !== undefined && (!Number.isSafeInteger(opts.concurrency) || opts.concurrency < 1))
+    throw new Error("--concurrency must be a positive integer.");
+  if (dir === workDir || (existsSync(workDir) && realpathSync(dir) === realpathSync(workDir))) throw new Error("Choose a separate --work-dir for the scan, outside the footage files.");
+  // Do this before clearing old frames or letting ffmpeg overwrite cache files.
+  for (const name of ["frames", "contact", "audio", "luts", "proxies", "manifest.json"]) rejectLinkedOutput(join(workDir, name));
   const settings: ScanSettings = { ...DEFAULT_SCAN_SETTINGS, ...opts.settings };
   const tools = resolveToolPaths(opts.tools);
   const emit = opts.onProgress ?? noopProgress;
@@ -91,12 +96,11 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
   if (files.length === 0) warnings.push({ code: "no_media", message: `No video files found in ${dir}` });
   const ids = makeClipIds(files.map((f) => f.relPath));
 
-  const previous = opts.useCache === false ? null : await loadPreviousManifest(manifestPath, settings);
   // A new analysis does not change what was said: transcripts of unchanged files stay linked (REPORT-3 §2.1); transcribe
   // still checks each one before it reuses it.
   const earlier = existsSync(manifestPath) ? await readManifest(manifestPath).catch(() => null) : null;
-  const spoken = (f: DiscoveredFile) =>
-    earlier?.clips.find((c) => c.file === f.path && c.sizeBytes === f.sizeBytes && c.mtimeMs === f.mtimeMs && c.transcript && existsSync(join(workDir, c.transcript)))?.transcript ?? null;
+  const cache = new Map(earlier?.clips.map((c) => [c.file, c]));
+  const reuse = opts.useCache !== false && earlier?.analysisVersion === ANALYSIS_VERSION && JSON.stringify(earlier.settings) === JSON.stringify(settings);
   let reused = 0;
   let done = 0;
   emit({ type: "stage", stage: "analyze", message: `${files.length} clips` });
@@ -109,6 +113,7 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
       luts.set(key, (async () => {
         const file = join(workDir, "luts", `measure_${key}.cube`);
         await mkdir(dirname(file), { recursive: true });
+        rejectLinkedOutput(file);
         await writeCube(file, buildLut({ profileId: profile, lookId: "none", range, size: 33 }));
         return file;
       })());
@@ -118,19 +123,26 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
 
   const results = await mapLimit(files, opts.concurrency ?? Math.max(1, Math.min(4, Math.floor(cpus().length / 2))), async (f, i) => {
     const id = ids[i]!;
-    const cached = previous && reusable(previous, f, id, workDir, !!opts.fixVfr);
+    const old = cache.get(f.path);
+    const cached = reuse && reusable(old, f, id, workDir, !!opts.fixVfr);
     let clip: Clip | null;
     if (cached) {
       reused++;
       clip = cached;
     } else {
-      clip = await scanOne(f, id, { workDir, settings, tools, fixVfr: !!opts.fixVfr, lutFor }).catch((e: Error) => {
+      rejectLinkedOutput(join(workDir, "audio", `${id}.wav`));
+      rejectLinkedOutput(join(workDir, "contact", `${id}.jpg`));
+      if (opts.fixVfr) rejectLinkedOutput(join(workDir, "proxies", `${id}_cfr.mp4`));
+      clip = await scanOne(f, id, { workDir, settings, tools, fixVfr: !!opts.fixVfr, lutFor }).catch((e: NodeJS.ErrnoException) => {
+        if (e.code === "ENOENT" && e.syscall?.startsWith("spawn "))
+          throw new Error(`Cannot start ${e.path}. Run \`siftcut doctor\` and install the missing tool.`);
         warnings.push({ code: "probe_failed", message: e.message.split("\n")[0] ?? e.message, clip: f.relPath });
         emit({ type: "warning", code: "probe_failed", message: e.message, item: f.relPath });
         return null;
       });
     }
-    if (clip && !clip.transcript) clip.transcript = spoken(f);
+    if (clip && !clip.transcript && old?.sizeBytes === f.sizeBytes && old.mtimeMs === f.mtimeMs && old.transcript && existsSync(join(workDir, old.transcript)))
+      clip.transcript = old.transcript;
     if (clip?.flags.vfr && !clip.proxy) {
       const msg = `Variable frame rate (${clip.video?.vfrEvidence.join("; ")}). Re-run with --fix-vfr to make a CFR proxy.`;
       warnings.push({ code: "vfr", message: msg, clip: f.relPath });
@@ -280,24 +292,14 @@ async function scanOne(
   };
 }
 
-async function loadPreviousManifest(path: string, settings: ScanSettings): Promise<Manifest | null> {
-  if (!existsSync(path)) return null;
-  try {
-    const m = ManifestSchema.parse(JSON.parse(await readFile(path, "utf8")));
-    return m.analysisVersion === ANALYSIS_VERSION && JSON.stringify(m.settings) === JSON.stringify(settings) ? m : null;
-  } catch {
-    return null;
-  }
-}
-
-function reusable(prev: Manifest, f: DiscoveredFile, id: string, workDir: string, fixVfr: boolean): Clip | null {
-  const c = prev.clips.find((x) => x.file === f.path);
+function reusable(c: Clip | undefined, f: DiscoveredFile, id: string, workDir: string, fixVfr: boolean): Clip | null {
   if (!c || c.id !== id || c.sizeBytes !== f.sizeBytes || c.mtimeMs !== f.mtimeMs) return null;
   if (c.audioWav && !existsSync(join(workDir, c.audioWav))) return null;
   const v = c.measures.video;
   if (v?.toneMappedFrom && v.toneMapMethod !== hdrMethod(v.toneMappedFrom)) return null;
   if (c.contactSheet && !existsSync(join(workDir, c.contactSheet.file))) return null;
-  if (fixVfr && c.flags.vfr && !(c.proxy && existsSync(join(workDir, c.proxy.file)))) return null;
+  if (c.proxy && !existsSync(join(workDir, c.proxy.file))) return null;
+  if (fixVfr && c.flags.vfr && !c.proxy) return null;
   return c;
 }
 

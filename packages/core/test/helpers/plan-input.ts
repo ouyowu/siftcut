@@ -12,7 +12,7 @@ export type S = [text: string, start: number, end: number, ng?: boolean, pauses?
 export type ClipSpec = { sentences?: S[]; time?: string | null; durationSec?: number } & Partial<Pick<Clip, "status" | "rejectReasons">> & { flags?: Partial<Clip["flags"]> };
 
 export const transcript = (clipId: string, sentences: S[], durationSec: number): Transcript => ({
-  schema: "siftcut.transcript", version: 1, revision: 2, clipId, model: "t", language: "en", vocabulary: null, discarded: null, sourceMtimeMs: 0, durationSec, words: [],
+  schema: "siftcut.transcript", version: 1, revision: 2, clipId, model: "t", language: "en", vocabulary: null, discarded: null, unheard: [], sourceMtimeMs: 0, durationSec, words: [],
   sentences: sentences.map(([text, start, end, ng, pauses = []], i): Sentence => ({
     id: `s${i + 1}`, text, start, end, speechStart: start, speechEnd: end, cutIn: start, cutOut: end, pauses: pauses.map(([a, b]) => ({ start: a, end: b })),
     ng: !!ng, ngReason: ng ? "repeated_line" : null, retakeOf: null, similarity: null,

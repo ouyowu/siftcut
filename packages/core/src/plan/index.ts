@@ -1,6 +1,7 @@
 import { readOutline } from "../series/index.ts";
 import { existsSync } from "node:fs";
-import { copyFile, readFile, writeFile } from "node:fs/promises";
+import { savePlan } from "./save.ts";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Manifest } from "../manifest/schema.ts";
@@ -71,8 +72,7 @@ export async function createCutPlan(manifestPath: string, o: CreateCutPlanOption
   if (problems.length) throw new Error(`The plan is not valid, so nothing was written (this is a bug):\n${problems.map((p) => `  ${p.at}: ${p.message}`).join("\n")}`);
 
   const backupPath = exists ? join(workDir, CUT_PLAN_BACKUP_FILE) : null;
-  if (backupPath) await copyFile(planPath, backupPath);
-  await writeFile(planPath, `${JSON.stringify(plan, null, 2)}\n`);
+  await savePlan(planPath, plan, { backup: backupPath });
   return { plan, planPath, backupPath, warnings };
 }
 

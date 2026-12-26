@@ -29,6 +29,12 @@ export const TURNED_AT = 0.5;
  * wrong (under water, a beach from above); four clips really turned had stretches of 5, 12, 13 and 44.
  */
 export const TURNED_RUN = 3;
+/**
+ * A frame CLIP is at least this sure is under water never counts as turned: there is no horizon down there, and the
+ * orientation model is as sure of a turtle from above or a diver's selfie as of a camera lying on its side. In 63 clips
+ * of a snorkelling trip it reported 41 stretches; the five really turned ones keep a run below this, 25 others go.
+ */
+export const UNDER_WATER_AT = 0.7;
 export const CONTENT_FILE = "content.json";
 const TOP_TAGS = 3;
 
@@ -95,9 +101,9 @@ export function unusableStretches(frames: Pick<ContentFrame, "time" | "unusable"
  * Stretches whose picture lies on its side or upside down, from frames in time order: at least TURNED_RUN in a row. They
  * reach to the upright frames around them, as nobody knows when in between the camera turned.
  */
-export function turnedStretches(frames: Pick<ContentFrame, "time" | "turned">[], durationSec: number): NonNullable<ClipContent["turned"]> {
+export function turnedStretches(frames: Pick<ContentFrame, "time" | "turned" | "tags">[], durationSec: number): NonNullable<ClipContent["turned"]> {
   const out: NonNullable<ClipContent["turned"]> = [];
-  const is = (i: number) => (frames[i]?.turned?.score ?? 0) >= TURNED_AT;
+  const is = (i: number) => (frames[i]?.turned?.score ?? 0) >= TURNED_AT && (frames[i]!.tags.find((t) => t.id === "underwater")?.score ?? 0) < UNDER_WATER_AT;
   for (let i = 0; i < frames.length; i++) {
     if (!is(i)) continue;
     const first = i;
@@ -131,7 +137,8 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
   const path = join(workDir, CONTENT_FILE);
   const labels = [...ALL_LABELS, ...FRAMING_LABELS].map((l) => l.id);
   const previous = existsSync(path) ? await readContent(path).catch(() => null) : null;
-  const usable = previous && previous.model === CLIP_MODEL && previous.labels.join() === labels.join() ? previous : null;
+  const usable = previous?.model === CLIP_MODEL ? previous : null;
+  const sameLabels = usable?.labels.join() === labels.join();
   const content: Content = { schema: "siftcut.content", version: 1, model: CLIP_MODEL, labels, clips: [] };
   const bad = new Set(UNUSABLE_LABELS.map((l) => l.id));
   const clips = manifest.clips.filter((c) => c.scenes.some((s) => s.frames.length));
@@ -148,11 +155,14 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
       const seen = c.frames.map((f, i) => ({ ...f, turned: { score: round(turns[i]!.score), turn: turns[i]!.turn } }));
       return { ...c, frames: seen, turned: turnedStretches(seen, clip.durationSec) };
     };
-    if (old && old.frames.map((f) => `${f.time} ${f.file}`).join() === frames.map((f) => `${f.time} ${f.file}`).join()) {
-      content.clips.push(old.turned ? old : await withTurns(old)); // tagged before the orientation check: only that is added
+    const same = old && old.frames.map((f) => `${f.time} ${f.file}`).join() === frames.map((f) => `${f.time} ${f.file}`).join() ? old : null;
+    if (same && sameLabels) {
+      // Tagged before the orientation check: only that is added. Else its stretches follow from the frames, by today's rule.
+      content.clips.push(same.turned ? { ...same, turned: turnedStretches(same.frames, clip.durationSec) } : await withTurns(same));
     } else {
       model ??= await loadClip([ALL_LABELS.map((l) => l.prompt), FRAMING_LABELS.map((l) => l.prompt)], { modelsDir: o.modelsDir });
-      const results = await model.classify(paths);
+      const { probs } = model;
+      const results = same ? same.frames.map((f) => decodeEmbedding(f.embedding)).map((embedding) => ({ embedding, probs: probs(embedding) })) : await model.classify(paths);
       const tagged = frames.map((f, i): ContentFrame => {
         const [p, size] = results[i]!.probs as [Float32Array, Float32Array];
         const framing = FRAMING_LABELS.map((l, k) => ({ id: l.id, score: size[k]! })).reduce((a, b) => (b.score > a.score ? b : a));
@@ -166,9 +176,11 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
           why: unusable.reduce((a, b) => (b.score > a.score ? b : a)).id,
           framing: { id: framing.id, score: round(framing.score) },
           embedding: encode(results[i]!.embedding),
+          ...(same?.turned && { turned: same.frames[i]!.turned }),
         };
       });
-      content.clips.push(await withTurns({ clipId: clip.id, frames: tagged, unusable: unusableStretches(tagged, clip.durationSec) }));
+      const now = { clipId: clip.id, frames: tagged, unusable: unusableStretches(tagged, clip.durationSec), ...(same?.turned && { turned: turnedStretches(tagged, clip.durationSec) }) };
+      content.clips.push(now.turned ? now : await withTurns(now));
     }
     emit({ type: "progress", stage: "tag", done: n + 1, total: clips.length, item: clip.relPath });
   }

@@ -21,6 +21,8 @@ export interface ClipResult {
 export interface ClipModel {
   /** One result per image, in order. */
   classify(paths: string[]): Promise<ClipResult[]>;
+  /** The label groups again for an image vector made earlier, so new labels need no new look at the pictures. */
+  probs(embedding: Float32Array): Float32Array[];
   /** Unit-length vector of a text, to search frames by what they show. */
   embedText(texts: string[]): Promise<Float32Array[]>;
 }
@@ -51,23 +53,23 @@ export async function loadClip(groups: readonly (readonly string[])[], o: { mode
   });
   const embedText = async (texts: string[]) => rows((await text(tokenizer(texts, { padding: true, truncation: true }))).text_embeds);
   const labelGroups = await Promise.all(groups.map((prompts) => embedText(prompts.map((p) => `a photo of ${p}`))));
+  const probs = (embedding: Float32Array) =>
+    labelGroups.map((labels) => {
+      const logits = labels.map((l) => LOGIT_SCALE * l.reduce((s, x, k) => s + x * embedding[k]!, 0));
+      const max = Math.max(...logits);
+      const exp = logits.map((x) => Math.exp(x - max));
+      const sum = exp.reduce((a, b) => a + b, 0);
+      return Float32Array.from(exp, (x) => x / sum);
+    });
   return {
     embedText,
+    probs,
     async classify(paths) {
       const out: ClipResult[] = [];
       for (let i = 0; i < paths.length; i += BATCH) {
         const images = await Promise.all(paths.slice(i, i + BATCH).map((p) => RawImage.read(p)));
         const { pixel_values } = await processor(images);
-        for (const embedding of rows((await vision({ pixel_values })).image_embeds)) {
-          const probs = labelGroups.map((labels) => {
-            const logits = labels.map((l) => LOGIT_SCALE * l.reduce((s, x, k) => s + x * embedding[k]!, 0));
-            const max = Math.max(...logits);
-            const exp = logits.map((x) => Math.exp(x - max));
-            const sum = exp.reduce((a, b) => a + b, 0);
-            return Float32Array.from(exp, (x) => x / sum);
-          });
-          out.push({ embedding, probs });
-        }
+        for (const embedding of rows((await vision({ pixel_values })).image_embeds)) out.push({ embedding, probs: probs(embedding) });
       }
       return out;
     },

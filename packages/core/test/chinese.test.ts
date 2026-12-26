@@ -77,6 +77,7 @@ describe("what whisper writes on music in Chinese", () => {
   it("drops the credits and loops heard on the Japan footage, as whole phrases", () => {
     // SERIES-DATA 2026-12-09: each was one whisper phrase of its own.
     expect(left(["中文字幕:CM 李宗盛", "好吃"])).toBe("好吃");
+    expect(left(["中文字幕 李宗盛", "字幕:CM", "作詞・作曲・編曲 初音ミク", "好多鱼"])).toBe("好多鱼");
     expect(left(["这个", "中文字幕:王宏"])).toBe("这个");
     expect(left(["明镜需要您的支持 欢迎订阅明镜"])).toBe("");
     expect(left(["我讨论了我讨论了我讨论了我讨论了优优独播"])).toBe("");
