@@ -54,7 +54,8 @@ mkdir -p ~/siftcut-home
 export SIFTCUT_HOME=~/siftcut-home
 ```
 
-你的素材只會被讀取。模型（橫式混剪約 240 MB，中文語音 547 MB）在第一次用到時下載一次，下載時沒有進度條。
+你的素材只會被讀取。模型在第一次用到時下載一次，下載時沒有進度條：見下面的
+[第一次執行會下載模型](#第一次執行會下載模型)。
 
 ## 3. 路線 A：一條指令做混剪
 
@@ -83,8 +84,31 @@ preflight: pass (exit code 0): 23 segments from 17 files, every one bound.
 接著它會列出寫了哪些檔案、怎麼打開（見第 7 節）。這次從頭到尾花了 **4 分 20 秒**，寫出一支 60 秒的
 `preview.mp4`（12 MB）。
 
-- `--aspect 9:16` 做直式；`--lang zh` 讓訊息用中文顯示。這兩個本頁都沒有跑。
+- `--aspect 9:16` 做直式（[第 10 節](#10-其他指令實際跑的結果)）；`--lang zh` 讓訊息用中文顯示（本頁沒有跑）。
 - 隨時可以再跑一次：掃描、標籤、節拍資料會重複使用，已有的 `cut_plan.json` 會保留。
+
+### 第一次執行會下載模型
+
+同一條指令又跑了一次，這次把 `SIFTCUT_HOME` 指到一個全新的空資料夾，裡面什麼都沒有。結果結束代碼 0，
+花了 4 分 22 秒，和模型已經在的時候一樣：在這條網路上，下載只花了幾秒。下載時畫面上每一步只有一行字，
+然後就沒有動靜，直到那一步繼續：
+
+```text
+[2/6] What each shot shows (local AI; tagged clips are reused)
+Tagging what each shot shows, on this computer (first downloading models, about 250 MB, once; no progress is shown)…
+[3/6] The songs' beats
+Downloading the beat model (10 MB) to ~/siftcut-home/models ...
+```
+
+網路慢的時候，這段沒有動靜的時間可能長達幾分鐘；它沒有卡住。下載了什麼（事後在磁碟上量的）：
+
+| 什麼時候 | 下載了什麼 | 磁碟上的大小 |
+|---|---|---|
+| 橫式混剪（`go --music`） | CLIP（鏡頭拍的是什麼，162 MB）、判斷畫面有沒有擺正的模型（81 MB）、節拍模型（10 MB） | 共 252 MB |
+| 直式或方形混剪（`--aspect 9:16`） | 找出每個鏡頭主體的模型；訊息寫「~43 MB, once」 | 再多 41 MB |
+| 中文語音（`-l zh` / `--language zh`） | whisper `large-v3-turbo-q5_0`（檔案 574 MB）和人聲偵測模型（2 MB） | 再多 563 MB |
+
+英文語音（`base.en`）本頁沒有下載。下載完之後，SiftCut 可以離線執行。
 
 ## 4. 路線 B：口播影片，一步一步來
 
@@ -260,7 +284,7 @@ Every cut was measured against the clip's audio, after rounding to frames. 40 cu
 - **DaVinci Resolve：**用印出來的影格率（這裡是 25.000 fps）建新專案，File → Import → Timeline →
   `timeline.fcpxml`。要加標記，在媒體池對時間線按右鍵：Timelines → Import → Timeline Markers from EDL →
   `timeline-markers.edl`。在裝了 Resolve 的 Mac 上，`export` 還會在 Resolve 的選單裡加一個一鍵匯入：
-  Workspace → Scripts → **SiftCut import \<資料夾名\>**（見 [export.md](export.md)）。
+  Workspace → Scripts → **SiftCut import \<資料夾名\>-\<編號\>**（素材資料夾的名稱後面帶 8 位編號；見 [export.md](export.md)）。
 - **Final Cut Pro：**File → Import → XML → `timeline.fcpxml`。
 - **Premiere Pro：**File → Import → `timeline.xml`。**還沒有在 Premiere 裡試過。**如果你試了，請回報結果：
   <https://github.com/ouyowu/siftcut/issues>，「Editor import report」。
@@ -268,7 +292,7 @@ Every cut was measured against the clip's audio, after rounding to frames. 40 cu
 ## 8. 接上 AI 用戶端（MCP）
 
 伺服器就是加上 `--mcp` 啟動的 SiftCut 本身，走 stdio。下面每條指令裡，把 `<repo>` 換成你的 `siftcut` 資料夾的
-完整路徑（`~` 不會被展開）。2026-12-27 這樣啟動時，它回報自己是 `siftcut 0.0.1`、有 16 個工具，
+完整路徑（`~` 不會被展開）。2026-12-27 這樣啟動時，它回報自己是 `siftcut` 和版本號、有 16 個工具，
 `get_project` 也回傳了上面那個專案的 brief 和素材清單。
 
 **Claude Code**（用 2.1.358 試過）：
@@ -347,6 +371,39 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 | 第一次執行像是卡住 | 正在下載模型，沒有進度顯示 | 等它；每個模型只會發生一次 |
 | Gemini：`Cannot modify settings in an untrusted workspace` | 在不信任的資料夾裡用了專案範圍 | 改用 `--scope user` |
 
+## 10. 其他指令實際跑的結果
+
+2026-12-27 在同樣的 33 段素材上跑的（接在第 3 節的混剪之後），版本是提交 `441eea0`。結束代碼全部是 0。
+
+| 指令 | 耗時 | 寫了什麼、印了什麼 |
+|---|---|---|
+| `siftcut montage ~/Footage/trip --length 30 --aspect 9:16 --force` | 17 秒（含下載 41 MB） | `11 shots from 8 clips (of 60 usable shots), 30.0 s`；原本的剪輯表另存成 `cut_plan.backup.json` |
+| `siftcut export ~/Footage/trip`（上面那條直式） | 15 秒 | 2160x3840 的時間線、`preflight: pass`、同樣的 13 個檔案、720x1280 的 `preview.mp4` |
+| `siftcut find ~/Footage/trip "food on a table"` | 2 秒 | 十個時間點，最符合的排最前，格式是「分數　素材　時間」（例如 `0.297  DJI_20250301145421_0065_D  1:02.0`） |
+| `siftcut find ~/Footage/trip 美食`（標籤的中文名稱） | 1 秒 | 同樣格式的清單 |
+| `siftcut tag ~/Footage/phone`（三段 iPhone 素材） | 2 秒 | 每段一行（`IMG_1392  talking to camera, close-up`）、`content.json` |
+| `siftcut organize ~/Footage/trip` | 4 秒 | 給 Final Cut Pro 的 `organize.fcpxml`，並列出每個關鍵字底下有幾分鐘（`wide 6.2 min`、`food 2.5 min`、每天一項）；`33 clips; rejected 3.8 min, favourite 0.8 min (what the cut uses)` |
+| `siftcut color detect ~/Footage/trip` | 49 秒 | 每段一行（`DJI OsmoPocket3  Standard (Rec.709, not log)  (looks standard)`）、`color.json` |
+| `siftcut color balance ~/Footage/trip` | 44 秒 | 每個鏡頭的增益、`balance.json`、`color/luts/balanced/` 裡每個鏡頭一個 LUT |
+| `siftcut catalog ~/Footage/trip` | 37 秒 | `33 clips, 18 minutes, 2 contact sheets`（在 `series/sheets`）、`series/catalog.json` |
+| `siftcut catalog ~/Footage/trip -l zh` | 87 秒（含下載 563 MB） | 同上，每段素材旁邊多了開頭說的話 |
+| `siftcut scan <資料夾> --fix-vfr` | 一段 6 秒的素材 2 秒 | 見下面 |
+
+**可變影格率。**掃描了 12 段真實的 iPhone 素材（1080x1920、60 fps）：沒有一段被標記，所以 `--fix-vfr` 在那裡
+沒有事可做，也沒有產生副本。它們的平均影格率和 60 有一點差距（59.98），但影格間隔不規則的比例不到 2 %，
+SiftCut 的判斷標準就是這條線。為了示範這個選項，改用儲存庫裡產生的測試素材，不是真實素材。不加選項時：
+
+```text
+  ✓ clip4_vfr.mp4                   5.93s   30.000fps  VFR!
+warning [vfr] clip4_vfr.mp4: Variable frame rate (r_frame_rate 30 != avg_frame_rate 1200/89; 38.0% irregular frame intervals). Re-run with --fix-vfr to make a CFR proxy.
+```
+
+加上 `--fix-vfr` 之後，那一行會顯示 `vfr→proxy`，工作資料夾的 `proxies/` 裡會多一個固定影格率的副本
+（`clip4_vfr_cfr.mp4`）。原始檔不會被更動。
+
+**`catalog -l zh` 印出的話要自己核對。**有一段其實沒有人說話的素材，印出來是同一個詞重複了幾十次。
+那是 whisper 在雜音上編出來的字；目錄把它當成說過的話列了出來。
+
 ## 本頁沒有試過的事
 
 - 把匯出的時間線匯入 DaVinci Resolve、Final Cut Pro 或 Premiere Pro。兩個 FCPXML / XML 檔只確認過是格式正確的
@@ -354,6 +411,8 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 - Resolve 的一鍵匯入腳本（用 `SIFTCUT_RESOLVE=off` 關掉了，這樣不會在工作資料夾以外寫任何東西）。
 - 把兩支預覽從頭到尾看一遍、聽一遍。
 - 由 AI 用戶端從頭到尾導演一條粗剪。
-- `--aspect 9:16`、`--lang zh`、`--taiwan`、`--fix-vfr`、`--like`、`catalog` / `series`、單獨執行的
-  `tag` / `find`、`color`、`organize`、`compare`。
-- 英文語音、Linux、Windows、全新的 Mac（工具和模型都是事先裝好的）。
+- 看直式的預覽：每個鏡頭的主體在 9:16 畫面裡擺得好不好，沒有檢查。
+- 在真實的可變影格率素材上用 `--fix-vfr`（手邊的手機素材沒有一段被標記）。
+- 把 `organize.fcpxml` 匯入 Final Cut Pro，或在剪輯軟體裡套上色彩平衡的 LUT。
+- `--lang zh`、`--taiwan`、`--like`、`siftcut series`、`color apply`、`compare`、`takes`、有真實經驗規則時的 `lessons`。
+- 英文語音、Linux、Windows、沒裝工具的 Mac（Homebrew、ffmpeg、whisper.cpp 是事先裝好的；模型則是從零開始下載的）。

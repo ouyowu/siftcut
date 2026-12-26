@@ -38,9 +38,9 @@ If a required field is missing, it lists which ones are missing and how to suppl
 | Vlog & events | `event-recap` | Event / ceremony recap | Event name, key moments | Partly automatic: silent shots need review |
 | Prep | `selects` | Selects / footage log | What the selects are for | Fully automatic: no story, just removes the junk and describes each piece |
 
-Every type also has optional fields: target length, pace (relaxed / standard / tight), and its own extras (points that must stay in, people who must appear, and so on).
+Most types also have optional fields for target length and pace (relaxed / standard / tight); `short-clip` has a length but no pace, and `selects` has neither (`siftcut presets <id>` lists a type's fields). Each has its own extras (points that must stay in, people who must appear, and so on).
 
-**"Partly automatic" is an honest label.** Right now SiftCut only "listens"; it doesn't "look". Clips with no speech are not cut for how the picture looks. They are kept in order and marked for review, and a person decides. These types can only become fully automatic once there is picture analysis (blur, repeated shots, B-roll picking).
+**"Partly automatic" is an honest label.** The rule-based `plan` cuts by what is said, not by how the picture looks. `scan` measures blur, exposure and scenes and `siftcut tag` says what a shot shows, but `plan` still keeps a clip with no speech whole, in order (noting when it is blurry or badly exposed), for a person or the AI director, who looks at the contact sheets, to choose from. With the rules alone these types stay partly automatic.
 
 ## Cut like your last video: `--like`
 
@@ -69,7 +69,7 @@ pause limit `plan` enforces, the closest pace sets the cut handles, and the dire
 
 When you run `brief` without `--preset`, it first reads the footage and suggests a type. It goes only by signals you can see:
 
-- How much of the total length is speech (from the transcript if there is one; otherwise estimated from volume, with a hint to run transcribe first)
+- How much of the total length is speech (from the transcripts when every clip with sound has one; otherwise estimated from volume, with a hint to run transcribe first)
 - Number of clips and their median length (few and long → talking head; many and short → vlog / event)
 - Whether the footage is vertical, and the total footage length
 
@@ -105,4 +105,4 @@ Add a `Preset` object in `packages/core/src/presets/library.ts`:
 - `prompt`: the English brief template; `{{key}}` inserts a field.
 - `defaults`: the default parameters for this type (for example, event recaps sort by time by default and don't drop repeated lines).
 
-The tests check every type automatically: with only the required fields filled in, the brief must have no gaps; everything filled in must end up in the brief; and the template must not refer to fields that don't exist. The suggestion weights are in `WEIGHTS` in `suggest.ts`.
+The tests check every type automatically: with only the required fields filled in, the brief must have no gaps; everything filled in must end up in the brief; and the template must not refer to fields that don't exist. The suggestion weights are in `WEIGHTS` in `packages/core/src/presets/suggest.ts`.

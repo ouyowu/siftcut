@@ -6,8 +6,8 @@ Turns log footage (grey, washed-out images) back into normal colour, then adds a
 
 ```bash
 siftcut scan <footage-folder>
-siftcut color detect <footage-folder>/.siftcut/manifest.json --look cinematic
-siftcut color apply  <footage-folder>/.siftcut/manifest.json
+siftcut color detect <footage-folder> --look cinematic
+siftcut color apply  <footage-folder>
 ```
 
 - `detect`: works out, clip by clip, which log format each clip was shot in, and writes the result to `color.json`.
@@ -104,7 +104,7 @@ The looks are deliberately restrained. They are a starting point for a colourist
 
 ## HLG / HDR10 conversion (separate from log)
 
-HLG and PQ don't go through the log curves. The code is in `core/src/color/hdr.ts`:
+HLG and PQ don't go through the log curves. The code is in `packages/core/src/color/hdr.ts`:
 
 | Format id | Used for | Method |
 |---|---|---|
@@ -112,7 +112,7 @@ HLG and PQ don't go through the log curves. The code is in `core/src/color/hdr.t
 | `hlg-graded` | Graded HLG | BT.2446-1 Method A |
 | `pq` | HDR10 / PQ | BT.2446-1 Method A |
 
-The file doesn't say whether HLG has been graded, so you have to specify it: `--clip "final.mov=hlg-graded"`, or per camera model with `--camera`. When `scan` measures exposure, HLG is always treated as camera originals.
+The file doesn't say whether HLG has been graded, so you have to specify it: `--clip "final.mov=hlg-graded"` (a `--camera` rule does not do it: what the file itself says, HLG, is read before camera rules). When `scan` measures exposure, HLG is always treated as camera originals.
 
 **Scene light**: inverse HLG OETF to get scene light, convert to 709, then apply the BT.709 OETF. The gain is taken from the example in BT.2408-9 section 5.1.4.1 (75% HLG = 100% SDR). The highlight knee uses the spline from Annex 5. It is computed on the largest of the three channels, and all three channels are then scaled by the same ratio (Annex 5's maxRGB), so highlights are less likely to shift colour.
 
@@ -165,5 +165,5 @@ npx tsx scripts/hdr-compare.ts --out <dir> --frame name=<clip>@<seconds>
 ## What it doesn't do
 
 - It doesn't re-encode your original files. It only makes LUTs and preview images.
-- No per-shot automatic white balance or exposure matching (could be added later).
+- No automatic grading beyond `siftcut color balance` (above), which moves each shot's exposure and white balance part of the way towards the film's own median.
 - FCPXML can't attach a LUT to a clip in DaVinci Resolve. On a Mac, `siftcut export` adds a script to Resolve's Scripts menu that puts the conversion LUTs on (no look); see [export.md](export.md). LUTs with a look are still applied by hand.

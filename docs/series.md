@@ -23,7 +23,7 @@ With the [AI director](mcp.md) connected, ask: *"Use SiftCut to sort ~/Footage/t
 | `topics` | several subjects, each told completely before the next, whatever day they were shot | from the air, the boards, the food |
 | `guide` | what a viewer needs first comes first | getting there, staying, eating, what to avoid |
 
-A plan is refused when a clip has no place (and no reason for having none), has two, when a journey goes backwards, when one subject is told in two goes, or when a clip's file is no longer where the catalogue found it. Read `series.md`, the plan on one page, and have it changed before you go on.
+A plan is refused when a clip has no place (and no reason for having none), has two, when a journey goes backwards, when one subject is told in two goes, or when a clip's file is no longer where the catalogue found it. Read `series.md`, the plan on one page, and have it changed before you go on. The catalogue, `series_plan.json`, `series.md` and the episode folders are all in `series/` inside the work folder (`siftcut doctor` shows where that is); a refused plan writes nothing and `siftcut series` ends with exit code 1.
 
 Without an AI client you can write the plan yourself, as JSON with `episodes` (`id`, `title`, `kind`, `promise`, `hook`, `sections` with `title`, `point`, `order`, `clips`) and `unused` (`clips`, `reason`), then:
 
@@ -34,7 +34,7 @@ siftcut series ~/Footage/trip plan.json
 
 ## 3. Cut each episode
 
-Each episode becomes a folder of links to its clips (nothing is copied or moved) with its `outline.json`. Treat it like any footage folder: `siftcut scan`, `transcribe`, then let the director cut it. Its brief (`siftcut brief`): "Travel / lifestyle vlog with narration" suits most episodes, a guide in which you talk to the camera too. Every shot says which section it is in; a cut that goes back to an earlier subject, puts a clip under another one or skips a section is not saved or exported. Up to 15 seconds of `hook` shots may come first, from any section.
+Each episode becomes a folder of links to its clips (nothing is copied or moved) with its `outline.json`. Treat it like any footage folder: `siftcut scan`, `transcribe`, then let the director cut it. Its brief (`siftcut brief`): "Travel / lifestyle vlog with narration" suits most episodes, a guide in which you talk to the camera too. Every shot says which section it is in; a cut that goes back to an earlier subject, puts a clip under another one or skips a section is not saved or exported. `hook` shots may come first, from any section; the director is told to keep them to 15 seconds, and only their place before the first section is checked.
 
 `siftcut export` marks where each section begins and writes `chapters.txt`, the lines YouTube reads from a description.
 

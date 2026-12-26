@@ -1,7 +1,7 @@
 # Review: go through the rough cut line by line in your browser
 
 ```bash
-siftcut review <footage folder>
+siftcut review <footage folder>      # --port <n> for another port (default 4600), --no-open to leave the browser closed
 ```
 
 This opens a web page on your own computer (`http://127.0.0.1:4600/`; only your machine can reach it, and it does not go online). Before it opens for the first time, it makes a small H.264 review copy (540p) of each clip, because browsers cannot play most camera originals (HLG, ProRes, a lot of HEVC). The copies go in `review/` in the analysis folder and are reused next time. On an Apple-silicon MacBook Pro, 74 clips of 4K Pocket 3 footage took about 11 minutes and 221 MB; you can delete `review/` whenever you like, and it is made again the next time the page opens. Nothing is written to the footage folder. HDR and Log footage gets the same colour conversion as the preview when the copy is made, so it looks normal.
@@ -22,7 +22,7 @@ This opens a web page on your own computer (`http://127.0.0.1:4600/`; only your 
 
 ## Where changes are saved
 
-Every change first goes through the same checks as `plan --check`, then is written to `cut_plan.json` at once. There is no need to save, and closing the page loses nothing. Running `plan` again later will not overwrite it (unless you add `--force`, which makes a backup first, and brings back words you cut out of lines). A change touches only the place it is made in: pauses elsewhere stay as they are, also in a plan made by an earlier version or edited by hand. If the cut plan is changed somewhere else (for example the AI director makes a new version), the page refreshes when you come back to it.
+Every change first goes through the plan's validator (the one `plan --check` uses, except that it does not ask for a line's other takes to be listed and runs no preflight; marking a line **OK** is not validated), then is written to `cut_plan.json` at once. There is no need to save, and closing the page loses nothing. Running `plan` again later will not overwrite it (unless you add `--force`, which makes a backup first, and brings back words you cut out of lines). A change touches only the place it is made in: pauses elsewhere stay as they are, also in a plan made by an earlier version or edited by hand. If the cut plan is changed somewhere else (for example the AI director makes a new version), the page refreshes when you come back to it.
 
 ## Not there yet
 

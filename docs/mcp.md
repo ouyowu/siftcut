@@ -75,6 +75,8 @@ AI clients shorten what a server says about itself (Claude Code keeps the first 
 
 | Tool | What it does |
 |---|---|
+| `get_catalog` | Before any cut, for a whole trip: every clip on contact sheets with its first words (after `siftcut catalog`; see [series.md](series.md)) |
+| `save_series_plan` | Checks and saves the trip sorted into episodes and sections; each episode becomes a folder of links with its outline |
 | `get_project` | The edit preset and the list of clips |
 | `get_clip` | One clip's sentences, pauses, picture quality and contact sheet image; once `siftcut review` has run, also `video`, the path of its small review copy; once `siftcut tag` has run, also `localTags` (what the local model sees in each frame) and `unusableStretches` (misfires, lost focus) and `notUpright` (stretches that seem to lie on their side or upside down), as hints |
 | `save_clip_summary` | Saves one clip's summary; every sentence must be marked usable or not, and every scene must get one shot tag. A part left out because the picture is unusable (misfire, lost focus) is marked `badFootage`, so `decisions.md` lists it as bad footage, not as a retake |
@@ -86,9 +88,9 @@ AI clients shorten what a server says about itself (Claude Code keeps the first 
 | (in `save_cut_plan`) `zooms`, `captionStyle`, `titleSounds` | For a lively, variety-show style cut, when you ask for one: pushes in on a moment, subtitles on the timeline with highlighted words, and your own sounds with the titles (see [Subtitles and titles](export.md#subtitles-and-titles)). |
 | (in `save_cut_plan`) `teaser` on a keep | A teaser shot at the start (a start–end range): its own sound left out, the song of `music.json` (`siftcut music`) under the teaser, each cut moved to the nearest beat, each shot a slow push in or pull out in turn, dissolves between them and into the first line |
 | (in `save_cut_plan`) `muted` on a keep | A shot without its own sound anywhere in the cut (a start–end range): B-roll between lines, a shop's sign and products. With `music.json`, its songs play in turn under the whole cut after the teaser, 15 dB lower; with two songs or more, the last one ends the cut (put an outro last). Only shots marked `teaser` are the teaser: muted shots after them are not. Where a picture-only stretch lasts 20 seconds or more the music comes up by itself |
-| (in `save_cut_plan`) `ambient` on a muted keep | Its own sound stays, low under the music (10 LU below it, never raised): water, waves, birds, a market. Without it a muted shot is silent apart from the music. OTIO has no volume, so there this sound is left out |
+| (in `save_cut_plan`) `ambient` on a muted or teaser keep | Its own sound stays, low under the music (10 LU below it, never raised): water, waves, birds, a market. Without it a muted shot is silent apart from the music. OTIO has no volume, so there this sound is left out |
 | (in `save_cut_plan`) `clips` | For one episode of a series cut from one footage folder: the clips the episode is made from. Only these need a summary and are listed as left out; keeps and cutaways must use them. Leave it out for a single film |
-| `get_cut` | The current cut, the same as you see in `siftcut review`: each line's key, status, reason, place in the rough cut, number of takes, and shortened pauses |
+| `get_cut` | The current cut, the same as you see in `siftcut review`: each line's key, `state`, reason, place in the rough cut, its takes (`takes`: each with its clip, sentences and score), the words cut out of it (`cutOut`), and shortened pauses |
 | `edit_cut` | Changes only part of it: drop a line or bring one back, cut words out of a line or bring them back (Chinese only, between the phrases it was said in; see `review.md`), swap a take, move a line, set how long a pause stays, mark as checked, lay B-roll over a line or take it away. The changes apply in order, all or none. It doesn't re-cut the whole film, and the changes you made on the review page are kept |
 
 Just tell the AI "move the third line to the start", "keep that pause a bit longer", "cut the bit about the price out of that line" or "use the second take for the opening". It will call `get_cut` first, then `edit_cut`.
@@ -108,7 +110,7 @@ For a montage cut to music (after `siftcut tag` and `siftcut music`), the AI loo
 
 Tell the AI "look over the montage and replace anything weak". One contact sheet costs about as much as one clip's in the speech workflow, so a 10-minute montage (around 200 shots, 5 sheets) stays cheap.
 
-- The tools only read the analysis results, and only write summaries, the report, `takes.json` and the cut. **They don't touch the original footage, don't delete files, and don't run export.**
+- The tools only read the analysis results, and only write into the work folder: summaries, the report, `takes.json`, the cut (and `cut_plan.backup.json` when one is replaced), a series plan with its episode folders of links (`series/`), and the lessons you agree to (`lessons.json`, in `SIFTCUT_HOME`). **They don't touch the original footage, don't delete files, and don't run export.**
 - **An existing `cut_plan.json` is not replaced by default.** The AI must get your agreement first before it replaces it with `replace`. This relies on the AI following the rule: the program can't confirm that you agreed, so watch your client's tool confirmation prompts. The old one is saved as `cut_plan.backup.json`; only the previous one is kept.
 - **Your marked pauses win**: for the same pause, your mark is what counts, and it is kept when the AI rewrites the cut. The AI's marks carry `by: "director"` and are replaced on every save.
 - After a clip is transcribed again, summaries whose sentences or times changed are out of date, and that clip has to be looked at again.

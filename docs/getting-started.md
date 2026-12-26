@@ -56,8 +56,8 @@ mkdir -p ~/siftcut-home
 export SIFTCUT_HOME=~/siftcut-home
 ```
 
-Your footage is only ever read. The models (about 240 MB for a landscape montage, 547 MB for Mandarin speech) are
-downloaded once, on first use, with no progress bar.
+Your footage is only ever read. The models are downloaded once, on first use, with no progress bar: see
+[the first run](#the-first-run-downloads-the-models) below.
 
 ## 3. Route A: a montage in one command
 
@@ -86,8 +86,32 @@ preflight: pass (exit code 0): 23 segments from 17 files, every one bound.
 It then lists the files it wrote and how to open them (section 7). This run took **4 minutes 20 seconds** from start
 to finish and wrote a 60-second `preview.mp4` (12 MB).
 
-- `--aspect 9:16` makes a vertical cut; `--lang zh` prints the messages in Chinese. Neither was run for this page.
+- `--aspect 9:16` makes a vertical cut ([section 10](#10-more-commands-as-run)); `--lang zh` prints the messages in
+  Chinese (not run for this page).
 - Run it again any time: the scan, tags and beat data are reused, and an existing `cut_plan.json` is kept.
+
+### The first run downloads the models
+
+The same command was run again with `SIFTCUT_HOME` pointing at a new, empty folder, so nothing was there yet. It
+ended with exit code 0 after 4 minutes 22 seconds, the same as with the models in place: on this connection the
+downloads took seconds. What you see while they come in is one line per step and then nothing until the step goes on:
+
+```text
+[2/6] What each shot shows (local AI; tagged clips are reused)
+Tagging what each shot shows, on this computer (first downloading models, about 250 MB, once; no progress is shown)…
+[3/6] The songs' beats
+Downloading the beat model (10 MB) to ~/siftcut-home/models ...
+```
+
+On a slow connection that silence can last minutes; it is not stuck. What arrived, as measured on disk afterwards:
+
+| When | Downloaded | Size on disk |
+|---|---|---|
+| a landscape montage (`go --music`) | CLIP (what a shot shows, 162 MB), the model that tells which way up a picture is (81 MB), the beat model (10 MB) | 252 MB in all |
+| a vertical or square montage (`--aspect 9:16`) | the model that finds each shot's subject; the message says "~43 MB, once" | 41 MB more |
+| Mandarin speech (`-l zh` / `--language zh`) | whisper `large-v3-turbo-q5_0` (574 MB file) and the voice detector (2 MB) | 563 MB more |
+
+English speech (`base.en`) was not downloaded for this page. Afterwards SiftCut runs offline.
 
 ## 4. Route B: a talking video, step by step
 
@@ -264,7 +288,7 @@ Listen at those times before anything else.
 - **DaVinci Resolve:** new project at the frame rate printed (here 25.000 fps), File → Import → Timeline →
   `timeline.fcpxml`. For the markers, right-click the timeline in the Media Pool: Timelines → Import → Timeline
   Markers from EDL → `timeline-markers.edl`. On a Mac with Resolve installed, `export` also adds a one-click import to
-  Resolve's menu: Workspace → Scripts → **SiftCut import \<folder\>** (see [export.md](export.md)).
+  Resolve's menu: Workspace → Scripts → **SiftCut import \<folder\>-\<id\>** (the footage folder's name with an 8-character id after it; see [export.md](export.md)).
 - **Final Cut Pro:** File → Import → XML → `timeline.fcpxml`.
 - **Premiere Pro:** File → Import → `timeline.xml`. **Not tried in Premiere yet.** If you try it, please report how
   it went: <https://github.com/ouyowu/siftcut/issues>, "Editor import report".
@@ -273,7 +297,7 @@ Listen at those times before anything else.
 
 The server is SiftCut itself started with `--mcp`, over stdio. In every command below, put the full path of your
 `siftcut` folder in place of `<repo>` (`~` is not expanded). Started this way on 2026-12-27 it answered as
-`siftcut 0.0.1` with 16 tools, and `get_project` returned the brief and clips of the project above.
+`siftcut` with its version and 16 tools, and `get_project` returned the brief and clips of the project above.
 
 **Claude Code** (tried with 2.1.358):
 
@@ -353,6 +377,41 @@ These were all produced on purpose while writing this page.
 | the first run seems to hang | a model is downloading, with no progress shown | wait; it happens once per model |
 | Gemini: `Cannot modify settings in an untrusted workspace` | project scope in an untrusted folder | use `--scope user` |
 
+## 10. More commands, as run
+
+Run on 2026-12-27 on the same 33 clips, after the montage of section 3, at commit `441eea0`. All ended with exit
+code 0.
+
+| Command | Time | What it wrote or printed |
+|---|---|---|
+| `siftcut montage ~/Footage/trip --length 30 --aspect 9:16 --force` | 17 s (with the 41 MB download) | `11 shots from 8 clips (of 60 usable shots), 30.0 s`; the previous cut saved as `cut_plan.backup.json` |
+| `siftcut export ~/Footage/trip` (that vertical cut) | 15 s | a 2160x3840 timeline, `preflight: pass`, the same 13 files, a 720x1280 `preview.mp4` |
+| `siftcut find ~/Footage/trip "food on a table"` | 2 s | ten moments, best first, as `score  clip  time` (for example `0.297  DJI_20250301145421_0065_D  1:02.0`) |
+| `siftcut find ~/Footage/trip 美食` (a tag's Chinese name) | 1 s | the same kind of list |
+| `siftcut tag ~/Footage/phone` (three iPhone clips) | 2 s | one line per clip (`IMG_1392  talking to camera, close-up`), `content.json` |
+| `siftcut organize ~/Footage/trip` | 4 s | `organize.fcpxml` for Final Cut Pro, and the minutes under each keyword (`wide 6.2 min`, `food 2.5 min`, a day each); `33 clips; rejected 3.8 min, favourite 0.8 min (what the cut uses)` |
+| `siftcut color detect ~/Footage/trip` | 49 s | one line per clip (`DJI OsmoPocket3  Standard (Rec.709, not log)  (looks standard)`), `color.json` |
+| `siftcut color balance ~/Footage/trip` | 44 s | each shot's gains, `balance.json`, one LUT per shot in `color/luts/balanced/` |
+| `siftcut catalog ~/Footage/trip` | 37 s | `33 clips, 18 minutes, 2 contact sheets` in `series/sheets`, `series/catalog.json` |
+| `siftcut catalog ~/Footage/trip -l zh` | 87 s (with the 563 MB download) | the same, with the first words of each clip beside it |
+| `siftcut scan <folder> --fix-vfr` | 2 s for one 6-second clip | see below |
+
+**Variable frame rate.** Twelve real iPhone clips (1080x1920, 60 fps) were scanned: none was flagged, so `--fix-vfr`
+had nothing to do there and made no copies. Their average frame rate differs slightly from 60 (59.98), but fewer
+than 2 % of their frame intervals are irregular, which is where SiftCut draws the line. To show the option at work,
+the repository's generated test clip was used, not real footage. Without the option:
+
+```text
+  ✓ clip4_vfr.mp4                   5.93s   30.000fps  VFR!
+warning [vfr] clip4_vfr.mp4: Variable frame rate (r_frame_rate 30 != avg_frame_rate 1200/89; 38.0% irregular frame intervals). Re-run with --fix-vfr to make a CFR proxy.
+```
+
+With `--fix-vfr` the line reads `vfr→proxy`, and a constant-frame-rate copy (`clip4_vfr_cfr.mp4`) is in the work
+folder's `proxies/`. The original is not changed.
+
+**In `catalog -l zh`, check the words.** One clip without real speech came out as the same phrase repeated dozens of
+times. That is whisper inventing words over noise; the catalogue showed it as said.
+
 ## What this page did not try
 
 - Importing the exported timelines into DaVinci Resolve, Final Cut Pro or Premiere Pro. The two FCPXML / XML files
@@ -362,6 +421,9 @@ These were all produced on purpose while writing this page.
   the work folder).
 - Watching or listening to either preview from start to finish.
 - A cut directed by an AI client from start to finish.
-- `--aspect 9:16`, `--lang zh`, `--taiwan`, `--fix-vfr`, `--like`, `catalog` / `series`, `tag` / `find` on their own, `color`,
-  `organize`, `compare`.
-- English speech, Linux, Windows, a fresh Mac (the tools and models were already installed).
+- Looking at the vertical preview: whether each shot's subject is well placed in the 9:16 frame was not checked.
+- `--fix-vfr` on real variable-frame-rate footage (none of the phone clips at hand was flagged).
+- Importing `organize.fcpxml` into Final Cut Pro, or putting the balance LUTs on in an editor.
+- `--lang zh`, `--taiwan`, `--like`, `siftcut series`, `color apply`, `compare`, `takes`, `lessons` with real lessons.
+- English speech, Linux, Windows, a Mac without the tools (Homebrew, ffmpeg and whisper.cpp were already installed;
+  the model downloads were tried from nothing).
