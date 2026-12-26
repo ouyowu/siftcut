@@ -12,9 +12,13 @@ Step by step, with the output of each command: [getting-started.md](getting-star
   script only fetches GPU (CUDA) libraries SiftCut does not use; the other two work without theirs.
 - `siftcut: command not found`: inside the folder the command is `pnpm siftcut …`. To type `siftcut` anywhere, add
   the alias from the README's Install section once.
-- Linux: install Node.js, pnpm and ffmpeg your own way, then run `./scripts/install-whisper.sh`. It builds whisper.cpp
-  and needs `cmake`, `c++`, `curl` and `tar`; if one is missing it stops with `Missing required tool: <tool>`. It ends
-  by printing where it put `whisper-cli` and the `SIFTCUT_WHISPER` line to use.
+- Linux: install Node.js 20+, pnpm and ffmpeg your own way. The test suite passes on that (Ubuntu, x64, Node 20) on
+  every change, with the transcription tests and the test of the real tagging model skipped. For speech, run
+  `./scripts/install-whisper.sh`: it builds whisper.cpp from source and needs `cmake`, a C++ compiler (`c++`), `curl`
+  and `tar` installed first; if one is missing it stops with `Missing required tool: <tool>`. It ends by printing
+  where it put `whisper-cli`: add that folder to your `PATH`, or set `SIFTCUT_WHISPER` to the file, or `doctor` will
+  still say `MISSING`. **This script and transcription have not been run on Linux by anyone yet**; if you try, please
+  say how it went.
 - Windows: nothing has been tried there.
 
 ## 2. `siftcut doctor` says `MISSING`

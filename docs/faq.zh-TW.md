@@ -12,9 +12,12 @@ English: [faq.md](faq.md)
   onnxruntime-node 的腳本只會去抓 SiftCut 用不到的 GPU（CUDA）函式庫；另外兩個不跑腳本也能用。
 - `siftcut: command not found`：在資料夾裡，指令是 `pnpm siftcut …`。想在任何地方直接打 `siftcut`，
   照 README 的 Install 一節加一次別名。
-- Linux：自行安裝 Node.js、pnpm 和 ffmpeg，再跑 `./scripts/install-whisper.sh`。它會編譯 whisper.cpp，需要
-  `cmake`、`c++`、`curl`、`tar`；少一個就會停下來並顯示 `Missing required tool: <tool>`。結束時它會印出
-  `whisper-cli` 放在哪裡，以及要設定的 `SIFTCUT_WHISPER` 那一行。
+- Linux：自行安裝 Node.js 20+、pnpm 和 ffmpeg。每次修改都會在這樣的環境（Ubuntu、x64、Node 20）上通過整套測試，
+  但轉錄測試和真實標籤模型的測試會被略過。要處理語音，執行 `./scripts/install-whisper.sh`：它會從原始碼編譯
+  whisper.cpp，執行前要先裝好 `cmake`、C++ 編譯器（`c++`）、`curl` 和 `tar`；少一個就會停下來並顯示
+  `Missing required tool: <tool>`。結束時它會印出 `whisper-cli` 放在哪裡：把那個資料夾加進 `PATH`，或把
+  `SIFTCUT_WHISPER` 設成那個檔案，否則 `doctor` 仍會顯示 `MISSING`。**目前還沒有任何人在 Linux 上跑過這個腳本
+  和轉錄**；如果你試了，請回報結果。
 - Windows：完全沒有試過。
 
 ## 2. `siftcut doctor` 顯示 `MISSING`
