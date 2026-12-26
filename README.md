@@ -8,6 +8,8 @@ never leaves your computer.
 
 ## Install
 
+Never used Terminal? [Getting started](docs/getting-started.md#1-install-once) takes it from opening the window.
+
 SiftCut is not on npm yet, so it runs from its source. On a Mac, open Terminal and paste these lines one by one (the
 first needs [Homebrew](https://brew.sh); whisper.cpp is only for speech):
 

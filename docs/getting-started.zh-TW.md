@@ -1,21 +1,23 @@
-# 快速上手：從零到第一條粗剪
+# 快速上手：從零到第一支粗剪
 
-兩條路線，最後都得到一條可以在剪輯軟體裡打開的時間線：
+兩條路線，最後都會得到一條可以在剪輯軟體裡打開的時間線：
 
-- **配樂混剪**：一條指令（`go --music`）。
-- **口播影片**：`scan` → `brief` → `transcribe` → 出剪輯表（用規則，或讓你的 AI 用戶端當導演）→ `review` → `export`。
+- **配樂混剪**（第 1–3 節，接著看第 7 節）：一行指令。沒用過終端機的人請從這裡開始。
+- **對著鏡頭說話的影片**（第 4 節）：一行指令，過程中會問你幾個問題；也可以拆成一步一步做。
 
-本頁每條指令都在 2026-12-27 於 Apple M5 Pro 上實際跑過，素材是真實的 4K 旅行影片（33 段、8.8 GB、DJI、
-中文口語），版本是提交 `e3e66e4`。貼出的輸出就是指令印出來的內容，只把資料夾路徑縮寫成 `~/Footage/…` 和
-`~/siftcut-home/…`。跑的時候這台 Mac 同時在忙別的工作，所以耗時請當作「不會比這更快」來看；沒有在其他機器上計時。
-當天**沒有**試過的項目列在[最後](#本頁沒有試過的事)。
+本頁的 `~` 代表你的個人資料夾（`/Users/<你的名字>`）。頁面上的每條指令都用真實素材跑過；什麼時候跑的、用什麼素材、
+哪些沒試過，寫在[最後](#本頁沒有試過的事)。
 
 English: [getting-started.md](getting-started.md)
 
-## 1. 安裝
+## 1. 安裝（只做一次）
 
-SiftCut 還沒上 npm，要從原始碼執行。在 Mac 的終端機裡（第一行需要 [Homebrew](https://brew.sh)；`whisper-cpp`
-只有處理語音時才需要）：
+SiftCut 目前還沒有安裝檔，要在 Mac 內建的「終端機」裡安裝一次。
+
+1. 打開終端機：按 ⌘ + 空白鍵，輸入 `Terminal`（或「終端機」），按 Return。
+2. 如果這台 Mac 從來沒裝過 **Homebrew**（用來安裝其他工具的工具）：打開 [brew.sh](https://brew.sh)，複製網頁上那一行
+   安裝指令，貼進終端機後按 Return。過程中可能會要你輸入 Mac 的密碼；輸入時畫面上不會顯示任何字，打完按 Return 就好。
+3. 把下面的指令**一行一行**貼上，每貼一行按一次 Return，等它跑完再貼下一行（`whisper-cpp` 只有處理有人說話的影片時才需要）：
 
 ```sh
 brew install git node pnpm ffmpeg whisper-cpp
@@ -25,18 +27,25 @@ pnpm install
 pnpm siftcut doctor
 ```
 
-`pnpm install` 結尾會警告有建置腳本被略過（esbuild、onnxruntime-node、protobufjs），不用理它：SiftCut 不需要
-那些腳本。
+`pnpm install` 結尾會出現一段警告，說有建置腳本被略過（esbuild、onnxruntime-node、protobufjs）。這不是錯誤：SiftCut
+不需要那些腳本。
 
-在這個資料夾裡，每條指令都是 `pnpm siftcut …`。想在任何地方直接打 `siftcut …`（本頁後面都這樣寫），加一次別名
-即可，做法見 README 的 [Install](../README.md#install)。
+4. 留在同一個視窗，再貼下面這兩行。之後在任何終端機視窗都可以直接打 `siftcut`，本頁後面都這樣寫
+   （這兩行適用於 Mac 預設的 zsh；如果你用的是 bash，把 `~/.zshrc` 換成 `~/.bashrc`）：
+
+```sh
+echo "alias siftcut='\"$PWD/node_modules/.bin/tsx\" \"$PWD/packages/cli/src/index.ts\"'" >> ~/.zshrc
+source ~/.zshrc
+```
+
+沒做第 4 步的話，下一條指令會回覆 `command not found: siftcut`；在 `siftcut` 資料夾裡，隨時可以改打 `pnpm siftcut …`。
 
 在 Linux 上，第一行要換成你自己的安裝方式：用系統的套件管理工具安裝 Node.js 20+、pnpm 和 ffmpeg；要處理語音時再執行
 `./scripts/install-whisper.sh`（需要先有 `cmake`、C++ 編譯器、`curl`、`tar`，編譯完要把 `whisper-cli` 加進 `PATH`
 或設定在 `SIFTCUT_WHISPER`）。本頁的內容沒有任何一項在 Linux 上跑過；自動測試在 Linux 上涵蓋了什麼，見 README 的
 [Status](../README.md#status)。
 
-## 2. 檢查工具：`doctor`
+## 2. 檢查工具，決定檔案放哪裡：`doctor`
 
 ```sh
 siftcut doctor
@@ -51,24 +60,32 @@ data    models: ~/siftcut-home/models
         analysis: ~/siftcut-home/projects/<folder>-<id>
 ```
 
-最後兩行說明檔案寫到哪裡。預設會把分析結果寫進素材資料夾裡的 `.siftcut`。不想在素材資料夾裡留任何東西，就在
-開始前建一個資料夾並設成 `SIFTCUT_HOME`（本頁就是這樣做的）：
+看到三行 `ok` 就可以開始了。最後兩行是 SiftCut 寫入檔案的位置。SiftCut 只會讀取你的素材，不會修改或刪除原始檔。
+
+- **什麼都不設定的話**，分析結果和匯出的檔案會放在素材資料夾裡一個叫 `.siftcut` 的資料夾。Finder 預設不顯示以「.」
+  開頭的名稱：在 Finder 裡按 ⌘ + Shift + .（句點）就看得到。
+- **想讓素材資料夾保持乾淨**（本頁就是這樣做的），另外建一個工作資料夾，並讓這個設定一直有效：
 
 ```sh
 mkdir -p ~/siftcut-home
-export SIFTCUT_HOME=~/siftcut-home
+echo 'export SIFTCUT_HOME=~/siftcut-home' >> ~/.zshrc
+source ~/.zshrc
 ```
 
-你的素材只會被讀取。模型在第一次用到時下載一次，下載時沒有進度條：見下面的
+模型在第一次用到時下載一次，下載時沒有進度條：見下面的
 [第一次執行會下載模型](#第一次執行會下載模型)。
 
-## 3. 路線 A：一條指令做混剪
+## 3. 路線 A：一行指令做混剪
 
 ```sh
 siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 ```
 
-它會跑六個步驟，每步印一個標題。以下摘自 33 段素材那次：
+把兩個路徑換成你自己的素材資料夾和歌曲。最省事的做法：先打 `siftcut go `（後面有一個空格），把資料夾從 Finder 拖進
+終端機視窗，再打 ` --music `，把歌曲檔拖進來，最後打 ` --length 60` 並按 Return。用拖的，路徑會自動寫好，有空格也沒關係。
+自己手打的話，有空格的路徑要用引號包起來，否則會出現 `error: too many arguments`。
+
+它會跑六個步驟，每一步顯示一個標題。以下摘自 33 段素材那次：
 
 ```text
 [1/6] Scanning the footage (unchanged clips are reused)
@@ -86,7 +103,9 @@ siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 preflight: pass (exit code 0): 23 segments from 17 files, every one bound.
 ```
 
-接著它會列出寫了哪些檔案、怎麼打開（見第 7 節）。這次從頭到尾花了 **4 分 20 秒**，寫出一支 60 秒的
+接著它會列出寫出的每個檔案（含完整路徑）以及打開的方法。想在 Finder 裡看到這些檔案：從其中一行複製 `export`
+資料夾的路徑，放在引號裡交給 `open`，例如 `open "/Users/you/siftcut-home/projects/trip-1a2b3c4d/export"`。
+先看 `preview.mp4`，再到[第 7 節](#7-在剪輯軟體裡打開)把時間線放進剪輯軟體。這次從頭到尾花了 **4 分 20 秒**，寫出一支 60 秒的
 `preview.mp4`（12 MB）。
 
 - `--aspect 9:16` 做直式（[第 10 節](#10-其他指令實際跑的結果)）；`--lang zh` 讓訊息用中文顯示（本頁沒有跑）。
@@ -115,11 +134,39 @@ Downloading the beat model (10 MB) to ~/siftcut-home/models ...
 
 英文語音（`base.en`）本頁沒有下載。下載完之後，SiftCut 可以離線執行。
 
-## 4. 路線 B：口播影片，一步一步來
+## 4. 路線 B：對著鏡頭說話的影片
 
-`siftcut go ~/Footage/talk` 會一次做完下面所有步驟，並在終端機裡問 brief 的問題（素材講中文時加 `-l zh`；
-`--lang zh` 只改變訊息的語言）。下面是同一件事拆開來做，
-腳本或 AI 代理也只能這樣做（那裡沒有人回答問題）。範例是四段素材，共 2 分 52 秒的中文口語。
+**最快的做法：一行指令。**影片裡講中文時加上 `-l zh`（`--lang zh` 是另一回事，它只改變訊息的語言）：
+
+```sh
+siftcut go ~/Footage/talk -l zh
+```
+
+它會先掃描，再問你這是哪一種影片，以及幾個相關的問題。輸入選項的編號後按 Return；有預設值的題目直接按 Return 就會
+採用預設值。以下摘自四段素材那次：
+
+```text
+[2/5] Edit brief
+Your footage: 4 clips, 2.9 min, speech 72%
+Pick a type [1]: 6
+Where / what this vlog is about (required)
+> Tokyo food and a small room
+Story shape (required)
+  1. The day/trip in order
+  2. Answering one question
+  3. Best moments first
+> 1
+[3/5] Transcribing (clips already transcribed are reused)
+[4/5] Rough cut
+  64 pieces, 143 s, 0 to check. Made by rules; to let your AI client direct instead, see docs/mcp.md.
+[5/5] Review page: go through the cut, then click Export timelines
+```
+
+最後它會在瀏覽器打開預覽確認頁（見 4.5）：在那裡檢查粗剪，再按 **Export timelines**。這個按鈕會寫出時間線，
+但不會產生 `preview.mp4`；頁面本身就是預覽。
+
+**完整的做法：同一件事拆成一步一步。**寫成腳本或交給 AI 工具執行時只能這樣做，因為沒有人在場回答問題。
+如果一行指令已經夠用，可以直接跳到[第 5 節](#5-export-裡有什麼)。範例是四段素材，共 2 分 52 秒的中文口語。
 
 ### 4.1 掃描
 
@@ -176,7 +223,7 @@ DJI_20250302135611_0153_D.MP4  (8 sentences, 0 NG)
 2 分 52 秒的語音花了 52 秒。預設是英文（不加 `--language`）。人名、品牌轉錯時，加上
 `--vocab "名稱一, 名稱二"` 再跑一次。
 
-### 4.4 出剪輯表
+### 4.4 產生剪輯表
 
 **用規則，不用 AI：**
 
@@ -184,14 +231,14 @@ DJI_20250302135611_0153_D.MP4  (8 sentences, 0 NG)
 siftcut plan ~/Footage/talk
 ```
 
-它會印出每一段保留的內容和理由，再印出每個保留或縮短的停頓，最後一行是：
+它會列出每一段保留的內容和理由，再列出每個保留或縮短的停頓，最後一行是：
 
 ```text
 64 segments, 143.1s, 0 to review (?). ~/siftcut-home/projects/talk-52af3776/cut_plan.json
 ```
 
-**讓你的 AI 用戶端當導演：**先把 SiftCut 註冊到用戶端（[第 8 節](#8-接上-ai-用戶端mcp)），再對它說：
-「用 siftcut 幫 /完整/路徑/Footage/talk 做一條粗剪。」它會讀 brief、每段素材的逐字稿和縮圖表，通過 SiftCut
+**讓你的 AI 工具當導演：**先把 SiftCut 註冊到你的 AI 工具（[第 8 節](#8-可略過接上-ai-工具mcp)），再對它說：
+「用 siftcut 幫 /完整/路徑/Footage/talk 做一支粗剪。」它會讀 brief、每段素材的逐字稿和縮圖表，通過 SiftCut
 的檢查後存成 `cut_plan.json`。它看得到什麼、能寫什麼，見 [mcp.md](mcp.md)。
 
 兩種做法的結果都是 `cut_plan.json`，一個純文字檔。手動改過之後，用 `siftcut plan ~/Footage/talk --check` 檢查：
@@ -201,7 +248,7 @@ preflight: pass (exit code 0): 64 segments from 4 files, every one bound.
 cut_plan.json: 64 segments, 143.1s.
 ```
 
-### 4.5 審片
+### 4.5 確認與微調
 
 ```sh
 siftcut review ~/Footage/talk
@@ -261,7 +308,7 @@ preflight: pass (exit code 0): 64 segments from 4 files, every one bound.
 | `timeline-markers.edl` | 給 Resolve 的標記（每一段為什麼在那裡）；Resolve 不讀 FCPXML 裡的標記 |
 | `rejects.*`、`rejects-markers.edl` | 所有被剔除的內容，另放一條時間線。沒有剔除任何東西時不會產生 |
 | `decisions.md` | 每段素材、每句話：保留或剔除、理由、位置。先看「Cut check」和「To review」 |
-| `subtitles.srt` | 口播粗剪的字幕 |
+| `subtitles.srt` | 談話影片的粗剪的字幕 |
 | `seams/` | 預覽裡每個剪接點的截圖 |
 | `preflight.json` | 檢查結果 |
 | `color-balance.ccc` / `.edl` | 混剪的色彩平衡（ASC CDL） |
@@ -270,7 +317,7 @@ preflight: pass (exit code 0): 64 segments from 4 files, every one bound.
 
 ## 6. 先讀 `decisions.md`
 
-上面那條口播粗剪的內容：
+上面那條談話影片的粗剪的內容：
 
 ```text
 Every cut was measured against the clip's audio, after rounding to frames. 40 cuts; silence before speech: smallest 0 ms, median 230 ms.
@@ -280,24 +327,30 @@ Every cut was measured against the clip's audio, after rounding to frames. 40 cu
 | 0:34.8 | DJI_20250302131425_0149_D.MP4 | end of a piece | cuts into sound (a word or breath) |
 ```
 
-先去聽這些時間點，再做別的。
+動手細剪之前，建議先跳到這些時間點聽一下。
 
 ## 7. 在剪輯軟體裡打開
 
-`export` 自己會印出這些步驟，並帶上你這條時間線的影格率：
+`export` 跑完時會顯示這些步驟，並帶上這條時間線的影格率：
 
-- **DaVinci Resolve：**用印出來的影格率（這裡是 25.000 fps）建新專案，File → Import → Timeline →
-  `timeline.fcpxml`。要加標記，在媒體池對時間線按右鍵：Timelines → Import → Timeline Markers from EDL →
-  `timeline-markers.edl`。在裝了 Resolve 的 Mac 上，`export` 還會在 Resolve 的選單裡加一個一鍵匯入：
-  Workspace → Scripts → **SiftCut import \<資料夾名\>-\<編號\>**（素材資料夾的名稱後面帶 8 位編號；見 [export.md](export.md)）。
+- **Mac 上的 DaVinci Resolve，一鍵匯入：**在 Resolve 裡選 Workspace → Scripts → **SiftCut import
+  \<資料夾名\>-\<編號\>**（素材資料夾的名稱後面帶 8 位編號）。它會建立新專案、匯入時間線，並加上標記和素材需要的 LUT。
+  已在免費版 Resolve（21.2.1）試過。它會先儲存你目前開著的專案；如果 Resolve 要你替專案命名而你按了取消，就不會匯入。
+  詳見 [export.md](export.md)。
+- **手動匯入 DaVinci Resolve**（Windows、Linux，或你比較習慣手動）：用終端機顯示的影格率（這裡是 25.000 fps）建新專案，
+  File → Import → Timeline → `timeline.fcpxml`。要加標記，在 Media Pool（媒體池）對時間線按右鍵：
+  Timelines → Import → Timeline Markers from EDL → `timeline-markers.edl`。
 - **Final Cut Pro：**File → Import → XML → `timeline.fcpxml`。
 - **Premiere Pro：**File → Import → `timeline.xml`。**還沒有在 Premiere 裡試過。**如果你試了，請回報結果：
   <https://github.com/ouyowu/siftcut/issues>，「Editor import report」。
 
-## 8. 接上 AI 用戶端（MCP）
+## 8. 可略過：接上 AI 工具（MCP）
 
-伺服器就是加上 `--mcp` 啟動的 SiftCut 本身，走 stdio。下面每條指令裡，把 `<repo>` 換成你的 `siftcut` 資料夾的
-完整路徑（`~` 不會被展開）。2026-12-27 這樣啟動時，它回報自己是 `siftcut` 和版本號、有 16 個工具，
+**整節都可以跳過。**前面的功能都不需要它。這一節是給已經在終端機裡使用 AI 工具（Claude Code、Codex CLI、Gemini CLI）、
+並且想讓它來挑鏡頭的人看的；這幾家公司的聊天網站做不到這件事。
+
+伺服器就是加上 `--mcp` 啟動的 SiftCut 本身。下面每條指令裡，把 `<repo>` 換成你的 `siftcut` 資料夾的完整路徑：
+在終端機裡 `cd` 進那個資料夾後輸入 `pwd` 就會顯示（要從 `/Users/…` 開始完整寫出，這裡不能用 `~` 簡寫）。2026-12-27 這樣啟動時，它回報自己是 `siftcut` 和版本號、有 16 個工具，
 `get_project` 也回傳了上面那個專案的 brief 和素材清單。
 
 **Claude Code**（用 2.1.358 試過）：
@@ -354,27 +407,29 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 重新啟動 Gemini CLI，輸入 `/mcp` 確認。寫本頁時，這條指令是在一個暫時資料夾裡用專案範圍跑的，上面就是它寫出的
 內容；`--scope user` 的寫法沒有實際跑，以免改到真正的設定。
 
-三個用戶端都只做到：註冊指令跑過，並用同一條啟動指令手動啟動伺服器、查詢過。**本頁沒有在任何一個用戶端裡
-從頭到尾導演一條粗剪。**更新 SiftCut 之後要重新連接伺服器（或重新啟動用戶端）：正在執行的伺服器還是舊的工具。
+這三款 AI 工具目前只驗證到：註冊指令可以執行，並用同一條啟動指令手動啟動伺服器、查詢過專案。**本頁還沒有在任何一款
+工具裡從頭到尾完成一支由 AI 導演的粗剪。**更新 SiftCut 之後要重新連接伺服器（或重新啟動 AI 工具）：正在執行的伺服器還是舊的工具。
 
-接下來：先跑 `siftcut scan`、`brief`、`transcribe`，再對用戶端說：「用 siftcut 幫 /完整/路徑/素材資料夾
-做一條粗剪。」
+接下來：先跑 `siftcut scan`、`brief`、`transcribe`，再對 AI 工具說：「用 siftcut 幫 /完整/路徑/素材資料夾
+做一支粗剪。」
 
 ## 9. 常見錯誤
 
 不是錯誤訊息、而是疑問的那一類（第一次執行像卡住、轉錄很慢、Resolve 裡的顏色、隱私）：
 [faq.zh-TW.md](faq.zh-TW.md)。
 
-下面這些都是寫本頁時故意弄出來的。
+以下的錯誤訊息都是寫本頁時實際遇到的。
 
 | 你看到 | 原因 | 怎麼辦 |
 |---|---|---|
-| `--preset is required when not running interactively (best match: explainer).` | 在沒有人能回答的地方（腳本、代理）跑了 `brief` | 加 `--preset <id>`；`siftcut presets` 會列出全部 |
+| `command not found: siftcut` | 這個視窗裡還沒有第 1 節第 4 步設定的 `siftcut` 指令 | 做第 4 步，或在 `siftcut` 資料夾裡改打 `pnpm siftcut …` |
+| `error: too many arguments for 'scan'. Expected 1 argument but got 4.`（`go` 也一樣） | 資料夾路徑裡有空格，而且沒有用引號包起來 | 把資料夾拖進終端機，或用引號把路徑包起來 |
+| `--preset is required when not running interactively (best match: explainer).` | 在沒辦法回答問題的環境（腳本、AI 工具）執行了 `brief` | 加 `--preset <id>`；`siftcut presets` 會列出全部 |
 | `missing subject: Where / what this vlog is about  (--set subject=...)` | 這個配方有必填欄位 | 照它寫的加 `--set`，每個欄位一次 |
 | `error: No edit_brief.json in …: run `siftcut brief` first.` | 還沒 `brief` 就跑 `plan` | 先跑 `brief` |
 | `error: …/cut_plan.json already exists and may have been edited by hand. Use --force to replace it (the old one is saved as cut_plan.backup.json).` | 已經有一份剪輯表；SiftCut 不會默默覆蓋它 | 留著它，或用 `plan --force` |
 | `verify stills: no preview.mp4 there yet` | 還沒匯出過就跑 `check` | `siftcut export --verify-stills` |
-| `warning [cut_check] 2 of 40 cuts may clip speech` | 有剪接點落在聲音上 | 去聽 `decisions.md` 裡「Cut check」列的時間點；在審片頁把那個停頓調長 |
+| `warning [cut_check] 2 of 40 cuts may clip speech` | 有剪接點落在聲音上 | 去聽 `decisions.md` 裡「Cut check」列的時間點；在預覽確認頁把那個停頓調長 |
 | `scan` 裡某段素材旁邊出現 `REJECT:misfire no-audio` | 不到一秒的誤觸錄影 | 不用處理：只是標記，沒有刪除，會放在 rejects 時間線上 |
 | 第一次執行像是卡住 | 正在下載模型，沒有進度顯示 | 等它；每個模型只會發生一次 |
 | Gemini：`Cannot modify settings in an untrusted workspace` | 在不信任的資料夾裡用了專案範圍 | 改用 `--scope user` |
@@ -383,10 +438,10 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 
 2026-12-27 在同樣的 33 段素材上跑的（接在第 3 節的混剪之後），版本是提交 `441eea0`。結束代碼全部是 0。
 
-| 指令 | 耗時 | 寫了什麼、印了什麼 |
+| 指令 | 耗時 | 產生的檔案和畫面上顯示的內容 |
 |---|---|---|
 | `siftcut montage ~/Footage/trip --length 30 --aspect 9:16 --force` | 17 秒（含下載 41 MB） | `11 shots from 8 clips (of 60 usable shots), 30.0 s`；原本的剪輯表另存成 `cut_plan.backup.json` |
-| `siftcut export ~/Footage/trip`（上面那條直式） | 15 秒 | 2160x3840 的時間線、`preflight: pass`、同樣的 13 個檔案、720x1280 的 `preview.mp4` |
+| `siftcut export ~/Footage/trip`（上面那條直式） | 15 秒 | 2160x3840 的時間線、`preflight: pass`、和第 3 節同一組檔案、720x1280 的 `preview.mp4` |
 | `siftcut find ~/Footage/trip "food on a table"` | 2 秒 | 十個時間點，最符合的排最前，格式是「分數　素材　時間」（例如 `0.297  DJI_20250301145421_0065_D  1:02.0`） |
 | `siftcut find ~/Footage/trip 美食`（標籤的中文名稱） | 1 秒 | 同樣格式的清單 |
 | `siftcut tag ~/Footage/phone`（三段 iPhone 素材） | 2 秒 | 每段一行（`IMG_1392  talking to camera, close-up`）、`content.json` |
@@ -397,9 +452,9 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 | `siftcut catalog ~/Footage/trip -l zh` | 87 秒（含下載 563 MB） | 同上，每段素材旁邊多了開頭說的話 |
 | `siftcut scan <資料夾> --fix-vfr` | 一段 6 秒的素材 2 秒 | 見下面 |
 
-**可變影格率。**掃描了 12 段真實的 iPhone 素材（1080x1920、60 fps）：沒有一段被標記，所以 `--fix-vfr` 在那裡
-沒有事可做，也沒有產生副本。它們的平均影格率和 60 有一點差距（59.98），但影格間隔不規則的比例不到 2 %，
-SiftCut 的判斷標準就是這條線。為了示範這個選項，改用儲存庫裡產生的測試素材，不是真實素材。不加選項時：
+**可變影格率（VFR）：**掃描了 12 段真實的 iPhone 素材（1080x1920、60 fps），沒有任何一段被標記，所以加了 `--fix-vfr`
+也沒有東西需要處理，沒有產生副本。它們的平均影格率和 60 有一點差距（59.98），但影格間隔不規則的比例不到 2 %，
+SiftCut 的判斷標準就是這條線。為了示範這個選項，改用專案內附的程式產生的測試素材，不是真實素材。不加選項時：
 
 ```text
   ✓ clip4_vfr.mp4                   5.93s   30.000fps  VFR!
@@ -409,17 +464,24 @@ warning [vfr] clip4_vfr.mp4: Variable frame rate (r_frame_rate 30 != avg_frame_r
 加上 `--fix-vfr` 之後，那一行會顯示 `vfr→proxy`，工作資料夾的 `proxies/` 裡會多一個固定影格率的副本
 （`clip4_vfr_cfr.mp4`）。原始檔不會被更動。
 
-**`catalog -l zh` 印出的話要自己核對。**有一段其實沒有人說話的素材，印出來是同一個詞重複了幾十次。
-那是 whisper 在雜音上編出來的字；目錄把它當成說過的話列了出來。
+**`catalog -l zh` 列出的文字要自己核對。**有一段其實沒有人說話的素材，列出來的是同一個詞重複了幾十次。
+那是 whisper 把背景雜音誤認成語音所產生的文字；目錄把它當成說過的話列了出來。
 
 ## 本頁沒有試過的事
+
+這一頁是怎麼寫出來的：每條指令都在 2026-12-27 於 Apple M5 Pro 上實際執行，素材是真實的 4K 旅行影片（33 段、8.8 GB、
+DJI、中文口語），版本是 `e3e66e4`（第 3 到 9 節）和 `441eea0`（第 10 節）；別名、`SIFTCUT_HOME` 那幾行、有空格的路徑和
+一行指令的談話影片，另外在 `7a026be` 重跑過。貼出的輸出就是指令顯示的內容，只把資料夾路徑縮寫成 `~/Footage/…` 和
+`~/siftcut-home/…`。測試時這台 Mac 同時在執行其他工作，所以實際耗時不會比這裡寫的更短；沒有在其他電腦上計時。
+
+沒有試過的：
 
 - 把匯出的時間線匯入 DaVinci Resolve、Final Cut Pro 或 Premiere Pro。兩個 FCPXML / XML 檔只確認過是格式正確的
   XML。哪些匯入過、什麼時候匯入的，見 README 的 [Status](../README.md#status) 表；Premiere 從來沒有試過。
 - Resolve 的一鍵匯入腳本（用 `SIFTCUT_RESOLVE=off` 關掉了，這樣不會在工作資料夾以外寫任何東西）。
 - 把兩支預覽從頭到尾看一遍、聽一遍。
-- 由 AI 用戶端從頭到尾導演一條粗剪。
-- 看直式的預覽：每個鏡頭的主體在 9:16 畫面裡擺得好不好，沒有檢查。
+- 由 AI 工具從頭到尾導演一支粗剪。
+- 直式預覽的構圖：沒有檢查每個鏡頭的主體在 9:16 畫面裡的位置是否合適。
 - 在真實的可變影格率素材上用 `--fix-vfr`（手邊的手機素材沒有一段被標記）。
 - 把 `organize.fcpxml` 匯入 Final Cut Pro，或在剪輯軟體裡套上色彩平衡的 LUT。
 - `--lang zh`、`--taiwan`、`--like`、`siftcut series`、`color apply`、`compare`、`takes`、有真實經驗規則時的 `lessons`。

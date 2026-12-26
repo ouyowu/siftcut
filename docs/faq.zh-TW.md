@@ -15,7 +15,7 @@ English: [faq.md](faq.md)
 - Linux：自行安裝 Node.js 20+、pnpm 和 ffmpeg。每次修改都會在這樣的環境（Ubuntu、x64、Node 20）上通過整套測試，
   但轉錄測試和真實標籤模型的測試會被略過。要處理語音，執行 `./scripts/install-whisper.sh`：它會從原始碼編譯
   whisper.cpp，執行前要先裝好 `cmake`、C++ 編譯器（`c++`）、`curl` 和 `tar`；少一個就會停下來並顯示
-  `Missing required tool: <tool>`。結束時它會印出 `whisper-cli` 放在哪裡：把那個資料夾加進 `PATH`，或把
+  `Missing required tool: <tool>`。結束時它會顯示 `whisper-cli` 放在哪裡：把那個資料夾加進 `PATH`，或把
   `SIFTCUT_WHISPER` 設成那個檔案，否則 `doctor` 仍會顯示 `MISSING`。**目前還沒有任何人在 Linux 上跑過這個腳本
   和轉錄**；如果你試了，請回報結果。
 - Windows：完全沒有試過。
@@ -43,7 +43,7 @@ English: [faq.md](faq.md)
 - 連不上、或連續 30 秒低於 1 kB/s 的下載會重試（三次），之後失敗並顯示 `Could not download …` 或
   `Could not load … (downloaded once from huggingface.co into …)`。網路恢復後再跑一次同一條指令。
 - 模型放在哪裡：`~/.cache/siftcut/models`；設了 `SIFTCUT_HOME` 時是 `$SIFTCUT_HOME/models`；也可以用
-  `SIFTCUT_MODELS_DIR` 指定資料夾。`siftcut doctor` 會印出目前使用的資料夾。
+  `SIFTCUT_MODELS_DIR` 指定資料夾。`siftcut doctor` 會顯示目前使用的資料夾。
 - 已經有 whisper 模型檔的話：`siftcut transcribe <資料夾> --model /path/to/ggml-model.bin`。
 
 ## 4. 轉錄很慢
@@ -83,7 +83,7 @@ English: [faq.md](faq.md)
 ## 7. 匯入 DaVinci Resolve 之後沒有標記
 
 Resolve 不讀 FCPXML 裡的標記。可以用上面的 **SiftCut import**（它會把標記加上去）；或是手動匯入之後，
-在媒體池對時間線按右鍵：Timelines → Import → Timeline Markers from EDL → `timeline-markers.edl`
+在 Media Pool（媒體池）對時間線按右鍵：Timelines → Import → Timeline Markers from EDL → `timeline-markers.edl`
 （rejects 時間線用 `rejects-markers.edl`）。每個理由在 `decisions.md` 裡也都有。
 
 ## 8. Premiere Pro
@@ -97,10 +97,10 @@ Resolve 不讀 FCPXML 裡的標記。可以用上面的 **SiftCut import**（它
 
 ## 9. 我的素材會被上傳到哪裡嗎？
 
-- 不會。掃描、轉錄、標籤、找節拍、調色和審片頁（`127.0.0.1`，只有這台電腦連得到）全部在本機執行。
+- 不會。掃描、轉錄、標籤、找節拍、調色和預覽確認頁（`127.0.0.1`，只有這台電腦連得到）全部在本機執行。
   唯一會用到網路的，是第一次下載模型。SiftCut 使用的 ONNX 執行環境有一個使用情況回報功能，
   每次載入模型之前都會先把它關掉，並有測試檢查這一點。
-- 使用可選的 AI 導演（MCP）時，你自己的 AI 用戶端會收到逐字稿、小張的縮圖表、檔名、拍攝時間和 brief，
+- 使用可選的 AI 導演（MCP）時，你自己的 AI 工具會收到逐字稿、小張的縮圖表、檔名、拍攝時間和 brief，
   並把這些送到它所使用的服務。跑過 `siftcut review` 之後，它還會拿到每段素材那個 540p 小副本的**路徑**；
-  能看影片的用戶端可能會打開它。你的原始檔永遠不會交給它。見 [mcp.md 的「Privacy」](mcp.md)。
-- 想要完全不送任何東西給 AI 服務，就不要用 MCP：口播用 `siftcut plan`，混剪用 `siftcut go --music`。
+  能看影片的 AI 工具可能會打開它。你的原始檔永遠不會交給它。見 [mcp.md 的「Privacy」](mcp.md)。
+- 想要完全不送任何東西給 AI 服務，就不要用 MCP：談話影片用 `siftcut plan`，混剪用 `siftcut go --music`。
