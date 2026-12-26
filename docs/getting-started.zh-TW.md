@@ -31,6 +31,11 @@ pnpm siftcut doctor
 在這個資料夾裡，每條指令都是 `pnpm siftcut …`。想在任何地方直接打 `siftcut …`（本頁後面都這樣寫），加一次別名
 即可，做法見 README 的 [Install](../README.md#install)。
 
+在 Linux 上，第一行要換成你自己的安裝方式：用系統的套件管理工具安裝 Node.js 20+、pnpm 和 ffmpeg；要處理語音時再執行
+`./scripts/install-whisper.sh`（需要先有 `cmake`、C++ 編譯器、`curl`、`tar`，編譯完要把 `whisper-cli` 加進 `PATH`
+或設定在 `SIFTCUT_WHISPER`）。本頁的內容沒有任何一項在 Linux 上跑過；自動測試在 Linux 上涵蓋了什麼，見 README 的
+[Status](../README.md#status)。
+
 ## 2. 檢查工具：`doctor`
 
 ```sh
@@ -418,4 +423,4 @@ warning [vfr] clip4_vfr.mp4: Variable frame rate (r_frame_rate 30 != avg_frame_r
 - 在真實的可變影格率素材上用 `--fix-vfr`（手邊的手機素材沒有一段被標記）。
 - 把 `organize.fcpxml` 匯入 Final Cut Pro，或在剪輯軟體裡套上色彩平衡的 LUT。
 - `--lang zh`、`--taiwan`、`--like`、`siftcut series`、`color apply`、`compare`、`takes`、有真實經驗規則時的 `lessons`。
-- 英文語音、Linux、Windows、沒裝工具的 Mac（Homebrew、ffmpeg、whisper.cpp 是事先裝好的；模型則是從零開始下載的）。
+- 英文語音、Linux 或 Windows 上的任何一步、沒裝工具的 Mac（Homebrew、ffmpeg、whisper.cpp 是事先裝好的；模型則是從零開始下載的）。

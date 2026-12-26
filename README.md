@@ -20,7 +20,13 @@ pnpm siftcut doctor
 ```
 
 `doctor` checks the tools and shows where files go. pnpm warns about ignored build scripts: leave them, SiftCut runs
-without. On Linux, install Node.js 20+, pnpm and ffmpeg your own way; `./scripts/install-whisper.sh` builds whisper.cpp.
+without.
+
+**On Linux**, install Node.js 20+, pnpm and ffmpeg your own way; that much is what the automated tests run on (see
+[Status](#status)). Speech also needs whisper.cpp: `./scripts/install-whisper.sh` builds it from source. Have `cmake`,
+a C++ compiler, `curl` and `tar` installed first (it stops with `Missing required tool: …` otherwise), and afterwards
+put the `whisper-cli` it built on your `PATH` or name it in `SIFTCUT_WHISPER`; the script prints the line to use.
+**Nobody has run that script, or transcribed anything, on Linux yet.**
 
 Inside this folder every command is `pnpm siftcut …`. To type just `siftcut …` from anywhere, as the rest of this page
 does, run this once, still in the folder (zsh, the Mac's default; for bash use `~/.bashrc`):
@@ -91,7 +97,13 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 | Premiere Pro, CDL | | not yet imported into those (the Premiere XML and the OTIO do import into Resolve). Paths with Chinese, spaces, `&`, `%`, `<>`, `#`, `'` are written correctly in every format (checked, not imported) |
 | Markers (why each piece is there) | the Japan montage, Resolve 21 | not read from FCPXML; the import script (Mac) or `timeline-markers.edl` brings all of them, in their colours, with notes |
 
-Speech: English and Mandarin (other whisper languages untested). macOS is the main platform; Linux works.
+Speech: English and Mandarin (other whisper languages untested). macOS is the main platform.
+
+**Linux:** the test suite passes there on every change (GitHub's Ubuntu runner, x64, Node 20, with only ffmpeg
+installed), but with the five transcription tests and the one test of the real tagging model skipped, because
+whisper.cpp and that model are not on the runner. So scanning, planning, montage and export are exercised on Linux by
+the tests; **speech transcription, the real tagging model and a whole cut of real footage have not been run on Linux.**
+Not tried at all: Linux on ARM, Node versions other than 20 in the tests, Windows.
 
 ## Models, files and privacy
 

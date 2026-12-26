@@ -24,8 +24,12 @@ pnpm install
 pnpm siftcut doctor
 ```
 
-`doctor` 會檢查工具，並顯示檔案寫到哪裡。pnpm 會警告有建置腳本被略過：不用理它。Linux 請自行安裝 Node.js 20+、
-pnpm 和 ffmpeg；`./scripts/install-whisper.sh` 會編譯 whisper.cpp。
+`doctor` 會檢查工具，並顯示檔案寫到哪裡。pnpm 會警告有建置腳本被略過：不用理它。
+
+**Linux：**請自行安裝 Node.js 20+、pnpm 和 ffmpeg；自動測試就是在這樣的環境上跑的（見下方「目前狀態」）。要處理語音還需要
+whisper.cpp：`./scripts/install-whisper.sh` 會從原始碼編譯它。執行前要先裝好 `cmake`、C++ 編譯器、`curl` 和 `tar`
+（少一個就會停下來並顯示 `Missing required tool: …`）；編譯完之後，要把它產生的 `whisper-cli` 加進 `PATH`，
+或設定在 `SIFTCUT_WHISPER`，腳本會印出該用的那一行。**目前還沒有人在 Linux 上跑過這個腳本，也沒有在 Linux 上轉錄過任何東西。**
 
 在這個資料夾裡，每條指令都是 `pnpm siftcut …`。想在任何地方直接打 `siftcut …`，設定別名的方法見英文版
 [Install](README.md#install)。
@@ -67,7 +71,12 @@ siftcut go ~/Footage/tripod-video
 | Premiere Pro、CDL | | **還沒有匯入過**（Premiere 用的 XML 和 OTIO 可以匯入 Resolve）。含中文、空格、`&`、`%`、`<>`、`#`、`'` 的路徑在每種格式裡都寫得正確（檢查過檔案，沒有匯入） |
 | 標記（每一段為什麼在那裡） | 日本混剪，Resolve 21 | Resolve 不讀 FCPXML 裡的標記；用匯入腳本（Mac）或 `timeline-markers.edl` 可以全部帶進去，含顏色和備註 |
 
-語音：英文和中文（whisper 的其他語言沒試過）。主要平台是 macOS；Linux 可以用。
+語音：英文和中文（whisper 的其他語言沒試過）。主要平台是 macOS。
+
+**Linux：**每次修改都會在 Linux 上通過整套測試（GitHub 的 Ubuntu 執行環境、x64、Node 20，只另外安裝 ffmpeg），
+但其中 5 條轉錄測試和 1 條真實標籤模型的測試會被略過，因為執行環境裡沒有 whisper.cpp 和那個模型。
+也就是說，掃描、出剪輯表、混剪和匯出在 Linux 上有測試跑過；**語音轉錄、真實的標籤模型，以及用真實素材完整剪一條，
+都還沒有在 Linux 上跑過。**完全沒試過的：ARM 的 Linux、測試裡 Node 20 以外的版本、Windows。
 
 ## 接上 AI 用戶端
 

@@ -33,6 +33,11 @@ SiftCut runs without them.
 Inside the folder every command is `pnpm siftcut …`. To type just `siftcut …` from anywhere, as the rest of this page
 does, add an alias once (see the README's [Install](../README.md#install)).
 
+On Linux the first line is yours to replace: Node.js 20+, pnpm and ffmpeg from your own package manager, and for
+speech `./scripts/install-whisper.sh` (it needs `cmake`, a C++ compiler, `curl` and `tar`, and afterwards
+`whisper-cli` on your `PATH` or in `SIFTCUT_WHISPER`). Nothing on this page was run on Linux; what the automated tests
+cover there is in the README's [Status](../README.md#status).
+
 ## 2. Check the tools: `doctor`
 
 ```sh
@@ -428,5 +433,5 @@ times. That is whisper inventing words over noise; the catalogue showed it as sa
 - `--fix-vfr` on real variable-frame-rate footage (none of the phone clips at hand was flagged).
 - Importing `organize.fcpxml` into Final Cut Pro, or putting the balance LUTs on in an editor.
 - `--lang zh`, `--taiwan`, `--like`, `siftcut series`, `color apply`, `compare`, `takes`, `lessons` with real lessons.
-- English speech, Linux, Windows, a Mac without the tools (Homebrew, ffmpeg and whisper.cpp were already installed;
+- English speech, anything on Linux or Windows, a Mac without the tools (Homebrew, ffmpeg and whisper.cpp were already installed;
   the model downloads were tried from nothing).
