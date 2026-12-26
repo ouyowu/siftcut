@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>From an AI assistant to a DaVinci Resolve timeline | SiftCut</title>
-<meta name="description" content="Let your own AI client choose the shots while SiftCut works out the cut points, then open the FCPXML in DaVinci Resolve with its markers.">
+<title>DaVinci Resolve rough cut with Claude Code and MCP | SiftCut</title>
+<meta name="description" content="Connect Claude Code to SiftCut over MCP: the AI chooses the shots, SiftCut works out the cut points, and the rough cut opens in DaVinci Resolve as FCPXML.">
 <link rel="canonical" href="https://www.siftcut.app/guides/resolve-fcpxml-ai-rough-cut/">
 <meta property="og:type" content="article">
-<meta property="og:title" content="From an AI assistant to a DaVinci Resolve timeline">
-<meta property="og:description" content="Let your own AI client choose the shots while SiftCut works out the cut points, then open the FCPXML in DaVinci Resolve with its markers.">
+<meta property="og:title" content="DaVinci Resolve rough cut with Claude Code and MCP">
+<meta property="og:description" content="Connect Claude Code to SiftCut over MCP: the AI chooses the shots, SiftCut works out the cut points, and the rough cut opens in DaVinci Resolve as FCPXML.">
 <meta property="og:url" content="https://www.siftcut.app/guides/resolve-fcpxml-ai-rough-cut/">
 <meta property="og:image" content="https://www.siftcut.app/assets/og-en.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#232527">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "From an AI assistant to a timeline in DaVinci Resolve", "description": "Let your own AI client choose the shots while SiftCut works out the cut points, then open the FCPXML in DaVinci Resolve with its markers.", "datePublished": "2026-12-27", "dateModified": "2026-12-27", "inLanguage": "en", "author": {"@type": "Organization", "name": "SiftCut", "url": "https://www.siftcut.app/"}, "publisher": {"@type": "Organization", "name": "SiftCut", "url": "https://www.siftcut.app/"}, "mainEntityOfPage": "https://www.siftcut.app/guides/resolve-fcpxml-ai-rough-cut/", "image": "https://www.siftcut.app/assets/og-en.jpg"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "A rough cut for DaVinci Resolve, directed from Claude Code over MCP", "description": "Connect Claude Code to SiftCut over MCP: the AI chooses the shots, SiftCut works out the cut points, and the rough cut opens in DaVinci Resolve as FCPXML.", "datePublished": "2026-12-27", "dateModified": "2026-12-27", "inLanguage": "en", "author": {"@type": "Organization", "name": "SiftCut", "url": "https://www.siftcut.app/"}, "publisher": {"@type": "Organization", "name": "SiftCut", "url": "https://www.siftcut.app/"}, "mainEntityOfPage": "https://www.siftcut.app/guides/resolve-fcpxml-ai-rough-cut/", "image": "https://www.siftcut.app/assets/og-en.jpg"}</script>
 <style>
 :root{--bg:#232527;--well:#191b1c;--line:#3d4145;--ink:#f1f2f2;--mid:#b9bdc0;--dim:#9a9fa3;
 --sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,sans-serif}
@@ -51,18 +51,18 @@ table{min-width:760px}
 <body>
 <header><a class="logo" href="/">SiftCut</a><nav><a href="/">Back to SiftCut</a> &nbsp; <a href="/compare/">Compare</a></nav></header>
 <main>
-<h1>From an AI assistant to a timeline in DaVinci Resolve.</h1>
+<h1>A rough cut for DaVinci Resolve, directed from Claude Code over MCP.</h1>
 <p class="lede">An AI assistant can decide what stays in a cut and in which order. It should not be trusted with frame arithmetic. SiftCut splits the job that way: your own AI client is the director, and SiftCut works out the cut points, checks the choices and writes a timeline that opens in DaVinci Resolve.</p>
 
 <h2>Who does what.</h2>
-<p>SiftCut never calls a model itself. You connect an AI client you already use, over MCP. The README gives the line for Claude Code, and says Codex CLI, Gemini CLI and Antigravity work too.</p>
+<p>SiftCut never calls a model itself. You connect an AI client you already use, over MCP. The steps below are for Claude Code. Codex CLI and Gemini CLI have been registered and started with SiftCut, but no whole cut has been directed from either yet; the steps for Antigravity come from its documentation and have not been tried. All four are in <a href="https://github.com/ouyowu/siftcut/blob/main/docs/mcp.md">the MCP doc</a>.</p>
 <ul>
 <li><b>The AI client</b> reads each clip's transcript and contact sheet, writes a summary and shot tags per clip, and chooses what stays, in which order, and why.</li>
 <li><b>SiftCut</b> measures the footage, places the cuts on measured pauses and never inside a word, checks the plan before saving it, and exports the timelines.</li>
 </ul>
 <p>The result is <code>cut_plan.json</code>, a plain file you can also edit by hand.</p>
 
-<h2>The steps.</h2>
+<h2>Set it up: install, register in Claude Code, export.</h2>
 <pre>brew install node ffmpeg whisper-cpp
 npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.4/siftcut-0.1.4.tgz
 siftcut doctor</pre>
@@ -72,20 +72,21 @@ siftcut doctor</pre>
 siftcut brief ~/Footage/tripod-video
 siftcut transcribe ~/Footage/tripod-video
 claude mcp add --scope user siftcut -- siftcut --mcp</pre>
+<p>For Mandarin speech, add <code>--language zh</code> to the <code>transcribe</code> line. The last line is for the package installed above; the form for a source install is in the MCP doc. Restart Claude Code and type <code>/mcp</code> to see that it is connected.</p>
 <p>Then ask it, in plain words: <i>"Use SiftCut to make a rough cut of ~/Footage/tripod-video."</i> Later you can ask for small changes, such as <i>"use the second take of the opening"</i> or <i>"keep that pause longer"</i>, without cutting everything again.</p>
 <pre>siftcut export ~/Footage/tripod-video</pre>
 <p><code>export</code> ends with exit code 0 when every piece is bound to a file and a valid range, 2 for a draft with open gaps (listed in <code>preflight.json</code>), and 1 when the cut cannot be exported.</p>
 
 <h2>What the AI sees.</h2>
-<p>Transcripts and contact-sheet images, which are small grids of stills. Never your original files. A client that can watch video may also open the small review copies. With a hosted model, all of that goes to its provider.</p>
+<p>Transcripts, contact-sheet images (small grids of stills), file names, recording times and your brief. Never your original files. After <code>siftcut review</code> has run, the client also gets the path of each clip's small review copy; one that can watch video may open it, and Claude Code does not open video. With a hosted model, all of that goes to its provider.</p>
 <p>To keep everything on your computer, leave the AI out: <code>siftcut plan</code> makes the cut by rules.</p>
 
-<h2>Into Resolve.</h2>
+<h2>Import the FCPXML and its markers into DaVinci Resolve.</h2>
 <ul>
-<li><b>On a Mac:</b> Workspace → Scripts → <b>SiftCut import</b>, followed by the footage folder's name. One click makes a new project with the timeline, its markers and the LUTs your log and HDR clips need. It saves the project you have open first.</li>
+<li><b>On a Mac:</b> Workspace → Scripts → <b>SiftCut import</b>, followed by the footage folder's name and an 8-character id. One click makes a new project with the timeline, its markers and the LUTs your log and HDR clips need. It saves the project you have open first. Tried in the free version of Resolve 21 with HLG clips; not tried with log footage or in the App Store version.</li>
 <li><b>Anywhere else, or by hand:</b> create a project with the frame rate <code>export</code> prints, then File → Import → Timeline → <code>timeline.fcpxml</code>.</li>
 <li><b>Markers:</b> Resolve reads none from FCPXML. Right-click the timeline in the Media Pool, then Timelines → Import → Timeline Markers from EDL → <code>timeline-markers.edl</code>. Each marker says why that piece is there.</li>
-<li><b>What was left out:</b> import <code>rejects.fcpxml</code> the same way. It is a separate timeline with the reason for every piece.</li>
+<li><b>What was left out:</b> the one-click import leaves it out. Import <code>rejects.fcpxml</code> by hand, then <code>rejects-markers.edl</code> the same way as the markers above; without it Resolve shows the pieces but not why each was dropped.</li>
 </ul>
 
 <h2>Other ways to a rough cut in Resolve.</h2>
@@ -95,10 +96,15 @@ claude mcp add --scope user siftcut -- siftcut --mcp</pre>
 <ul>
 <li><b>Tried:</b> two 10-minute episodes of a talking vlog with B-roll, a teaser and a music bed, directed by an AI client, imported into Resolve with clips, B-roll, titles and fades.</li>
 <li><b>Experimental:</b> choosing between takes of the same line. It has not been tried on real retakes.</li>
-<li><b>Not tried:</b> importing the colour-balance CDL into Resolve; Premiere Pro; Windows.</li>
+<li><b>Not tried:</b> a whole cut directed from Codex CLI, Gemini CLI or Antigravity; importing the colour-balance CDL into Resolve; Premiere Pro; Windows; speech on Linux.</li>
 <li><b>Speech:</b> English and Mandarin so far.</li>
-<li><b>No app.</b> You need a terminal, and an AI client that can use MCP.</li>
+<li><b>No app.</b> You need a terminal, and for this way of working an AI client that can use MCP.</li>
 </ul>
+
+<h2>Questions.</h2>
+<p><b>Can I do this without an AI client?</b> Yes. <code>siftcut plan</code> makes the cut by rules, and everything after it is the same.</p>
+<p><b>Does the import script work in the free version of Resolve?</b> It was tried there, in 21.2.1 on a Mac.</p>
+<p><b>Why are there no markers after I import the FCPXML?</b> Resolve reads none from FCPXML. Import <code>timeline-markers.edl</code> as described above, or use the one-click import on a Mac.</p>
 
 <h2>More.</h2>
 <p class="more"><a href="/compare/gling-eddie-ai-alternative/">Gling and Eddie AI</a> · <a href="/guides/travel-footage-to-music/">Travel footage to music</a> · <a href="/compare/">How SiftCut compares with eleven other tools</a> · <a href="/">Home</a></p>

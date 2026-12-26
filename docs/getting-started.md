@@ -552,7 +552,7 @@ How the page was made: every command was run on 2026-12-27 on an Apple M5 Pro, o
 8.8 GB, DJI, Mandarin speech), at commit `e3e66e4` (sections 3 to 9) and `441eea0` (section 10); the alias, the
 `SIFTCUT_HOME` lines, the path with spaces and the one-command talking video were run again at `7a026be`. The output
 shown is what the command printed, with folder paths shortened to `~/Footage/…` and `~/siftcut-home/…`. The Mac was
-busy with other work, so no run would be faster than the times given; nothing was timed on another machine.
+busy with other work, so on an idle Mac no run should take longer than the times given; nothing was timed on another machine.
 
 Not tried:
 

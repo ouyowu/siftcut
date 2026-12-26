@@ -1,6 +1,6 @@
 # 快速上手：從零到第一支粗剪
 
-兩條路線，最後都會得到一條可以在剪輯軟體裡打開的時間線：
+兩條路線，最後都會得到一條可以在剪輯軟體裡打開的時間軸：
 
 - **配樂混剪**（第 1–3 節，接著看第 7 節）：一行指令。聲音是那首歌，素材自己的聲音不會放進去。沒用過終端機的人請從這裡開始。
 - **對著鏡頭說話的影片**（第 4 節）：一行指令，過程中會問你幾個問題；也可以拆成一步一步做。想把你對著鏡頭講的話留在片子裡，就走這一條。
@@ -142,12 +142,12 @@ preflight: draft (exit code 2): 1 gap open in cut_plan.json; nothing was made up
 [short_of_target] Draft written (exit code 2). The cut is 5.5 s, shorter than the 60 s target.
 ```
 
-時間軸和 `preview.mp4` 照樣會寫好，檔案清單也照常列出。這裡的「gap」指的是結尾少掉的長度，不是時間線中間有空洞：時間線只是比較短。指令會以結束代碼 2 收尾；用 `pnpm siftcut` 執行時，最後一行是
-`ELIFECYCLE Command failed with exit code 2.`。這不是壞掉：先看預覽，再加素材，或把 `--length` 改短。
+時間軸和 `preview.mp4` 照樣會寫好，檔案清單也照常列出。這裡的「gap」指的是結尾少掉的長度，不是時間軸中間有空洞：時間軸只是比較短。指令會以結束代碼 2 收尾；用 `pnpm siftcut` 執行時，最後一行是
+`ELIFECYCLE Command failed with exit code 2.`。這不是程式出錯：先看預覽，再加素材，或把 `--length` 改短。
 
 接著它會列出寫出的每個檔案（含完整路徑）以及打開的方法。想在 Finder 裡看到這些檔案：從其中一行複製 `export`
 資料夾的路徑，放在引號裡交給 `open`，例如 `open "/Users/you/siftcut-home/projects/trip-1a2b3c4d/export"`。
-先看 `preview.mp4`，再到[第 7 節](#7-在剪輯軟體裡打開)把時間線放進剪輯軟體。同一條指令在 0.1.1 上計時，從頭到尾花了 **4 分 20 秒**（上面的輸出來自 0.1.3，那一次沒有計時），寫出一支 60 秒的
+先看 `preview.mp4`，再到[第 7 節](#7-在剪輯軟體裡打開)把時間軸放進剪輯軟體。同一條指令在 0.1.1 上計時，從頭到尾花了 **4 分 20 秒**（上面的輸出來自 0.1.3，那一次沒有計時），寫出一支 60 秒的
 `preview.mp4`（12 MB）。
 
 - `--aspect 9:16` 做直式（[第 10 節](#10-其他指令實際跑的結果)）；`--lang zh` 讓訊息用中文顯示（本頁沒有跑）。
@@ -204,7 +204,7 @@ Story shape (required)
 [5/5] Review page: go through the cut, then click Export timelines
 ```
 
-最後它會在瀏覽器打開預覽確認頁（見 4.5）：在那裡檢查粗剪，再按 **Export timelines**。這個按鈕會寫出時間線，
+最後它會在瀏覽器打開預覽確認頁（見 4.5）：在那裡檢查粗剪，再按 **Export timelines**。這個按鈕會寫出時間軸，
 但不會產生 `preview.mp4`；頁面本身就是預覽。第一次打開前，它會先替素材做一份給瀏覽器用的小檔，素材多的話要等一陣子。
 頁面開著的時候，終端機不能輸入新指令：匯出完之後，回到終端機按 Ctrl+C 把它停掉。
 
@@ -229,7 +229,7 @@ manifest: ~/siftcut-home/projects/talk-52af3776/manifest.json
 
 四段素材花了 33 秒。手機拍的可變影格率素材，加上 `--fix-vfr`。
 
-### 4.2 Brief（剪輯配方）
+### 4.2 剪輯簡報（Brief）
 
 `siftcut presets` 會列出剪輯配方（explainer、commentary、review、interview、short-clip、narrated-vlog、
 event-recap、selects）。在終端機裡，`siftcut brief ~/Footage/talk` 會問你選哪個，再問幾個問題。不在終端機裡時，
@@ -304,12 +304,12 @@ Review page: http://127.0.0.1:4600/  (Ctrl+C to stop; every change is already sa
 ```
 
 頁面會在瀏覽器打開：每一句依剪輯順序排列，可以保留、剔除、換另一次錄的、把停頓調短或調長、復原，還有
-**Export timelines**（匯出時間線）。只有你自己的電腦連得到這個頁面。加 `--no-open` 不自動開瀏覽器，
+**Export timelines**（匯出時間軸）。只有你自己的電腦連得到這個頁面。加 `--no-open` 不自動開瀏覽器，
 `--port` 換連接埠。每個按鈕的作用見 [review.md](review.md)。
 
 ### 4.6 先檢查，再匯出
 
-`check` 只檢查剪輯表，不寫時間線：
+`check` 只檢查剪輯表，不寫時間軸：
 
 ```sh
 siftcut check ~/Footage/talk
@@ -348,19 +348,19 @@ preflight: pass (exit code 0): 64 segments from 4 files, every one bound.
 | `timeline.fcpxml` | DaVinci Resolve 和 Final Cut Pro |
 | `timeline.xml` | Premiere Pro |
 | `timeline.otio` | OpenTimelineIO；FCPXML 在 Resolve 裡有問題時才用 |
-| `timeline-markers.edl` | 給 Resolve 的標記（每一段為什麼在那裡）；Resolve 不讀 FCPXML 裡的標記 |
-| `rejects.*`、`rejects-markers.edl` | 所有被剔除的內容，另放一條時間線。沒有剔除任何東西時不會產生 |
+| `timeline-markers.edl` | 給 Resolve 的標記（每一段入選的原因）；Resolve 不讀 FCPXML 裡的標記 |
+| `rejects.*`、`rejects-markers.edl` | 所有被剔除的內容，另放一條時間軸。沒有剔除任何東西時不會產生 |
 | `decisions.md` | 每段素材、每句話：保留或剔除、理由、位置。先看「Cut check」和「To review」 |
-| `subtitles.srt` | 談話影片的粗剪的字幕 |
+| `subtitles.srt` | 談話影片粗剪的字幕 |
 | `seams/` | 預覽裡每個剪接點的截圖 |
 | `preflight.json` | 檢查結果 |
 | `color-balance.ccc` / `.edl` | 混剪的色彩平衡（ASC CDL） |
 
-詳細說明在 [export.md](export.md)。時間線指向你的原始檔；除了預覽之外，不會重新編碼任何東西。
+詳細說明在 [export.md](export.md)。時間軸指向你的原始檔；除了預覽之外，不會重新編碼任何東西。
 
 ## 6. 先讀 `decisions.md`
 
-上面那條談話影片的粗剪的內容：
+上面那條談話影片粗剪的內容：
 
 ```text
 Every cut was measured against the clip's audio, after rounding to frames. 40 cuts; silence before speech: smallest 0 ms, median 230 ms.
@@ -374,17 +374,17 @@ Every cut was measured against the clip's audio, after rounding to frames. 40 cu
 
 ## 7. 在剪輯軟體裡打開
 
-`export` 跑完時會顯示這些步驟，並帶上這條時間線的影格率：
+`export` 跑完時會顯示這些步驟，並帶上這條時間軸的影格率：
 
-時間線指向的是你的原始檔，所以素材要留在原來的位置（外接硬碟也要接著），否則剪輯軟體會顯示素材離線。
+時間軸指向的是你的原始檔，所以素材要留在原來的位置（外接硬碟也要接著），否則剪輯軟體會顯示素材離線。
 
 - **Mac 上的 DaVinci Resolve，一鍵匯入：**在 Resolve 裡選 Workspace → Scripts → **SiftCut import
-  \<資料夾名\>-\<編號\>**（素材資料夾的名稱後面帶 8 位編號）。它會建立新專案、匯入時間線，並加上標記和素材需要的 LUT。
+  \<資料夾名\>-\<編號\>**（素材資料夾的名稱後面帶 8 位編號）。它會建立新專案、匯入時間軸，並加上標記和素材需要的 LUT。
   已在免費版 Resolve（21.2.1）試過。它會先儲存你目前開著的專案；如果 Resolve 要你替專案命名而你按了取消，就不會匯入。
-  詳見 [export.md](export.md)。rejects 時間線不在這一鍵裡：需要時再手動匯入 `rejects.fcpxml`。
+  詳見 [export.md](export.md)。rejects 時間軸不在這一鍵裡：需要時再手動匯入 `rejects.fcpxml`。
   匯入後 HLG 或 Log 素材看起來過曝或偏灰，見[常見問題第 6 題](faq.zh-TW.md)。
 - **手動匯入 DaVinci Resolve**（Windows、Linux，或你比較習慣手動）：用終端機顯示的影格率（這裡是 25.000 fps）建新專案，
-  File → Import → Timeline → `timeline.fcpxml`。要加標記，在 Media Pool（媒體池）對時間線按右鍵：
+  File → Import → Timeline → `timeline.fcpxml`。要加標記，在 Media Pool（媒體池）對時間軸按右鍵：
   Timelines → Import → Timeline Markers from EDL → `timeline-markers.edl`。
 - **Final Cut Pro：**File → Import → XML → `timeline.fcpxml`。
 - **Premiere Pro：**File → Import → `timeline.xml`。**還沒有在 Premiere 裡試過。**如果你試了，請回報結果：
@@ -453,7 +453,7 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 }
 ```
 
-重新啟動 Gemini CLI，輸入 `/mcp` 確認。寫本頁時，這條指令是在一個暫時資料夾裡用專案範圍跑的，上面就是它寫出的
+重新啟動 Gemini CLI，輸入 `/mcp` 確認。寫本頁時，這條指令是在一個暫存資料夾裡用專案範圍跑的，上面就是它寫出的
 內容；`--scope user` 的寫法沒有實際跑，以免改到真正的設定。
 
 這三款 AI 工具目前只驗證到：註冊指令可以執行，並用同一條啟動指令手動啟動伺服器、查詢過專案。**本頁還沒有在任何一款
@@ -467,7 +467,7 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 不是錯誤訊息、而是疑問的那一類（第一次執行像卡住、轉錄很慢、Resolve 裡的顏色、隱私）：
 [faq.zh-TW.md](faq.zh-TW.md)。
 
-以下的錯誤訊息都是寫本頁時實際遇到的。
+以下的錯誤訊息都是寫本頁時刻意觸發出來的。
 
 | 你看到 | 原因 | 怎麼辦 |
 |---|---|---|
@@ -479,7 +479,7 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 | `error: …/cut_plan.json already exists. Your cut is unchanged. To replace it, run siftcut plan "…/manifest.json" --force (backs up the current cut to cut_plan.backup.json).` | 已經有一份剪輯表；SiftCut 不會默默覆蓋它 | 留著它，或用 `plan --force` |
 | `verify stills: no preview.mp4 there yet` | 還沒匯出過就跑 `check` | `siftcut export --verify-stills` |
 | `warning [cut_check] 2 of 40 cuts may clip speech` | 有剪接點落在聲音上 | 去聽 `decisions.md` 裡「Cut check」列的時間點；在預覽確認頁把那個停頓調長 |
-| `scan` 裡某段素材旁邊出現 `REJECT:misfire no-audio` | 不到一秒的誤觸錄影 | 不用處理：只是標記，沒有刪除，會放在 rejects 時間線上 |
+| `scan` 裡某段素材旁邊出現 `REJECT:misfire no-audio` | 不到一秒的誤觸錄影 | 不用處理：只是標記，沒有刪除，會放在 rejects 時間軸上 |
 | 第一次執行像是卡住 | 正在下載模型，沒有進度顯示 | 等它；每個模型只會發生一次 |
 | Gemini：`Cannot modify settings in an untrusted workspace` | 在不信任的資料夾裡用了專案範圍 | 改用 `--scope user` |
 
@@ -490,7 +490,7 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 | 指令 | 耗時 | 產生的檔案和畫面上顯示的內容 |
 |---|---|---|
 | `siftcut montage ~/Footage/trip --length 30 --aspect 9:16 --force` | 17 秒（含下載 41 MB） | `11 shots from 8 clips (of 60 usable shots), 30.0 s`；原本的剪輯表另存成 `cut_plan.backup.json` |
-| `siftcut export ~/Footage/trip`（上面那條直式） | 15 秒 | 2160x3840 的時間線、`preflight: pass`、和第 3 節同一組檔案、720x1280 的 `preview.mp4` |
+| `siftcut export ~/Footage/trip`（上面那條直式） | 15 秒 | 2160x3840 的時間軸、`preflight: pass`、和第 3 節同一組檔案、720x1280 的 `preview.mp4` |
 | `siftcut find ~/Footage/trip "food on a table"` | 2 秒 | 十個時間點，最符合的排最前，格式是「分數　素材　時間」（例如 `0.297  DJI_20250301145421_0065_D  1:02.0`） |
 | `siftcut find ~/Footage/trip 美食`（標籤的中文名稱） | 1 秒 | 同樣格式的清單 |
 | `siftcut tag ~/Footage/phone`（三段 iPhone 素材） | 2 秒 | 每段一行（`IMG_1392  talking to camera, close-up`）、`content.json` |
@@ -502,7 +502,7 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 | `siftcut scan <資料夾> --fix-vfr` | 一段 6 秒的素材 2 秒 | 見下面 |
 
 **可變影格率（VFR）：**掃描了 12 段真實的 iPhone 素材（1080x1920、60 fps），沒有任何一段被標記，所以加了 `--fix-vfr`
-也沒有東西需要處理，沒有產生副本。它們的平均影格率和 60 有一點差距（59.98），但影格間隔不規則的比例不到 2 %，
+也沒有東西需要處理，沒有產生副本。它們的平均影格率和 60 有一點差距（59.98），但影格間隔不規則的比例不到 2%，
 SiftCut 的判斷標準就是這條線。為了示範這個選項，改用專案內附的程式產生的測試素材，不是真實素材。不加選項時：
 
 ```text
@@ -521,11 +521,11 @@ warning [vfr] clip4_vfr.mp4: Variable frame rate (r_frame_rate 30 != avg_frame_r
 這一頁是怎麼寫出來的：每條指令都在 2026-12-27 於 Apple M5 Pro 上實際執行，素材是真實的 4K 旅行影片（33 段、8.8 GB、
 DJI、中文口語），版本是 `e3e66e4`（第 3 到 9 節）和 `441eea0`（第 10 節）；別名、`SIFTCUT_HOME` 那幾行、有空格的路徑和
 一行指令的談話影片，另外在 `7a026be` 重跑過。貼出的輸出就是指令顯示的內容，只把資料夾路徑縮寫成 `~/Footage/…` 和
-`~/siftcut-home/…`。測試時這台 Mac 同時在執行其他工作，所以實際耗時不會比這裡寫的更短；沒有在其他電腦上計時。
+`~/siftcut-home/…`。測試時這台 Mac 同時在執行其他工作，所以在閒置的電腦上，耗時應該不會比這裡寫的更長；沒有在其他電腦上計時。
 
 沒有試過的：
 
-- 把匯出的時間線匯入 DaVinci Resolve、Final Cut Pro 或 Premiere Pro。兩個 FCPXML / XML 檔只確認過是格式正確的
+- 把匯出的時間軸匯入 DaVinci Resolve、Final Cut Pro 或 Premiere Pro。兩個 FCPXML / XML 檔只確認過是格式正確的
   XML。哪些匯入過、什麼時候匯入的，見 README 的 [Status](../README.md#status) 表；Premiere 從來沒有試過。
 - Resolve 的一鍵匯入腳本（用 `SIFTCUT_RESOLVE=off` 關掉了，這樣不會在工作資料夾以外寫任何東西）。
 - 把兩支預覽從頭到尾看一遍、聽一遍。

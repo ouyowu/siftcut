@@ -156,7 +156,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
 </section>
 
 <section id="files" class="two">
- <div><h2>交給你的是一條時間軸，不是封死的成片。</h2><p>時間軸上每一段都連回你的原始檔。要修進出點、調順序、調色，還是直接砍掉一半都隨你。SiftCut 只做第一輪，做到這裡為止。</p></div>
+ <div><h2>交給你的是一條時間軸，不是封死的成品。</h2><p>時間軸上每一段都連回你的原始檔。要修進出點、調順序、調色，還是直接砍掉一半都隨你。SiftCut 只做第一輪，做到這裡為止。</p></div>
  <ul class="files">
   <li><code>timeline.fcpxml</code><span>給 DaVinci Resolve 與 Final Cut Pro</span></li>
   <li><code>timeline.xml</code><span>給 Premiere Pro。還沒在 Premiere 裡實際開過</span></li>
@@ -164,7 +164,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
   <li><code>timeline-markers.edl</code><span>選片理由的彩色標記，給 Resolve 用（它不讀 FCPXML 裡的標記）</span></li>
   <li><code>rejects.fcpxml</code><span>所有沒選上的素材，每段都附原因</span></li>
   <li><code>preview.mp4</code><span>低畫質預覽片，還沒開剪輯軟體就能先看一遍</span></li>
-  <li><code>decisions.md</code><span>每個取捨都寫成文字，並標出建議先聽一遍的接點</span></li>
+  <li><code>decisions.md</code><span>每個取捨都寫成文字，並標出建議先聽一遍的剪接點</span></li>
  </ul>
 </section>
 
@@ -172,7 +172,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
  <picture><source media="(max-width:900px)" srcset="/assets/cut/wide-m.webp"><img src="/assets/cut/wide.webp" loading="lazy" width="2000" height="1125" alt="大阪一家餐廳門口的金色雕像與炸串招牌"></picture>
  <div class="over"><h2>素材就留在你自己的電腦裡。</h2>
  <div class="cols"><p>把說話內容轉成逐字稿、幫鏡頭打標籤、找畫面主體、抓音樂節拍，全都在本機執行。模型只需下載一次，來源是 huggingface.co（人聲偵測模型來自 GitHub），配樂混剪大約 250 MB。不需要註冊帳號。</p>
- <p>如果你讓自己的 AI 用戶端來當導演，它會讀逐字稿與縮圖表（小張靜態畫面排成的格子），這些會送到你所選的 AI 服務。原始檔不會送出；能看影片的 AI 用戶端還可能打開小尺寸的審片副本。單純照規則剪的話，不會送出任何資料。</p></div></div>
+ <p>如果你讓自己的 AI 用戶端來當導演，它會讀逐字稿與縮圖表（小張靜態畫面排成的格子），這些會送到你所選的 AI 服務。原始檔不會送出；能看影片的 AI 用戶端還可能打開小尺寸的預覽副本。單純照規則剪的話，不會送出任何資料。</p></div></div>
 </section>
 
 <section id="tested" class="two">
@@ -182,12 +182,12 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
   <tr><th>速度</th><td>50 支 4K 素材、總長 16.5 分鐘，在 Apple M5 Pro 上從掃描到匯出 5 分 42 秒。</td></tr>
   <tr><th>Final Cut Pro 13</th><td>能匯入。片段位置、疊化與標記都對得上，色彩只檢查了一部分。</td></tr>
   <tr><th>Premiere Pro</th><td>還沒測過。如果你試了，歡迎回報結果。</td></tr>
-  <tr><th>這一頁上的兩條粗剪</th><td>已經匯出，但還沒放進剪輯軟體裡從頭看到尾。</td></tr>
+  <tr><th>這一頁上的兩條粗剪</th><td>已經匯出，但還沒在剪輯軟體裡打開過，也還沒從頭看到尾。</td></tr>
  </table>
 </section>
 
 <section id="install" class="two">
- <div><h2>三行安裝，一行開剪。</h2><p>需要用終端機。目前沒有 Mac App，也沒有上 npm registry：第二行裝的是發布頁上打包好的套件，目前只在 macOS 上裝過。whisper-cpp 只有要處理說話內容時才用得到。想從原始碼執行，請看 <a href="https://github.com/ouyowu/siftcut/blob/main/README.zh-TW.md">README</a>。</p></div>
+ <div><h2>三行安裝，一行開剪。</h2><p>需要用終端機。目前沒有 Mac App，也沒有上 npm registry：第二行裝的是發布頁上打包好的套件，目前只在 macOS 上裝過。whisper-cpp 只有要處理說話內容時才用得到。想從原始碼執行，請看 <a href="https://github.com/ouyowu/siftcut/blob/main/README.zh-TW.md#安裝">README</a>。</p></div>
  <div><pre id="cmd"><button class="copy" id="copy">複製</button><b>brew install node ffmpeg whisper-cpp
 npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.4/siftcut-0.1.4.tgz
 siftcut doctor</b></pre>

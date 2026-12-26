@@ -7,7 +7,7 @@ English: [faq.md](faq.md)
 ## 1. 安裝：那個警告，還有 `siftcut: command not found`
 
 - SiftCut 沒有上 npm registry。可以裝發布頁上打包好的套件（三行，需要 Node.js 20 以上），也可以從原始碼執行（五行，另外需要
-  pnpm）。兩種裝法都在 README 的 [Install](../README.md#install)。
+  pnpm）。兩種裝法都在 README 的 [安裝](../README.zh-TW.md#安裝)。
 - `pnpm install` 結尾會出現「Ignored build scripts: esbuild, onnxruntime-node, protobufjs」，不用理它。
   onnxruntime-node 的腳本只會去抓 SiftCut 用不到的 GPU（CUDA）函式庫；另外兩個不跑腳本也能用。
 - `siftcut: command not found`：用套件裝的話，表示 `npm install -g` 那一行沒有跑完，再貼一次並看它最後幾行。
@@ -22,7 +22,7 @@ English: [faq.md](faq.md)
 
 ## 2. `siftcut doctor` 顯示 `MISSING`
 
-- 缺 `ffmpeg` 或 `ffprobe`：兩個都是必要的，`doctor` 會以結束代碼 1 結束。安裝 ffmpeg（`brew install ffmpeg`），
+- 缺 `ffmpeg` 或 `ffprobe`：兩個都是必要的，`doctor` 會回傳結束代碼 1。安裝 ffmpeg（`brew install ffmpeg`），
   或用 `SIFTCUT_FFMPEG`、`SIFTCUT_FFPROBE` 指向你自己的版本。
 - 缺 `whisper`：只有處理語音才需要它，所以 `doctor` 仍以 0 結束，配樂混剪照樣能做。要處理語音時，
   `brew install whisper-cpp`（Linux 用上面的腳本），或把 `SIFTCUT_WHISPER` 設成你的 `whisper-cli`。
@@ -40,7 +40,7 @@ English: [faq.md](faq.md)
 | 中文語音 | whisper `large-v3-turbo-q5_0` 和人聲偵測模型 | 再多約 575 MB |
 | 英文語音 | whisper `base.en`（README 的表格寫 148 MB） | 寫本頁時沒有下載 |
 
-- 連不上、或連續 30 秒低於 1 kB/s 的下載會重試（三次），之後失敗並顯示 `Could not download …` 或
+- 連不上或連續 30 秒低於 1 kB/s 的下載會重試（三次），之後失敗並顯示 `Could not download …` 或
   `Could not load … (downloaded once from huggingface.co into …)`。網路恢復後再跑一次同一條指令。
 - 模型放在哪裡：`~/.cache/siftcut/models`；設了 `SIFTCUT_HOME` 時是 `$SIFTCUT_HOME/models`；也可以用
   `SIFTCUT_MODELS_DIR` 指定資料夾。`siftcut doctor` 會顯示目前使用的資料夾。
@@ -62,7 +62,7 @@ English: [faq.md](faq.md)
 - 素材的影格間隔不規則時，`scan` 會標記它（`VFR!`）並警告：`Re-run with --fix-vfr to make a CFR proxy.`
 - `siftcut scan <資料夾> --fix-vfr` 只替這些素材做固定影格率的副本，放在工作資料夾的 `proxies/`。
   原始檔不會被更動。`siftcut go` 會自動開啟這個選項。
-- 如果之前已經轉錄、出過剪輯表，做完之後要再跑一次 `transcribe`、`plan` 和 `export`。
+- 如果之前已經轉錄、產生過剪輯表，做完之後要再跑一次 `transcribe`、`plan` 和 `export`。
 - 不是每段手機素材都會被標記：2026-12-27 試的 12 段 iPhone 素材沒有一段被標記，這個選項也沒有產生副本。
   `--fix-vfr` 目前只在產生的測試素材上看過它實際運作。
 
@@ -71,10 +71,10 @@ English: [faq.md](faq.md)
 - 過曝：開了 Resolve 的自動色彩管理。試過的那段 iPhone HLG 素材被它弄到過曝；如果再套上 SiftCut 的 LUT，
   素材會被轉換兩次。
 - 偏黃發灰：色彩管理是關的（DaVinci YRGB，本來就該這樣），但轉換用的 LUT 還沒套到素材上。在 Resolve 裡，
-  FCPXML 沒辦法替素材掛 LUT。
+  FCPXML 沒辦法替素材套用 LUT。
 - 在裝了 Resolve 的 Mac 上，`siftcut export` 會把 LUT 放進 Resolve 的 LUT 資料夾，並在 Workspace → Scripts
-  裡加兩個項目：**SiftCut import \<資料夾名\>-\<編號\>**（新專案、時間線、標記、LUT 一次完成）和
-  **SiftCut LUT \<資料夾名\>-\<編號\>**（替你手動匯入的時間線套 LUT）。色彩管理開著的時候，腳本什麼都不套，
+  裡加兩個項目：**SiftCut import \<資料夾名\>-\<編號\>**（新專案、時間軸、標記、LUT 一次完成）和
+  **SiftCut LUT \<資料夾名\>-\<編號\>**（替你手動匯入的時間軸套 LUT）。色彩管理開著的時候，腳本什麼都不套，
   並留下一個紅色標記說明原因。設定 `SIFTCUT_RESOLVE=off` 可以讓 SiftCut 不寫這些東西。
 - 其他平台要手動做：見 [export.md 的「Colour: the LUTs in DaVinci Resolve」](export.md)。
 - Final Cut Pro 13：含 HLG 或 PQ 素材的粗剪會寫成 FCPXML 1.11，試過的 iPhone HLG 素材看起來正常。
@@ -83,8 +83,8 @@ English: [faq.md](faq.md)
 ## 7. 匯入 DaVinci Resolve 之後沒有標記
 
 Resolve 不讀 FCPXML 裡的標記。可以用上面的 **SiftCut import**（它會把標記加上去）；或是手動匯入之後，
-在 Media Pool（媒體池）對時間線按右鍵：Timelines → Import → Timeline Markers from EDL → `timeline-markers.edl`
-（rejects 時間線用 `rejects-markers.edl`）。每個理由在 `decisions.md` 裡也都有。
+在 Media Pool（媒體池）對時間軸按右鍵：Timelines → Import → Timeline Markers from EDL → `timeline-markers.edl`
+（rejects 時間軸用 `rejects-markers.edl`）。每個理由在 `decisions.md` 裡也都有。
 
 ## 8. Premiere Pro
 
@@ -107,10 +107,10 @@ Resolve 不讀 FCPXML 裡的標記。可以用上面的 **SiftCut import**（它
 
 ## 10. 最後出現「exit code 2」
 
-素材不夠填滿你要的長度。`go` 還是把能剪的剪出來，時間線和 `preview.mp4` 都寫好了，並且會說明：
+素材不夠填滿你要的長度。`go` 還是把能剪的剪出來，時間軸和 `preview.mp4` 都寫好了，並且會說明：
 `preflight: draft (exit code 2): 1 gap open in cut_plan.json`，接著是
 `[short_of_target] Draft written (exit code 2). The cut is … s, shorter than the … s target.`
-這裡的「gap」指的是結尾少掉的長度，不是時間線中間有空洞：時間線只是比較短。先看預覽，再加素材，或把 `--length` 改短。
+這裡的「gap」指的是結尾少掉的長度，不是時間軸中間有空洞：時間軸只是比較短。先看預覽，再加素材，或把 `--length` 改短。
 從原始碼執行時，pnpm 還會多一行 `ELIFECYCLE Command failed with exit code 2.`。
 
 ## 11. 怎麼看版本，怎麼移除？

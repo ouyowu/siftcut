@@ -60,32 +60,32 @@ npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.4/siftcu
 siftcut doctor</pre>
 <p>That installs a built package from the release page; SiftCut is not on the npm registry. It needs a terminal, and so far the package has only been installed on macOS. <code>whisper-cpp</code> is only for speech. Running from source is in the <a href="https://github.com/ouyowu/siftcut#install">README</a>.</p>
 
-<h2>One command.</h2>
+<h2>A montage on the beat, in one command.</h2>
 <pre>siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</pre>
 <p>Put your own folder and song in place of the two paths; dragging one from Finder into the Terminal window types its path. Add <code>--aspect 9:16</code> for a vertical cut. For a long video, give it several songs.</p>
-<p>It scans the footage, works out what each shot shows, finds the song's beats, builds the montage, evens out colour, and writes the timelines and a preview. Run it again whenever you like: the slow analysis is reused, and a cut you have already edited is never replaced.</p>
+<p>It scans the footage, works out what each shot shows, finds the song's beats, builds the montage, evens out colour, and writes the timelines and a preview. Run it again whenever you like: the slow analysis is reused, and a cut that already exists is never replaced, even if you name another song or length. To cut again, run <code>siftcut montage ~/Footage/trip --force</code>; the old cut is backed up first.</p>
 
 <h2>How it chooses.</h2>
 <ul>
-<li><b>Usable shots only.</b> Shaky, blurred and dark stretches are left out.</li>
+<li><b>Usable shots first.</b> Very shaky seconds are cut off. Stretches a small local model marks as out of focus, too dark or taken by accident are only passed over while there are others: on real travel footage most of those marks were wrong, so nothing is held back because of them. Nearly black and upside-down stretches are used only when nothing else fits.</li>
 <li><b>In the order of the trip.</b> The shoot falls into moments, a new one wherever the recording pauses for 20 minutes or more. Each moment opens on its widest shot and the rest follow in recording order.</li>
 <li><b>On the beat.</b> Cuts are hard cuts on the beat, with a short dissolve where the place or time changes and in the song's quiet passages. Every shot lasts at least two seconds.</li>
 <li><b>The right part of the song.</b> A cut shorter than the song uses its loudest stretch, the chorus or the drop, not the intro.</li>
-<li><b>Vertical from landscape footage.</b> The frame moves to each shot's main subject. Where a crop would cut someone in two, the whole shot is shown over a blurred copy of itself instead.</li>
+<li><b>Vertical from landscape footage.</b> The frame moves to each shot's main subject. Where a crop would cut someone in two, the shot is not cropped: the preview shows it whole over a blurred copy of itself, and the timeline places it whole, with bars, and says so in its marker, so you can add the background in your editor.</li>
 </ul>
 <p>Shot tags only steer the choice. What a shot shows is not judged the way you would judge it, so watch the preview and swap what does not belong.</p>
 
 <h2>What stays on your computer.</h2>
-<p>Everything, when you cut this way. The models download once on first use, about 250 MB for a landscape montage and about 41 MB more for a vertical or square one; no account is needed, and afterwards it works offline. Your original files are never moved, changed or re-encoded.</p>
+<p>Everything, when you cut this way. The models download once on first use, about 250 MB for a landscape montage and about 41 MB more for a vertical or square one. No progress is shown while they download, so the first run can look stuck for a few minutes. No account is needed, and afterwards it works offline. Your original files are never moved, changed or re-encoded.</p>
 <p>By default the analysis goes into a <code>.siftcut</code> folder inside your footage folder. Name another folder in <code>SIFTCUT_HOME</code> and nothing is written next to the footage.</p>
 
-<h2>What you get.</h2>
+<h2>What it writes for DaVinci Resolve and Final Cut Pro.</h2>
 <ul>
-<li><b><code>timeline.fcpxml</code></b> for DaVinci Resolve and Final Cut Pro, <b><code>timeline.xml</code></b> for Premiere Pro, and <b><code>timeline.otio</code></b>. Every clip points at your original file.</li>
+<li><b><code>timeline.fcpxml</code></b> for DaVinci Resolve and Final Cut Pro, <b><code>timeline.xml</code></b> for Premiere Pro, and <b><code>timeline.otio</code></b>. Every clip points at your original file; a phone clip with a variable frame rate points at a fixed-rate copy SiftCut makes, and the original stays as it was.</li>
 <li><b>A <code>rejects</code> timeline</b> with everything that was left out and the reason for each piece. If the cut missed something, copy it back.</li>
 <li><b><code>preview.mp4</code></b>, low quality, to watch before you open your editor, and <b><code>decisions.md</code></b>, which lists every decision and why.</li>
 </ul>
-<p>In Resolve on a Mac, the export adds an entry under Workspace → Scripts that makes a project with the timeline and its markers. Anywhere else: File → Import → Timeline → <code>timeline.fcpxml</code>, then the markers from <code>timeline-markers.edl</code>, because Resolve reads none from FCPXML.</p>
+<p>In Resolve on a Mac, the export adds an entry under Workspace → Scripts, <b>SiftCut import</b> followed by the folder's name and an 8-character id, that makes a project with the timeline and its markers. Anywhere else: make a project at the frame rate the export prints, then File → Import → Timeline → <code>timeline.fcpxml</code>, then the markers from <code>timeline-markers.edl</code>, because Resolve reads none from FCPXML. In Final Cut Pro: File → Import → XML → <code>timeline.fcpxml</code>.</p>
 
 <h2>If the footage is too short for the length you asked.</h2>
 <p>A montage is never longer than the footage can fill without showing a shot twice. Ask for more and it makes the cut it can, writes the timelines and the preview all the same, and ends with exit code 2 and a line that begins <code>[short_of_target]</code>. Nothing is broken. Add footage, or ask for a shorter <code>--length</code>.</p>
@@ -95,9 +95,14 @@ siftcut doctor</pre>
 <li><b>DaVinci Resolve 21:</b> a 200-clip, 84-minute, 45 GB trip imported with cuts on the beat, dissolves and song in place.</li>
 <li><b>Final Cut Pro 13:</b> imports.</li>
 <li><b>Premiere Pro:</b> the XML is written, but nobody has opened it in Premiere yet.</li>
-<li><b>Windows:</b> not tried at all. SiftCut is made on macOS.</li>
+<li><b>Windows:</b> not tried at all. SiftCut is made on macOS. On Linux the automated tests pass for scanning, cutting and export; a cut of real footage has not been made there.</li>
 <li><b>No app.</b> You need a terminal.</li>
 </ul>
+
+<h2>Questions.</h2>
+<p><b>Can I use more than one song?</b> Yes: <code>--music one.mp3 two.mp3</code>. A long cut plays them back to back and dissolves where the next one begins.</p>
+<p><b>Does the cut keep the sound of my clips?</b> No. The song is on the audio track from the start and the clips' own sound is left off. Bring it back in your editor where you want it.</p>
+<p><b>Can I change what it chose?</b> That is what the timeline is for: trim, swap and reorder in your editor, and copy back anything from the <code>rejects</code> timeline.</p>
 <p>How this compares with tools that upload, and with ones that run inside your editor, is on the <a href="/compare/">comparison page</a>.</p>
 
 <h2>More.</h2>

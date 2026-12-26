@@ -52,25 +52,25 @@ table{min-width:760px}
 <header><a class="logo" href="/">SiftCut</a><nav><a href="/">Back to SiftCut</a> &nbsp; <a href="/compare/">Compare</a></nav></header>
 <main>
 <h1>An open-source alternative to Gling and Eddie AI, and when it is not one.</h1>
-<p class="lede">Gling and Eddie AI are apps that start from speech. SiftCut is an open-source command-line tool that also starts from the picture. This page puts the three side by side. What is said about Gling and Eddie AI comes from each maker's own site, opened on 27 December 2026; what is said about SiftCut comes from its README. No prices, because they change.</p>
+<p class="lede">Gling and Eddie AI are apps made for footage where people talk. SiftCut is an open-source command-line tool made first for footage where hardly anyone does. This page puts the three side by side. What is said about Gling and Eddie AI comes from each maker's own site, opened on 27 December 2026; what is said about SiftCut comes from its README. No prices, because they change.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>&nbsp;</th><th>Gling</th><th>Eddie AI</th><th>SiftCut</th></tr></thead>
 <tbody>
 <tr><th>Made for</th><td>Talking to camera: bad takes, silences, filler words</td><td>Interviews, podcasts with several cameras, B-roll</td><td>Travel and daily footage with little or no talking, cut to music; also talking vlogs</td></tr>
-<tr><th>Where footage is processed</th><td>Media is uploaded and processed; desktop projects are stored on your computer<br><a href="https://www.gling.ai/help/gling-privacy-policy">privacy policy</a></td><td>Its cloud by default; a separate local edition runs on your machine<br><a href="https://www.heyeddie.ai/facts">facts page</a> · <a href="https://www.heyeddie.ai/local">local edition</a></td><td>On your computer. With your own AI client as director, transcripts and contact sheets go to that AI service; the footage does not</td></tr>
+<tr><th>Where footage is processed</th><td>Media is uploaded and processed; desktop projects are stored on your computer<br><a href="https://www.gling.ai/help/gling-privacy-policy">privacy policy</a></td><td>Its cloud by default; a separate local edition runs on your machine<br><a href="https://www.heyeddie.ai/facts">facts page</a> · <a href="https://www.heyeddie.ai/local">local edition</a></td><td>On your computer. With your own AI client as director, transcripts and contact sheets (small grids of stills) go to that AI service; the footage does not</td></tr>
 <tr><th>What your editor gets</th><td>Premiere XML, FCPXML for Final Cut Pro and Resolve<br><a href="https://www.gling.ai/help/export-to-davinci-resolve">export help</a></td><td>Premiere project or XML, Resolve project or FCPXML, Final Cut FCPXML, Avid AAF or OTIO<br><a href="https://www.heyeddie.ai/help/export-to-your-nle">export help</a></td><td>FCPXML for Resolve and Final Cut Pro, XML for Premiere (not tried in Premiere), OTIO, marker EDL</td></tr>
 <tr><th>What was left out</th><td>Removed speech can be shown in the transcript and restored<br><a href="https://www.gling.ai/help/restore-removed-speech">help page</a></td><td>You can review what was removed before exporting<br><a href="https://heyeddie.ai/">home page</a></td><td>A separate rejects timeline with the reason for each clip, and a written list of every decision</td></tr>
 <tr><th>Open source</th><td>Not stated on its site</td><td>Not stated on its site</td><td>Yes, AGPL-3.0-or-later</td></tr>
 </tbody></table></div>
 
 <h2>They are made for different footage.</h2>
-<p>Gling is made for one person talking to a camera: it takes out bad takes, silences and filler words. Eddie AI is made for interviews, podcasts shot on several cameras, and B-roll. Both work from what is said.</p>
-<p>SiftCut is made first for the folder that has hardly any talking in it: a trip, a day out. It looks at the picture (shake, blur, darkness, what a shot shows) and cuts the usable shots on the beats of a song you give it. It also cuts talking videos, but that side has been tried on far less footage.</p>
+<p>Gling is made for talking to camera: bad takes, silences, filler words. Eddie AI is made for interviews, podcasts with several cameras, and B-roll.</p>
+<p>SiftCut is made first for the folder that has hardly any talking in it: a trip, a day out. It looks at the picture (shake, blur, darkness, what a shot shows) and cuts the usable shots on the beats of a song you give it. It also cuts talking vlogs with B-roll, tried so far on two 10-minute episodes. Choosing between takes of the same line is Experimental and has not been tried on real retakes.</p>
 
 <h2>Where the footage goes.</h2>
 <p>Gling's privacy policy says media is uploaded and processed, with desktop projects stored on your computer. Eddie AI runs in its cloud by default and has a separate local edition that runs on your machine.</p>
-<p>SiftCut runs on your computer and needs no account. It never calls a model service itself. If you let your own AI client direct the cut, that client receives transcripts and contact sheets (small grids of stills), which go to its provider; a client that can watch video may also open the small review copies. Cut by rules and nothing is sent at all.</p>
+<p>SiftCut runs on your computer and needs no account. It never calls a model service itself; the only thing it fetches is its own models, once, on first use. If you let your own AI client direct the cut, that client receives transcripts, contact sheets (small grids of stills), file names, recording times and your brief, which go to its provider. After <code>siftcut review</code> has run, a client that can watch video may also open the small review copies. Cut by rules and none of that is sent.</p>
 
 <h2>When SiftCut is the wrong choice.</h2>
 <ul>
@@ -78,24 +78,29 @@ table{min-width:760px}
 <li><b>You cut interviews for a living.</b> Eddie AI is built around that.</li>
 <li><b>You finish in Premiere Pro.</b> SiftCut writes an XML for it, but nobody has opened one in Premiere yet. Gling and Eddie AI both list Premiere exports.</li>
 <li><b>You need Avid.</b> Eddie AI lists an AAF export. SiftCut has none.</li>
-<li><b>You are on Windows.</b> SiftCut is made on macOS and has not been tried on Windows at all.</li>
+<li><b>You are on Windows.</b> SiftCut is made on macOS and has not been tried on Windows at all. On Linux its tests pass for scanning, cutting and export, but speech has not been tried there.</li>
 </ul>
 
 <h2>When it fits.</h2>
 <ul>
 <li><b>Hundreds of clips and hardly any talking.</b> That is the case it was made for.</li>
 <li><b>You do not want the footage to leave your computer.</b></li>
-<li><b>You want to see what was dropped, and why.</b> Every clip left out sits on its own timeline with the reason, so you can pull it back in Resolve or Final Cut Pro.</li>
+<li><b>You want to see what was dropped, and why.</b> What was left out sits on its own <code>rejects</code> timeline with the reason for each piece, so you can pull it back in Resolve or Final Cut Pro. Final Cut Pro reads the reasons from the timeline; Resolve needs <code>rejects-markers.edl</code> imported as well.</li>
 <li><b>You want to read the code, or change it.</b> It is AGPL, all of it.</li>
 </ul>
 
-<h2>Try it.</h2>
+<h2>Questions.</h2>
+<p><b>What does SiftCut cost?</b> Nothing. The command line, the engine and the MCP server are free and open source. If enough people want a Mac app that needs no terminal, that would be a one-time purchase.</p>
+<p><b>Which languages can it transcribe?</b> English and Mandarin so far. Other languages have not been tried. A montage to music needs no transcription.</p>
+<p><b>Does it need an internet connection?</b> Only to download its models the first time they are needed, about 250 MB for a montage. After that it works offline.</p>
+
+<h2>Try SiftCut on a Mac.</h2>
 <pre>brew install node ffmpeg whisper-cpp
 npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.4/siftcut-0.1.4.tgz
 siftcut doctor</pre>
 <p>That installs a built package from the release page; SiftCut is not on the npm registry. It needs a terminal, and so far the package has only been installed on macOS. <code>whisper-cpp</code> is only for speech. Running from source is in the <a href="https://github.com/ouyowu/siftcut#install">README</a>.</p>
 <pre>siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</pre>
-<p>The same comparison across eleven tools is on the <a href="/compare/">comparison page</a>. If something here is wrong or out of date, <a href="https://github.com/ouyowu/siftcut/issues">open an issue</a> and it will be corrected.</p>
+<p>The same comparison with eleven other tools is on the <a href="/compare/">comparison page</a>. If something here is wrong or out of date, <a href="https://github.com/ouyowu/siftcut/issues">open an issue</a> and it will be corrected.</p>
 
 <h2>More.</h2>
 <p class="more"><a href="/guides/travel-footage-to-music/">Travel footage to music</a> · <a href="/guides/resolve-fcpxml-ai-rough-cut/">Resolve with an AI client</a> · <a href="/compare/">How SiftCut compares with eleven other tools</a> · <a href="/">Home</a></p>
