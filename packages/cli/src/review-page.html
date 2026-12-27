@@ -179,8 +179,9 @@ function show(out, own = false) {
   //  - The same cut again (a reload): nothing changes. No line selected stays no line selected.
   //  - This page's own change or undo: the line with the same id (its place on the table of places; the change may
   //    have given it another key, or other words). No such line (another take is another line): the line at the
-  //    same place, if it is of the same clip; else none. Hidden by a filter, it moves on to the next line shown
-  //    ("Leave out" with left-out lines hidden).
+  //    same place, if it is of the same clip and was not in the list before under its own id (a line that was is
+  //    another line: two lines of one sentence, moved together, become one, and the next line is not it); else
+  //    none. Hidden by a filter, it moves on to the next line shown ("Leave out" with left-out lines hidden).
   //  - A change from elsewhere (another page, the AI director, siftcut plan; told by a reload or a refusal): keys
   //    and ids may both name other footage now (a key counts the shots of its clip above it; a file saved whole
   //    has no table, and its ids are p1, p2 … in order). The line that shows the same footage (clip, sentences, in
@@ -192,7 +193,7 @@ function show(out, own = false) {
   else if (own) {
     const same = had.id === undefined ? now.find((i) => i.key === had.key && i.clipId === had.clipId) : now.find((i) => i.id === had.id);
     const there = now[Math.min(was, now.length - 1)];
-    next = (same ?? (there?.clipId === had.clipId ? there : undefined))?.key ?? null;
+    next = (same ?? (there?.clipId === had.clipId && !before.some((i) => i.id !== undefined && i.id === there.id) ? there : undefined))?.key ?? null;
   } else {
     const footage = (i) => i.clipId === had.clipId && i.sentenceIds.join() === had.sentenceIds.join() && i.start === had.start && i.end === had.end;
     const [old, same] = [before.filter(footage), now.filter(footage)];

@@ -3,6 +3,26 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.10 (2026-12-27)
+
+- **Review page:** where the same spoken line is in the cut twice, moving the second one up beside the first could move
+  the selection to another line, and D then left that one out. Listed under "Known" in the notes of 0.1.9. The
+  selection no longer goes to a line that was in the list before.
+- **Subtitles and transcripts:** a number, a time or an address that whisper timed in pieces is written as one
+  ("1,000", "10:30", "https://a.com"), with no space put into it. A space whisper did write after punctuation stays in
+  a Chinese line. **A transcript made before 0.1.10 keeps its text and its subtitles as they were;** transcribe again to
+  get the new spacing.
+- **Subtitles:** a phrase that just fills the line is no longer broken in two by the space after it.
+- **Getting started** begins with a first run in five steps, in English and Chinese, and there is a short form for
+  telling us where a first run got stuck: https://github.com/ouyowu/siftcut/issues/new/choose
+
+Tried: the package installed into an empty folder with an empty home folder (macOS, Node 22); then, from those five
+steps, a montage of 12 real clips with its models downloaded, and a talking cut of 3 real Mandarin clips (the speech
+model was already there), both to the exported timeline and preview.
+
+Not tried: the selection fix in a real browser (its test runs the page's own script); a real recording in which whisper
+splits a number; importing this build into DaVinci Resolve, Final Cut Pro or Premiere.
+
 ## 0.1.9 (2026-12-27)
 
 What the reviews of 0.1.4 to 0.1.8 found, fixed: a shot or a line left out comes back where it was; a first run

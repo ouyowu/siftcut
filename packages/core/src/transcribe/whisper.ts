@@ -12,6 +12,8 @@ export interface Word {
   end: number;
   /** The speaker starts the line over here (see repeats.ts). */
   restart?: boolean;
+  /** Whether whisper wrote a space before this word. Not in a transcript made before 0.1.10: there nobody knows. */
+  spaced?: boolean;
 }
 
 interface WhisperJson {
@@ -25,6 +27,17 @@ export const FINISHED = /[.?!。？！]["')\]”’）」』]*$/;
 
 /** Joins two pieces of text: with a space, except next to a character of a script written without spaces. */
 export const joinText = (a: string, b: string) => (!a || !b || (UNSPACED.test(a.at(-1)!) && UNSPACED.test(b[0]!)) || (UNSPACED.test(a.at(-1)!) && /^\p{P}/u.test(b)) ? a + b : `${a} ${b}`);
+
+/** Half-width punctuation, as inside a number, a time or an address: "1,000", "10:30", "https://a.com", "Node.js". */
+const HALF_PUNCT = /[!-/:-@[-`{-~]/;
+/**
+ * Whisper times a number or an address in pieces ("1," and "000元"; "https:" and "//a.com"): where it wrote no space
+ * between two of them and half-width punctuation is at the seam, they are one thing and are written as one.
+ */
+export const oneWritten = (a: string, b: Pick<Word, "text" | "spaced">) =>
+  b.spaced === false && !!a && !!b.text && /^[!-~]$/.test(a.at(-1)!) && /^[!-~]/.test(b.text) && (HALF_PUNCT.test(a.at(-1)!) || HALF_PUNCT.test(b.text[0]!));
+/** The text of words said one after another: as `joinText` writes it, without the space whisper did not write (see `oneWritten`). */
+export const joinWords = (words: readonly Pick<Word, "text" | "spaced">[]) => words.reduce((text, w) => (oneWritten(text, w) ? text + w.text : joinText(text, w.text)), "");
 
 /**
  * Merge whisper's per-token segments into words: tokens without a leading space continue the previous word, except in
@@ -43,7 +56,7 @@ export function parseWhisperWords(json: WhisperJson): Word[] {
       prev.text += raw.trim();
       prev.end = Math.max(prev.end, end);
     } else {
-      words.push({ text: raw.trim(), start, end });
+      words.push({ text: raw.trim(), start, end, spaced: /^\s/.test(raw) });
     }
   }
   return dropKnownHallucinations(dropSoundTags(words));
@@ -145,7 +158,7 @@ export function groupSentences(
   let cur: Word[] = [];
   const flush = () => {
     if (!cur.length) return;
-    out.push({ text: cur.map((w) => w.text).reduce(joinText), start: cur[0]!.start, end: cur.at(-1)!.end, words: cur });
+    out.push({ text: joinWords(cur), start: cur[0]!.start, end: cur.at(-1)!.end, words: cur });
     cur = [];
   };
   words.forEach((w, i) => {

@@ -18,7 +18,7 @@ import { detectRetakes, normalizeText } from "./retakes.ts";
 import { TranscriptSchema, type Transcript } from "./schema.ts";
 import { loadVoice, MIN_VOICE_SEC, voiceSec, wordsAtVoice, type Voice } from "./voice.ts";
 import { readWavMono16 } from "./wav.ts";
-import { dropKnownHallucinations, groupSentences, hearParts, joinText, runWhisper, UNSPACED_LANGUAGES, type Word } from "./whisper.ts";
+import { dropKnownHallucinations, groupSentences, hearParts, joinWords, runWhisper, UNSPACED_LANGUAGES, type Word } from "./whisper.ts";
 
 /** Raise it when the steps after whisper change, so cached transcripts are made again. */
 const TRANSCRIPT_REVISION = 12;
@@ -94,7 +94,7 @@ export function buildTranscript(heard: Word[], audio: { samples: Float32Array; s
   const groups: Fragment[] = [];
   for (const g of split()) {
     const prev = groups.at(-1);
-    if (prev && continues(prev, g)) groups[groups.length - 1] = { text: joinText(prev.text, g.text), start: prev.start, end: g.end, words: [...prev.words, ...g.words] };
+    if (prev && continues(prev, g)) groups[groups.length - 1] = { text: joinWords([...prev.words, ...g.words]), start: prev.start, end: g.end, words: [...prev.words, ...g.words] };
     else groups.push(g);
   }
   // Whisper timings drift across pauses; where a split has a measured pause (or the clip has

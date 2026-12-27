@@ -43,8 +43,9 @@ describe("whisper output parsing", () => {
       ],
     });
     expect(words).toEqual([
-      { text: "Hi,", start: 0, end: 0.32 },
-      { text: "everyone.", start: 0.4, end: 1.2 },
+      // (`spaced`, since SC-33: whisper wrote a space before the word.)
+      { text: "Hi,", start: 0, end: 0.32, spaced: true },
+      { text: "everyone.", start: 0.4, end: 1.2, spaced: true },
     ]);
   });
 

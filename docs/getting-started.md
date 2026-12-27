@@ -12,6 +12,31 @@ on what, and what was not tried is [at the end](#what-this-page-did-not-try).
 
 中文（繁體）：[getting-started.zh-TW.md](getting-started.zh-TW.md)
 
+## First run in five steps (macOS)
+
+You need [Homebrew](https://brew.sh); never used Terminal? Start with [section 1](#1-install-once).
+
+1. **Install.** One line at a time. SiftCut takes about 490 MB on disk.
+   ```sh
+   brew install node ffmpeg whisper-cpp
+   npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
+   ```
+2. **Check:** `siftcut doctor`. You want `ok` in front of each tool. If one is missing, run the first line of step 1 again.
+3. **Cut.** The first run also downloads the models it needs and says how far each one is.
+   - A trip, to a song (about 250 MB of models): `siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60`
+   - A talking video: `siftcut go ~/Footage/talk` (add `-l zh` for Mandarin). It asks a few questions, then opens the
+     review page; click **Export timelines** there.
+
+   It worked if you see `Everything is in …/export`. `preflight: draft` is not an error: the footage was too short for
+   the length you asked for, and the cut was made anyway.
+4. **Watch** `preview.mp4` in that folder. It is inside `.siftcut`, in your footage folder, which Finder hides until you
+   press ⌘ + Shift + . (full stop).
+5. **Open the timeline.** Resolve: Workspace → Scripts → **SiftCut import …**. Final Cut Pro: File → Import → XML →
+   `timeline.fcpxml`. You should see your clips on a timeline you can edit.
+
+Stuck? [Common errors](#9-common-errors), or [tell us where](https://github.com/ouyowu/siftcut/issues/new/choose).
+What was tried, and in which editor: [tested.md](tested.md).
+
 ## 1. Install (once)
 
 SiftCut has no installer app yet: you install it once in Terminal, the Mac's own command window.
@@ -26,7 +51,7 @@ waiting until it finishes (`whisper-cpp` is only needed for videos with speech):
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.9/siftcut-0.1.9.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
 siftcut doctor
 ```
 

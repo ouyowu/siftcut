@@ -23,7 +23,7 @@ import { resolveToolPaths } from "../src/tools.ts";
 import { cmp, div, framesToSeconds, mul, parseRational, rat, toNumber, toString, type Rational } from "../src/time/rational.ts";
 import { buildTranscript } from "../src/transcribe/index.ts";
 import { readWavMono16 } from "../src/transcribe/wav.ts";
-import type { Word } from "../src/transcribe/whisper.ts";
+import { groupSentences, parseWhisperWords, type Word } from "../src/transcribe/whisper.ts";
 import { FOOTAGE_DIR, GENERATED_DIR, VOICE_DIR, type ExpectedClip, type VoiceScript } from "../../../scripts/gen-fixtures.ts";
 
 // ---------------------------------------------------------------------------
@@ -317,10 +317,62 @@ describe("subtitles follow the words", () => {
       return subtitleCues({ segments: segments.slice(2) }, line, buildTimeline(planWith("16:9", segments.slice(2)), MEDIA, { name: "t", fps: parseFps("30") })).map((c) => c.text);
     };
     const english = "Hello, my name is Sam and this is a camera I bought";
-    expect(shown(english.split(" "), english)).toEqual(["Hello, my name is Sam and this is a camera", "I bought"]);
+    expect.soft(shown(english.split(" "), english)).toEqual(["Hello, my name is Sam and this is a camera", "I bought"]);
     // Two prices of a real travel clip: 89, then 59, not 8959.
-    expect(shown(["原价89", "59马币相当于"], "原价89 59马币相当于")).toEqual(["原价89 59马币相当于"]);
-    expect(shown(["有没有人接我们", "summer", "bay"], "有没有人接我们 summer bay")).toEqual(["有没有人接我们summer bay"]);
+    expect.soft(shown(["原价89", "59马币相当于"], "原价89 59马币相当于")).toEqual(["原价89 59马币相当于"]);
+    expect.soft(shown(["有没有人接我们", "summer", "bay"], "有没有人接我们 summer bay")).toEqual(["有没有人接我们summer bay"]);
+    // SC-14, on a transcript made before 0.1.10 (these words do not say whether a space was before them): as 0.1.9
+    // wrote it. A phrase 16 wide and the space after it is one line, not two. A decimal or a time said in two phrases
+    // stays whole. Thai and full-width punctuation are written without spaces (each of those two has its own line here).
+    expect.soft(shown(["我们今天一共花掉的钱是人民币是89", "59马币相当于"], "我们今天一共花掉的钱是人民币是89 59马币相当于"), "f2").toEqual(["我们今天一共花掉的钱是人民币是89", "59马币相当于"]);
+    expect.soft(shown(["这个西瓜3.", "5公斤"], "这个西瓜3.5公斤"), "g1").toEqual(["这个西瓜3.5公斤"]);
+    expect.soft(shown(["我们10:", "30出发"], "我们10:30出发"), "g2").toEqual(["我们10:30出发"]);
+    expect.soft(shown(["OK！", "let's go", "我们走"], "OK！let's go 我们走"), "p1").toEqual(["OK！let's go我们走"]);
+    expect.soft(shown(["สวัสดี", "ครับ", "我们到了"], "สวัสดีครับ 我们到了"), "t1").toEqual(["สวัสดีครับ我们到了"]);
+    expect.soft(shown(["一共1,", "000元"], "一共1, 000元"), "k1").toEqual(["一共1,000元"]);
+    expect.soft(shown(["打开https://a.", "com看看"], "打开https://a. com看看"), "u1").toEqual(["打开https://a.com看看"]);
+    expect.soft(shown(["打开www.", "example.", "com"], "打开www. example. com"), "u2").toEqual(["打开www.example.com"]);
+    expect.soft(shown(["邮箱a@b.", "com"], "邮箱a@b. com"), "u3").toEqual(["邮箱a@b.com"]);
+    expect.soft(shown(["用Node.", "js写"], "用Node. js写"), "u4").toEqual(["用Node.js写"]);
+  });
+
+  it("SC-33: writes a number, a time or an address that whisper timed in pieces as one, and keeps the space whisper wrote", () => {
+    // From whisper's own JSON (in Chinese a segment is a phrase), through the product's parsing and sentences, to the
+    // subtitles. `before` is a transcript made before 0.1.10: its words do not say whether a space was before them.
+    const heard = (segments: string[], before = false) => {
+      const words = parseWhisperWords({ transcription: segments.map((text, i) => ({ text, offsets: { from: 2000 + i * 900, to: 2900 + i * 900 } })) });
+      const sentences = groupSentences(words).map((g, i) => ({ id: `s${i + 1}`, text: g.text, start: g.start, end: g.end, speechStart: g.start, speechEnd: g.end, pauses: [] }));
+      const cut = [{ ...seg("ndf", 1.8, 8.2), sentenceIds: sentences.map((x) => x.id) }];
+      const said = before ? words.map(({ text, start, end }) => ({ text, start, end })) : words;
+      const cues = subtitleCues({ segments: cut }, new Map([["ndf", { words: said, sentences } as unknown as Transcript]]), buildTimeline(planWith("16:9", cut), MEDIA, { name: "t", fps: parseFps("30") })).map((c) => c.text);
+      return { text: sentences.map((x) => x.text), cues };
+    };
+    for (const [segments, written] of [
+      [["一共1,", "000元"], "一共1,000元"],
+      [["打开https:", "//a.com看看"], "打开https://a.com看看"],
+      [["我们10:", "30出发"], "我们10:30出发"],
+      [["他说OK,", " let's go"], "他说OK, let's go"],
+      [["一共1,", "234,", "567元"], "一共1,234,567元"],
+      [["发到me@", "a.com吧"], "发到me@a.com吧"],
+      // Two prices, said one after the other: no punctuation between them, so they are two.
+      [["原价89", "59马币相当于"], "原价89 59马币相当于"],
+      [[" Hello,", " my", " name", " is", " Sam"], "Hello, my name is Sam"],
+    ] as const) {
+      expect.soft(heard([...segments]), segments.join("|")).toEqual({ text: [written], cues: [written] });
+    }
+    // A transcript of before: the subtitles are what 0.1.9 wrote for it. (It had no space after punctuation in a
+    // Chinese line: right for a number, wrong for "OK, let's go", and nothing in the transcript tells the two apart.)
+    for (const [segments, was] of [
+      [["一共1,", "000元"], "一共1,000元"],
+      [["打开https:", "//a.com看看"], "打开https://a.com看看"],
+      [["我们10:", "30出发"], "我们10:30出发"],
+      [["他说OK,", " let's go"], "他说OK,let's go"],
+      [["原价89", "59马币相当于"], "原价89 59马币相当于"],
+      [["有没有人接我们", " summer", " bay"], "有没有人接我们summer bay"],
+      [[" Hello,", " my", " name", " is", " Sam"], "Hello, my name is Sam"],
+    ] as const) {
+      expect.soft(heard([...segments], true).cues, `before 0.1.10: ${segments.join("|")}`).toEqual([was]);
+    }
   });
 
   it("falls back to shares of the line when the words do not spell it", () => {
@@ -1049,6 +1101,11 @@ describe("exportCutPlan on generated footage", () => {
     const srt = out("subtitles.srt");
     expect(srt).toMatch(/^1\n\d\d:\d\d:\d\d,\d{3} --> \d\d:\d\d:\d\d,\d{3}\nFixed subtitle text\.\n/);
     expect(srt).toContain(word);
+    // The whole export, for English: every line whose text was not corrected reads, its subtitles put end to end,
+    // as the transcript has it, spaces and all (SC-14).
+    const shown = srt.trim().split(/\n\n+/).map((cue) => cue.split("\n").slice(2).join(" ")).join(" ").replace("Fixed subtitle text. ", "");
+    const said = hand.segments.filter((x) => x.sentenceIds.length && !x.muted).flatMap((x) => x.sentenceIds.map((id) => ({ ...x, sentenceIds: [id] }))).filter((x) => x.sentenceIds[0] !== first!.sentenceIds[0] || x.clipId !== first!.clipId).map((x) => sentenceOf(x).text.trim());
+    expect(shown).toBe(said.join(" "));
     expect(t.titles).toHaveLength(1);
     expect(t.titles![0]!.media).toMatchObject({ clipId: "titles/place-Osaka.mov", audioChannels: 0 });
     expect(out("timeline.fcpxml")).toMatch(/<asset-clip ref="r\d+" name="place-Osaka" lane="2" offset=/);

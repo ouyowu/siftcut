@@ -10,6 +10,29 @@
 
 English: [getting-started.md](getting-started.md)
 
+## 五步完成第一次使用（macOS）
+
+需要先有 [Homebrew](https://brew.sh)；沒用過終端機，請從[第 1 節](#1-安裝只做一次)開始。
+
+1. **安裝。** 一次貼一行。SiftCut 約佔 490 MB。
+   ```sh
+   brew install node ffmpeg whisper-cpp
+   npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
+   ```
+2. **檢查：**`siftcut doctor`。每個工具前面都是 `ok` 就行；少了哪個，就再跑一次第 1 步的第一行。
+3. **剪。** 第一次還會下載需要的模型，並顯示下載到哪裡。
+   - 旅行素材配一首歌（模型約 250 MB）：`siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60`
+   - 說話的影片：`siftcut go ~/Footage/talk -l zh`（英文不用加 `-l zh`）。它會先問幾個問題，再打開預覽確認頁；
+     在那一頁按 **Export timelines**。
+
+   看到 `Everything is in …/export` 就是成功。`preflight: draft` 不是錯誤：素材不夠你要的長度，但粗剪還是做好了。
+4. **看**那個資料夾裡的 `preview.mp4`。它在素材資料夾的 `.siftcut` 裡，Finder 預設隱藏，按 ⌘ + Shift + . 就會出現。
+5. **打開時間軸。** Resolve：Workspace → Scripts → **SiftCut import …**。Final Cut Pro：File → Import → XML →
+   `timeline.fcpxml`。應該會看到你的素材排在一條可以編輯的時間軸上。
+
+卡住了？看[常見錯誤](#9-常見錯誤)，或[告訴我們卡在哪一步](https://github.com/ouyowu/siftcut/issues/new/choose)。
+哪些試過、用哪個剪輯軟體試的：[tested.md](tested.md)。
+
 ## 1. 安裝（只做一次）
 
 SiftCut 目前還沒有安裝檔，要在 Mac 內建的「終端機」裡安裝一次。
@@ -23,7 +46,7 @@ SiftCut 目前還沒有安裝檔，要在 Mac 內建的「終端機」裡安裝�
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.9/siftcut-0.1.9.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
 siftcut doctor
 ```
 

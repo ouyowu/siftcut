@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const WordSchema = z.object({ text: z.string(), start: z.number(), end: z.number(), restart: z.boolean().optional() });
+export const WordSchema = z.object({ text: z.string(), start: z.number(), end: z.number(), restart: z.boolean().optional(), spaced: z.boolean().optional() });
 
 export const SentenceSchema = z.object({
   id: z.string(),

@@ -1,11 +1,13 @@
 # SiftCut
 
-A local-first AI rough-cut assistant for **travel and daily vlogs**, and for talking-head videos. Point it at a folder
-of clips, hundreds of them, and get an editable timeline for **DaVinci Resolve or Final Cut Pro** (an XML for Premiere Pro is written too; nobody has
-opened one in Premiere yet): the
-usable shots picked and cut on the beat of your song, in the order of the trip, or the best take of every line with
-the flubs and dead air out. Every decision is explained, nothing you shot is deleted or re-encoded, and your footage
-never leaves your computer.
+A local-first AI rough-cut assistant for **travel and daily vlogs** and for **talking-head videos**. Point it at a
+folder of clips and get an editable timeline for **DaVinci Resolve or Final Cut Pro** (a Premiere Pro XML is written
+too; nobody has opened it in Premiere yet):
+
+- **A trip:** the usable shots, in the order of the trip, cut on the beat of your song.
+- **A talking video:** what you said, with the flubs and dead air out.
+
+Every decision is explained, nothing you shot is deleted or re-encoded, and your footage never leaves your computer.
 
 ## Install
 
@@ -16,7 +18,7 @@ Never used Terminal? [Getting started](docs/getting-started.md#1-install-once) t
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.9/siftcut-0.1.9.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
 siftcut doctor
 ```
 
@@ -32,8 +34,9 @@ by `./scripts/install-whisper.sh`; **nobody has run that script, or transcribed 
 
 ## Quick start
 
-A step-by-step version of this section, with the output each command printed on real footage and the common errors:
+A five-step first run, with expected output and troubleshooting:
 [`docs/getting-started.md`](docs/getting-started.md) (繁體中文：[`docs/getting-started.zh-TW.md`](docs/getting-started.zh-TW.md)).
+First-use feedback or errors: [open a GitHub issue](https://github.com/ouyowu/siftcut/issues/new/choose) (do not upload original media).
 
 A montage of a trip, cut to a song (or several, in order, for a long video). Put your own folder and song in place of
 these two; dragging one from Finder into the Terminal window types its path:

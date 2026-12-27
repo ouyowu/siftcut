@@ -397,3 +397,21 @@ it("own changes: a line whose id is gone keeps the place only on the same clip; 
   }
 });
 
+
+it("SC-33: a sentence that is in the cut twice, its second line moved up beside the first: the two become one line, and no other line is selected", async () => {
+  // The cut says s1 s4 s1 s3, the second s1 selected. Moved up, it joins the first s1: the line of its id is gone, and
+  // the line now at its place is s3, of the same clip (a talk is one clip). s3 was in the list before the move under
+  // its own id, so it is not what the selected line became: no line is selected, and D asks nothing.
+  const said = (key: string, sentenceIds: string[], id: string) => ({ ...shotOf(key, "talk", 1, id), sentenceIds });
+  const cut = (items: object[], rev: string) => ({ ...served(items, rev), media: { talk: "/media/talk" } });
+  let now: object = cut([said("talk#s1", ["s1"], "p1"), said("talk#s4", ["s4"], "p2"), said("talk#s1~2", ["s1"], "p3"), said("talk#s3", ["s3"], "p4")], "r1");
+  const p = await page(async () => ({ ok: true, status: 200, json: async () => now }));
+  await p.key("ArrowDown");
+  await p.key("ArrowDown");
+  expect(p.selected()).toBe("talk#s1~2");
+  now = cut([said("talk#s1", ["s1", "s1"], "p1"), said("talk#s4", ["s4"], "p2"), said("talk#s3", ["s3"], "p4")], "r2");
+  p.el("list").on.click!({ target: { closest: (q: string) => (q.startsWith("li") ? { dataset: { key: "talk#s1~2" } } : q === "button" ? { dataset: { move: "-1" }, disabled: false } : null) } });
+  await wait();
+  expect(p.sent.at(-1)).toEqual({ url: "/api/edit", body: { op: "move", key: "talk#s1~2", after: "talk#s1", rev: "r1" } });
+  await nothingOn(p, "after the move");
+});

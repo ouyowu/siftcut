@@ -1,9 +1,9 @@
 name: Editor import report
-description: How a SiftCut timeline looked in your editor (Premiere Pro and Final Cut Pro reports are the most wanted)
+description: How a SiftCut timeline looked in your editor (Premiere Pro reports are the most wanted)
 body:
   - type: markdown
     attributes:
-      value: "SiftCut's timelines have only been tried in DaVinci Resolve. If you use Premiere Pro or Final Cut Pro, a report of what imported and what did not is the most useful thing you can send. Leave out anything private: file paths can be shortened, footage is never needed."
+      value: "SiftCut's timelines have been tried in DaVinci Resolve and Final Cut Pro, never in Premiere Pro. A report of what imported and what did not is the most useful thing you can send. Leave out anything private: file paths can be shortened, footage is never needed."
   - type: dropdown
     attributes: { label: Editor, options: [DaVinci Resolve, Premiere Pro, Final Cut Pro, Other] }
     validations: { required: true }

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { FRAME_SEC, energyEnvelope, type EnergyEnvelope } from "../transcribe/align.ts";
 import type { Sentence, Transcript } from "../transcribe/schema.ts";
-import { UNSPACED_LANGUAGES, joinText, type Word } from "../transcribe/whisper.ts";
+import { UNSPACED_LANGUAGES, joinWords, type Word } from "../transcribe/whisper.ts";
 import { readWavMono16 } from "../transcribe/wav.ts";
 import type { CutPlan, CutWords } from "./schema.ts";
 import { round3 } from "./speech.ts";
@@ -46,7 +46,9 @@ function without(t: Transcript, cuts: CutWords[]): Transcript {
     const inner = mine.filter((w) => w !== head && w !== tail);
     const [speechStart, speechEnd] = [head?.end ?? s.speechStart, tail?.start ?? s.speechEnd];
     const pauses = [...s.pauses.filter((p) => p.start > speechStart && p.end < speechEnd && inner.every((w) => p.end <= w.start || p.start >= w.end)), ...inner.map(({ start, end }) => ({ start, end, cut: true as const }))];
-    Object.assign(sentences[i]!, { text: left.map((w) => w.text).reduce(joinText), start: left[0]!.start, end: left.at(-1)!.end, speechStart, speechEnd, pauses: pauses.sort((a, b) => a.start - b.start) });
+    // A word whose neighbour before it is gone is no longer written as one with what now stands there.
+    const kept = left.map((w) => (left.includes(own[own.indexOf(w) - 1]!) ? w : { ...w, spaced: undefined }));
+    Object.assign(sentences[i]!, { text: joinWords(kept), start: left[0]!.start, end: left.at(-1)!.end, speechStart, speechEnd, pauses: pauses.sort((a, b) => a.start - b.start) });
     // The line beside words that are gone may still not reach into them for its padding.
     const [prev, next] = [sentences[i - 1], sentences[i + 1]];
     if (head) {
@@ -168,7 +170,7 @@ export async function findCutWords(ctx: PlanContext, workDir: string, clipId: st
     const start = first ? cutPoint(env, own[first - 1]!, own[first]!, padSec).out : s.speechStart;
     const end = last + 1 < own.length ? cutPoint(env, own[last]!, own[last + 1]!, padSec).in : s.speechEnd;
     if (end <= start) throw new Error(`"${own.slice(first, last + 1).map((w) => w.text).join("")}" is too short to cut out cleanly.`);
-    cuts.push({ clipId, sentenceId, first, last, text: own.slice(first, last + 1).map((w) => w.text).reduce(joinText), start, end });
+    cuts.push({ clipId, sentenceId, first, last, text: joinWords(own.slice(first, last + 1)), start, end });
     first = last;
   }
   return cuts;

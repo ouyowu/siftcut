@@ -42,7 +42,7 @@ const width = (s: string) => [...s].reduce((n, c) => n + (CJK.test(c) || /[^\x00
 
 /** Words into as few lines of at most `max` as they fit, as even as they can be, each break between words. */
 function balance(words: string[], max: number): string[] {
-  const total = width(words.join(""));
+  const total = width(words.join("").trimEnd());
   if (total <= max || words.length < 2) return [words.join("").trimStart()].filter((l) => l.trim());
   const target = total / Math.ceil(total / max);
   // Chinese line-start rule (kinsoku): a line does not open with a particle or suffix (EP2: "看到|的", "全收集|嗎",
@@ -71,6 +71,9 @@ export function subtitleLines(text: string, names: ReadonlySet<string> = new Set
   const parts = text
     .split(/(?<=[，。！？；、,.!?;\u200b])|(?<=[：:])(?!\d)|(?<=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]\s+)(?=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])/)
     .map((part) => part.replaceAll(PHRASE_EDGE, ""))
+    // A space after punctuation ("OK, let's go") begins the next stretch, where it would be trimmed: it ends this one.
+    .reduce<string[]>((all, part) => (all.length && /^\s/.test(part) ? [...all.slice(0, -1), `${all.at(-1)!.trimEnd()} `, part.trimStart()] : [...all, part]), [])
+    .filter(Boolean)
     .map((part) => wordsOf(part, names).flatMap((w) => (width(w) > 16 ? Array.from({ length: Math.ceil(w.length / 16) }, (_, i) => w.slice(i * 16, (i + 1) * 16)) : [w])));
   // Lines of a stretch are balanced; short stretches share a line.
   const lines: string[] = [];
@@ -132,8 +135,23 @@ export function splitNames(texts: readonly string[]): Set<string> {
 export const PHRASE_EDGE = "\u200b";
 /** Chinese, Japanese and Thai, and full-width punctuation: written without spaces. */
 const UNSPACED = /[\u3000-\u9fff\uff00-\uffef\p{Script=Thai}]/u;
-/** Two phrases as they are written: with a space where neither side is a script without them ("原价89" and "59马币"). */
-const joinPhrases = (a: string, b: string) => `${a}${UNSPACED.test(a.at(-1)!) || UNSPACED.test(b[0]!) ? "" : " "}${PHRASE_EDGE}${b}`;
+/**
+ * The speaker's phrases as one text, each phrase's end marked, with a space between two of them:
+ * - never beside a script written without spaces;
+ * - where whisper wrote one ("OK," and " let's go");
+ * - where it wrote none, only between two letters or digits ("原价89" and "59马币" are two prices): after punctuation
+ *   the pieces are one number, time or address, which whisper times in pieces ("1," "000"; "10:" "30"; "https:" "//a.com");
+ * - in a transcript made before 0.1.10, which does not say: as those versions wrote it. Everywhere in a text without
+ *   Chinese or Japanese; in one with them, not after the punctuation a line is cut at (the cut took the space with it).
+ */
+type Phrase = { text: string; spaced?: boolean };
+function asSaid(all: Phrase[]): string {
+  const phrases = all.filter((p) => p.text);
+  const cjk = CJK.test(phrases.map((p) => p.text).join(""));
+  const space = (a: string, b: Phrase) =>
+    !UNSPACED.test(a.at(-1)!) && !UNSPACED.test(b.text[0]!) && (b.spaced ?? (cjk ? !/[,.!?;:]$/.test(a) : true) ? true : b.spaced === false && /[\p{L}\p{N}]$/u.test(a) && /^[\p{L}\p{N}]/u.test(b.text));
+  return phrases.reduce((text, p) => (text ? `${text}${space(text, p) ? " " : ""}${PHRASE_EDGE}${p.text}` : p.text), "");
+}
 /** Two stretches on one line: the space a corrected text put between them is kept, as subtitles write a pause. */
 const joinLines = (a: string, b: string) => (/\s$/.test(a) || !a ? `${a}${b}` : a + b);
 
@@ -178,7 +196,7 @@ const letters = (s: string) => s.replace(/[\s\u200b]/g, "").length;
  * the clip for a place in its text, 0–1, counted in letters. `edge` says which side of a word boundary is meant: a
  * line starts with the next word and ends with the one before. Null when the words do not spell the sentence.
  */
-function spokenAt(sentence: Transcript["sentences"][number], words: Transcript["words"]): { phrases: string[]; at: (place: number, edge: "start" | "end") => number } | null {
+function spokenAt(sentence: Transcript["sentences"][number], words: Transcript["words"]): { phrases: Phrase[]; at: (place: number, edge: "start" | "end") => number } | null {
   const own = phrasesOf({ words }, sentence);
   const total = own.reduce((n, w) => n + letters(w.text), 0);
   if (!total) return null;
@@ -197,7 +215,7 @@ function spokenAt(sentence: Transcript["sentences"][number], words: Transcript["
     }
     return sentence.end;
   };
-  return { phrases: own.map((w) => w.text.trim()), at };
+  return { phrases: own.map((w) => ({ text: w.text.trim(), spaced: w.spaced })), at };
 }
 
 /**
@@ -259,7 +277,7 @@ export function subtitleCues(plan: Pick<CutPlan, "segments" | "subtitles">, tran
       const spoken = spokenAt(sentence, transcripts.get(s.clipId)!.words);
       const corrected = fixed.get(key)?.text;
       const inOriginal = spoken && corrected ? alignLetters(sentence.text, corrected) : null;
-      const lines = subtitleLines(convert(corrected ?? (spoken ? spoken.phrases.reduce(joinPhrases) : sentence.text)), names);
+      const lines = subtitleLines(convert(corrected ?? (spoken ? asSaid(spoken.phrases) : sentence.text)), names);
       const highlight = fixed.get(key)?.highlight?.map(convert);
       if (!span || !lines.length) continue;
       const total = lines.reduce((n, l) => n + letters(l), 0) || 1;

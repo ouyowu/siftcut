@@ -1,0 +1,55 @@
+name: First use feedback
+description: How far did you get on your first run?
+title: "First use: "
+body:
+  - type: markdown
+    attributes:
+      value: "Please do not upload or link your footage, audio, transcripts, or screenshots that show private media."
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: "macOS or Linux version, `siftcut --version`, and `node --version` if you know it."
+    validations:
+      required: true
+  - type: dropdown
+    id: footage
+    attributes:
+      label: Footage
+      options:
+        - "Travel or daily vlog, cut to music"
+        - "Talking video"
+        - "Other"
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: How far did you get?
+      options:
+        - "1. Install"
+        - "2. siftcut doctor"
+        - "3. Making the cut"
+        - "4. Watching the preview"
+        - "5. Opening the timeline in an editor"
+    validations:
+      required: true
+  - type: dropdown
+    id: imported
+    attributes:
+      label: Did the timeline open in your editor?
+      options:
+        - "Yes, DaVinci Resolve"
+        - "Yes, Final Cut Pro"
+        - "Yes, another editor"
+        - "No"
+        - "I did not try"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What confused you, or was the cut useful?
+      description: "A sentence or two is enough."
+    validations:
+      required: false

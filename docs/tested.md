@@ -37,7 +37,7 @@ ARM; the tests on Linux with a Node other than 20; Windows.
 
 ## Tests
 
-1226 pass and 1 is skipped on generated footage (commit 3c46f24, macOS, Node 22, four shards run one after another).
+1247 pass and 1 is skipped on generated footage (0.1.10, macOS, Node 22, four shards).
 What is still wrong and known: a stretch left out while another stretch of its clip plays is missing from the rejects
 timeline; a field inside a cut plan's `params` that SiftCut does not know is dropped at the first edit.
 

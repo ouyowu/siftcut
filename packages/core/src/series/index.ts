@@ -14,7 +14,7 @@ import { ensureModel } from "../transcribe/models.ts";
 import { loadVoice, MIN_VOICE_SEC, voiceSec } from "../transcribe/voice.ts";
 import { readWavMono16 } from "../transcribe/wav.ts";
 import { findRepetitionLoop, isLoopText } from "../transcribe/hallucination.ts";
-import { groupSentences, dropKnownHallucinations, dropSoundTags, joinText, runWhisper } from "../transcribe/whisper.ts";
+import { groupSentences, dropKnownHallucinations, dropSoundTags, joinWords, runWhisper } from "../transcribe/whisper.ts";
 import { mapLimit, run } from "../util/exec.ts";
 import { checkSeries, type SeriesProblem } from "./check.ts";
 import { CatalogSchema, EpisodeSchema, SeriesInputSchema, SeriesPlanSchema, type Catalog, type CatalogClip, type Episode, type SeriesInput, type SeriesPlan } from "./schema.ts";
@@ -128,7 +128,7 @@ export async function makeCatalog(footageDir: string, o: CatalogOptions = {}): P
           const said = voiceSec(await voice((await readWavMono16(wav)).samples)) >= MIN_VOICE_SEC;
           const words = said ? dropKnownHallucinations(dropSoundTags(await runWhisper(wav, tools, { modelPath, language: o.language! }))) : [];
           await rm(wav, { force: true });
-          const text = words.reduce((t, w) => joinText(t, w.text), "").trim();
+          const text = joinWords(words).trim();
           if (isLoopText(text) || findRepetitionLoop(groupSentences(words).map((g) => g.text))) return null;
           return text ? (text.length > 160 ? `${text.slice(0, 160)}…` : text) : null;
         };
