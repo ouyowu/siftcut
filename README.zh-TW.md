@@ -46,7 +46,7 @@ whisper.cpp：`./scripts/install-whisper.sh` 會從原始碼編譯它。執行�
 或設定在 `SIFTCUT_WHISPER`，腳本會顯示該用的那一行。**目前還沒有人在 Linux 上跑過這個腳本，也沒有在 Linux 上轉錄過任何東西。**
 
 **只有從原始碼安裝才需要這一步**（用上面的套件裝法就跳過，`siftcut` 已經能用）。在 `siftcut` 資料夾裡，每條指令都是 `pnpm siftcut …`。想在任何地方直接打 `siftcut …`，還要再貼兩行設定；沒用過終端機的話，
-請照 [快速上手第 1 節](docs/getting-started.zh-TW.md#1-安裝只做一次) 一步一步做，那裡從怎麼打開終端機講起。
+請照 [快速上手第 1 節](docs/getting-started.zh-TW.md#1-安裝只做一次) 做。
 
 ## 第一條指令
 
@@ -68,8 +68,21 @@ siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 siftcut go ~/Footage/tripod-video -l zh
 ```
 
-結束時它會列出寫了哪些檔案：先看 `preview.mp4`，再在剪輯軟體裡打開 `timeline.fcpxml`
-（Premiere Pro 用 `timeline.xml`）。
+混剪結束時會列出寫了哪些檔案：先看 `preview.mp4`，再在剪輯軟體裡打開 `timeline.fcpxml`。說話影片不一樣：它會在瀏覽器打開
+預覽確認頁，在那裡檢查、修改，再按 **Export timelines**；從頁面匯出不會產生 `preview.mp4`（要的話執行 `siftcut export <資料夾>`），
+用完在終端機按 Ctrl+C 停止。
+
+新手要先知道的幾件事：
+
+- **檔案在哪裡：**沒有另外設定時，結果在素材資料夾裡的 `.siftcut/export/`，Finder 預設不顯示（按 ⌘ + Shift + . 顯示）。
+  想集中放在別處就設 `SIFTCUT_HOME`，見[快速上手第 2 節](docs/getting-started.zh-TW.md#2-檢查工具決定檔案放哪裡doctor)。
+- **中文語音的模型比較大：**加 `-l zh` 時，第一次會多下載約 575 MB（混剪的約 250 MB 之外），同樣不顯示進度。
+- **再跑一次不會重剪：**已經有的 `cut_plan.json` 可能有你的修改，`go` 會留著它，分析結果也會重複利用。
+- **在 Mac 的 DaVinci Resolve 裡打開：**用 Workspace → Scripts → **SiftCut import …**，一次帶進時間軸、標記和 HDR／Log 素材
+  需要的 LUT；直接手動匯入 `timeline.fcpxml` 的話，Resolve 不會讀標記。Final Cut Pro：File → Import → XML。
+  Premiere Pro 用 `timeline.xml`，還沒有人在 Premiere 裡開過。
+- **直式和繁體字幕：**`--aspect 9:16` 剪直式；`export --taiwan` 把字幕和字卡寫成繁體、台灣用詞。
+- 更多常見問題：[docs/faq.zh-TW.md](docs/faq.zh-TW.md)。
 
 **一步一步的做法、每條指令在真實素材上顯示的輸出、常見錯誤：**
 [docs/getting-started.zh-TW.md](docs/getting-started.zh-TW.md)。
@@ -96,7 +109,7 @@ siftcut go ~/Footage/tripod-video -l zh
 **Linux：**每次修改都會在 Linux 上通過整套測試（GitHub 的 Ubuntu 執行環境、x64、Node 20，只另外安裝 ffmpeg），
 但其中 5 條轉錄測試和 1 條真實標籤模型的測試會被略過，因為執行環境裡沒有 whisper.cpp 和那個模型。
 也就是說，掃描、產生剪輯表、混剪和匯出在 Linux 上有測試跑過；**語音轉錄、真實的標籤模型，以及用真實素材完整剪一支，
-都還沒有在 Linux 上跑過。**完全沒試過的：在一台乾淨的 Mac 上照三行從頭裝起、ARM 的 Linux、測試裡 Node 20 以外的版本、Windows。
+都還沒有在 Linux 上跑過。**完全沒試過的：在一台乾淨的 Mac 上照三行從頭裝起、ARM 的 Linux、Linux 上用 Node 20 以外的版本跑測試、Windows。Mac 上的測試是用 Node 22 跑的。
 
 ## 接上 AI 工具
 

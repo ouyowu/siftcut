@@ -35,24 +35,17 @@ pnpm install
 pnpm siftcut doctor
 ```
 
-`doctor` checks the tools and shows where files go. pnpm warns about ignored build scripts: leave them, SiftCut runs
-without.
+`doctor` checks the tools and shows where files go. pnpm warns about ignored build scripts: leave them
+([why](#development)).
 
-**On Linux**, install Node.js 20+, pnpm and ffmpeg your own way; that much is what the automated tests run on (see
-[Status](#status)). Speech also needs whisper.cpp: `./scripts/install-whisper.sh` builds it from source. Have `cmake`,
-a C++ compiler, `curl` and `tar` installed first (it stops with `Missing required tool: …` otherwise), and afterwards
-put the `whisper-cli` it built on your `PATH` or name it in `SIFTCUT_WHISPER`; the script prints the line to use.
-**Nobody has run that script, or transcribed anything, on Linux yet.**
+**On Linux**, install Node.js 20+, pnpm and ffmpeg your own way; speech also needs whisper.cpp, built by
+`./scripts/install-whisper.sh`. **Nobody has run that script, or transcribed anything, on Linux yet**: what it needs is
+in the [FAQ](docs/faq.md#1-installing-the-warning-and-siftcut-command-not-found), what the tests cover on Linux under [Status](#status).
 
-**Only if you installed from source** (after the package install above, skip this: `siftcut` already works, and these
-two lines would point it at a folder that is not there). Inside the `siftcut` folder every command is
-`pnpm siftcut …`. To type just `siftcut …` from anywhere, as the rest of this page does, run this once, still in the
-folder (zsh, the Mac's default; for bash use `~/.bashrc`):
-
-```sh
-echo "alias siftcut='\"$PWD/node_modules/.bin/tsx\" \"$PWD/packages/cli/src/index.ts\"'" >> ~/.zshrc
-source ~/.zshrc
-```
+**Only if you installed from source:** inside the `siftcut` folder every command is `pnpm siftcut …`. To type just
+`siftcut …` from anywhere, as the rest of this page does, set the alias of
+[Getting started, section 1](docs/getting-started.md#1-install-once). After the package install skip it: `siftcut`
+already works.
 
 ## Quick start
 
@@ -68,13 +61,12 @@ siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 
 The first run downloads its models (about 250 MB) and shows no progress, so it can look stuck for a few minutes.
 Several songs go after one `--music`: `--music one.mp3 two.mp3`. Add `--aspect 9:16` for a vertical cut, `--lang zh` for messages in Chinese. At the end it lists the files: watch
-`preview.mp4`, then open `timeline.fcpxml` in your editor ([how](#7-export-and-open-in-your-editor)). What each file
+`preview.mp4`, then open `timeline.fcpxml` in your editor ([how to open it in each editor](#7-export-and-open-in-your-editor)). What each file
 is for: [What you get](#what-you-get); what has and has not been tried in each editor: [Status](#status).
 
-If the footage cannot fill the length you asked for, `go` still makes the cut it can, the timelines and `preview.mp4`,
-and then ends with exit code 2: it prints `preflight: draft (exit code 2)` and a line beginning `[short_of_target]`
-with the seconds it reached; run from source, `pnpm siftcut` adds `ELIFECYCLE Command failed with exit code 2.` Nothing is
-broken: watch the preview, then add footage or ask for a shorter `--length`.
+If the footage cannot fill the length you asked for, `go` still makes the cut it can and ends with exit code 2
+(`preflight: draft`, and a line beginning `[short_of_target]`). Nothing is broken: watch the preview, then add footage
+or ask for a shorter `--length`. The exit codes: [step 7](#7-export-and-open-in-your-editor).
 
 A talking video (add `-l zh` when the speech is Mandarin; `--lang zh` only changes the language of the questions and
 messages):
@@ -113,7 +105,7 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 | Montage cut to music (`go --music`) | a Japan trip: 200 clips, 84 min, 45 GB | imported into DaVinci Resolve 21: cuts on the beat, dissolves and song in place |
 | Talking vlog with B-roll, teaser and music bed (AI director) | two 10-minute episodes of the same trip | imported into Resolve: clips, B-roll, titles, fades |
 | Shot search and tags (`tag`, `find`): **Beta** | 50 frames sampled from the Japan trip, judged by eye | top tag fits 35 of 50: food, rooms, streets, night, animals right; arcades, toys, expo booths, signs fall back to the nearest tag. The "unusable" score (**Experimental**) flagged 10 of them, none really unusable, so it only lowers a shot's chances |
-| Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback works in a real browser (seven changes of clip in a row); its sound has not been checked, and its phone-width layout only at 390 px in headless Chrome, not on a phone |
+| Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback works in a real browser (seven changes of clip in a row); its sound has not been checked, and its phone-width layout only at 390 px in headless Chrome, not on a phone. What the page gained since 0.1.6 (keys, errors, a shot brought back as it was) was checked on small projects, not on this one again |
 | Talking-head takes and retakes: **Experimental** | 25 lines said twice in the Japan trip (no deliberate retakes) | a line repeated in one breath ("咖啡咖啡") ranks above the clean one in 5 of 25; untested on real retakes |
 | A trip sorted into episodes and sections before cutting (`catalog`, [series](docs/series.md)): **Experimental** | one island trip: 238 clips, 289 min | catalogued in under 10 minutes and sorted into 4 episodes by an AI client; three of them cut by their outlines. Tried on this one shoot only |
 | A lively, variety-show style cut (zooms, reaction titles, title sounds): **Experimental** | cuts from the same trip | zoom keyframes and titles come into Final Cut Pro and Resolve and stay editable there; one 9½-minute cut made with it, not yet finished by hand in an editor |
@@ -123,12 +115,19 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 
 Speech: English and Mandarin (other whisper languages untested). macOS is the main platform.
 
+The imports in the table were made as each part was built; no build since 0.1.1 has been imported into an editor
+again. What changed in each build, and what was not tried for it: [CHANGELOG.md](CHANGELOG.md).
+
+Messages in Chinese (`--lang zh`, on the commands whose `--help` lists it): the text after a warning's or a gap's label
+is still English, the Chinese beside Resolve's menu names was not compared with its Chinese interface, and no native
+reader has read it through.
+
 **Linux:** the test suite passes there on every change (GitHub's Ubuntu runner, x64, Node 20, with only ffmpeg
 installed), but with the five transcription tests and the one test of the real tagging model skipped, because
 whisper.cpp and that model are not on the runner. So scanning, planning, montage and export are exercised on Linux by
 the tests; **speech transcription, the real tagging model and a whole cut of real footage have not been run on Linux.**
-Not tried at all: the three install lines on a clean Mac, from nothing; Linux on ARM; Node versions other than 20 in the
-tests; Windows.
+On the Mac the tests are run on Node 22. Not tried at all: the three install lines on a clean Mac, from nothing; Linux on
+ARM; the tests on Linux with a Node other than 20; Windows.
 
 ## Models, files and privacy
 
@@ -139,8 +138,7 @@ tests; Windows.
 
 
 **Models.** Each is downloaded once, on first use, from huggingface.co (Silero VAD from GitHub) into the models folder; no account is needed, and
-afterwards SiftCut works offline. A landscape montage needs about 250 MB of them (247 MB of files when measured), a vertical or square one about 43 MB more. No progress is shown, so a slow connection can
-look like a stop:
+afterwards SiftCut works offline. A landscape montage needs about 250 MB of them (247 MB of files when measured), a vertical or square one about 43 MB more:
 
 | Model | For | Size |
 |---|---|---|
@@ -167,6 +165,8 @@ into Resolve's own folders ([docs/export.md](docs/export.md)). `SIFTCUT_RESOLVE=
 
 ## Walkthrough
 
+A talking video in seven steps, then the steps of a montage, then colour.
+
 ### 1. Shoot
 
 Nothing to learn: **if you flub a line, just say it again.** SiftCut finds the takes and picks the best one. Whatever
@@ -184,78 +184,6 @@ siftcut scan ~/Footage/tripod-video              # add --fix-vfr for phone foota
 One pass per clip: audio for transcription, silence, blur, exposure, black frames, scenes and a contact sheet. Misfires
 and black clips are flagged, never deleted. Phone clips with a variable frame rate are flagged; `--fix-vfr` makes
 constant-frame-rate copies so cuts land exactly. Running it again only re-reads clips that changed.
-
-### Optional: what each shot shows (local AI)
-
-```sh
-siftcut tag ~/Footage/tripod-video        # --lang zh for Chinese
-```
-
-A small image model (CLIP, downloaded once, ~156 MB) runs on your computer and tags every scene frame: landscape,
-street, food, people, performance… It also marks stretches that look unusable: the camera carried or set down, out of
-focus, too dark. Each frame also gets a shot size (wide, medium, close-up). Marked only, nothing is removed; the AI director gets them
-as hints. On real travel footage most of these marks were wrong, so the montage only prefers other shots to them, never
-holds them back.
-
-A second model (81 MB, downloaded once) looks at which way up each frame is: a camera worn on the body or hung somewhere
-keeps the rotation it had when recording began, so half a clip can be upside down. The montage holds such stretches back
-as it does nearly black ones: used only when nothing else fits. It can be wrong under water, straight down, in the dark
-and on pictures of pictures. SiftCut does not turn them; do that in your editor. Tagging takes longer with it: about 0.2 s
-a frame on an M-series Mac.
-
-Nothing is uploaded. Then `siftcut find ~/Footage/trip "dancers in costume"` finds shots by what they show
-(English, or a tag name such as 美食).
-
-### Optional: a whole trip, several films
-
-```sh
-siftcut catalog ~/Footage/trip -l en
-```
-
-Minutes for hundreds of clips: pictures and first words of everything. Your AI client then sorts it into episodes with sections, and each episode's cut is held to its outline, one subject after the other. **Experimental**: tried on one shoot. See [`docs/series.md`](docs/series.md).
-
-### A montage in one command
-
-```sh
-siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60 --aspect 9:16   # --lang zh for Chinese
-```
-
-Runs the steps below in order (scan, tag, music, montage, colour balance, export) and reuses the scan, the tags and the
-camera profiles. An
-existing `cut_plan.json` is kept, as it may hold your edits; `siftcut montage ~/Footage/trip --force` cuts again (the old cut is backed up first). Each step is also a
-command of its own:
-
-### Optional: the song to cut to
-
-```sh
-siftcut music ~/Footage/trip ~/Music/song.mp3      # --lang zh for Chinese; a long video: several songs, in order
-```
-
-Finds the tempo, every beat and how loud each beat is (the build-up and the drop), on your computer, with the Beat This!
-beat model (10 MB, downloaded once into the models folder). Only these numbers are saved; the song is not copied.
-
-### Optional: a montage cut to the song
-
-```sh
-siftcut montage ~/Footage/trip --length 60 --aspect 9:16   # after tag and music; defaults: all the songs' length, the brief's aspect or 16:9
-```
-
-Cuts usable shots on the song's beats in the order of the trip: the shoot falls into moments (another place or time of
-day wherever the recording pauses 20 minutes or more), and the cut shows a few of them properly, about four shots
-each, spread over the trip (a busy hour does not take over). Each moment opens on its widest shot, the rest follow in
-recording order, a clip once and no look-alikes while there are others. Every shot lasts at least 2 s; longer where
-the song is quiet (for this song), quicker in a short cut. The
-result is `cut_plan.json`, exported as usual: the timelines carry the song on their audio track from the start (the
-clips' own sound is left off), and `preview.mp4` plays it. A cut shorter than the song (`--length 60`) uses the song's
-loudest stretch, the chorus or the drop, not its intro. A longer cut (say a 10-minute vlog with `--length 600`) plays
-the songs back to back, dissolving where the next one begins, with a chapter marker wherever the shoot moves on to
-another day, place or time of day. A vertical (or square) cut of landscape footage moves the frame
-on each shot to its main subject (a person, an animal, a dish) on all its thumbnails, found by a second small local
-model (DETR, ~43 MB, downloaded once), or else to the part that best shows what the shot is of. Where a crop would cut
-the subject or someone else in two (a close-up wider than the frame, someone walking across it, people at its edge),
-the whole shot is shown over a blurred, enlarged copy of itself instead. Cuts are hard cuts on the beat, with a
-short dissolve where the place or time changes (20+ minutes apart) and in the song's quiet passages. First version, by
-rules.
 
 ### 3. Brief
 
@@ -287,21 +215,20 @@ voice under it is left out and counted in the output, and a clip without a voice
 
 ### 5. Cut
 
-**With your AI client as the director** (recommended). Register SiftCut once in Claude Code, with the full path of
-the `siftcut` folder in place of `<repo>`:
+**With your AI client as the director** (recommended). Register SiftCut once in Claude Code:
 
 ```sh
-claude mcp add --scope user siftcut -- <repo>/node_modules/.bin/tsx <repo>/packages/cli/src/index.ts --mcp
+claude mcp add --scope user siftcut -- siftcut --mcp        # after the package install
+claude mcp add --scope user siftcut -- <repo>/node_modules/.bin/tsx <repo>/packages/cli/src/index.ts --mcp   # from source: <repo> is the full path of the siftcut folder
 ```
 
 Then ask it, in that folder: *"Use SiftCut to make a rough cut of ~/Footage/tripod-video."* It reads every clip
 (transcript and contact sheet), writes a summary and shot tags per clip (`report.md`), and saves `cut_plan.json`.
 Later you can ask for small changes, such as *"use the second take of the opening"* or *"keep that pause longer"*,
-without re-cutting everything. SiftCut never calls a model itself. **What the AI sees:** your AI client receives the
-transcripts and contact-sheet images (small grids of stills), never your original files; a client that can watch
-video (e.g. Gemini CLI) may also open the small 540p review copies. With a hosted model, all of this goes to its
-provider. Codex CLI, Gemini CLI and Antigravity work too: see the AI director doc. Use `siftcut plan` below to keep everything on your computer. See
-[`docs/mcp.md`](docs/mcp.md).
+without re-cutting everything. SiftCut never calls a model itself. **What the AI sees** is in the [privacy note](#models-files-and-privacy):
+transcripts and contact-sheet images, never your original files; a client that can watch video (e.g. Gemini CLI) may
+also open the small 540p review copies. Use `siftcut plan` below to keep everything on your computer. Codex CLI,
+Gemini CLI and Antigravity work too: [the AI director](docs/mcp.md).
 
 For a music montage, the steps are also packaged as an agent skill (Claude Code, Codex, Antigravity and other clients
 that read skills):
@@ -328,7 +255,7 @@ never overwritten by a later `plan` unless you pass `--force`, which backs it up
 siftcut review ~/Footage/tripod-video
 ```
 
-Opens a page on your own computer (nothing leaves it). Every line of the footage in cut order; left-out lines struck
+Opens a page on your own computer. Every line of the footage in cut order; left-out lines struck
 through with their reason; lines you said several times show every take with its score, to play and swap. Play the
 whole cut or one line, undo, and every change is saved to `cut_plan.json` at once. **Export timelines** on the page writes the timelines, the rejects
 and `decisions.md` but no `preview.mp4` (the page is the preview; `siftcut export` makes one). The first time it makes small H.264
@@ -374,6 +301,74 @@ Other commands, each with `--help`: `siftcut series <folder> <plan>` (episode fo
 (the rules you agreed to after earlier films, for the AI director), and `siftcut color profiles`, `looks`, `lut`,
 `compare` ([`docs/color.md`](docs/color.md)).
 
+### Optional: what each shot shows (local AI)
+
+```sh
+siftcut tag ~/Footage/tripod-video        # --lang zh for Chinese
+```
+
+A small image model (CLIP) runs on your computer and tags every scene frame: landscape,
+street, food, people, performance… It also marks stretches that look unusable: the camera carried or set down, out of
+focus, too dark. Each frame also gets a shot size (wide, medium, close-up). Marked only, nothing is removed; the AI director gets them
+as hints. On real travel footage most of these marks were wrong, so the montage only prefers other shots to them, never
+holds them back.
+
+A second model looks at which way up each frame is: a camera worn on the body or hung somewhere
+keeps the rotation it had when recording began, so half a clip can be upside down. The montage holds such stretches back
+as it does nearly black ones: used only when nothing else fits. It can be wrong under water, straight down, in the dark
+and on pictures of pictures. SiftCut does not turn them; do that in your editor. Tagging takes longer with it: about 0.2 s
+a frame on an M-series Mac.
+
+Then `siftcut find ~/Footage/trip "dancers in costume"` finds shots by what they show
+(English, or a tag name such as 美食).
+
+### Optional: a whole trip, several films
+
+```sh
+siftcut catalog ~/Footage/trip -l en
+```
+
+Minutes for hundreds of clips: pictures and first words of everything. Your AI client then sorts it into episodes with sections, and each episode's cut is held to its outline, one subject after the other. **Experimental**: tried on one shoot. See [`docs/series.md`](docs/series.md).
+
+### A montage, step by step
+
+`siftcut go … --music` ([Quick start](#quick-start)) runs these in order: scan, tag, music, montage, colour balance,
+export. It reuses the scan, the tags and the camera profiles, and keeps an existing `cut_plan.json`, as it may hold
+your edits; `siftcut montage ~/Footage/trip --force` cuts again (the old cut is backed up first). Each step is also
+a command of its own:
+
+### Optional: the song to cut to
+
+```sh
+siftcut music ~/Footage/trip ~/Music/song.mp3      # --lang zh for Chinese; a long video: several songs, in order
+```
+
+Finds the tempo, every beat and how loud each beat is (the build-up and the drop), on your computer, with the Beat This!
+beat model. Only these numbers are saved; the song is not copied.
+
+### Optional: a montage cut to the song
+
+```sh
+siftcut montage ~/Footage/trip --length 60 --aspect 9:16   # after tag and music; defaults: all the songs' length, the brief's aspect or 16:9
+```
+
+Cuts usable shots on the song's beats in the order of the trip: the shoot falls into moments (another place or time of
+day wherever the recording pauses 20 minutes or more), and the cut shows a few of them properly, about four shots
+each, spread over the trip (a busy hour does not take over). Each moment opens on its widest shot, the rest follow in
+recording order, a clip once and no look-alikes while there are others. Every shot lasts at least 2 s; longer where
+the song is quiet (for this song), quicker in a short cut. The
+result is `cut_plan.json`, exported as usual: the timelines carry the song on their audio track from the start (the
+clips' own sound is left off), and `preview.mp4` plays it. A cut shorter than the song (`--length 60`) uses the song's
+loudest stretch, the chorus or the drop, not its intro. A longer cut (say a 10-minute vlog with `--length 600`) plays
+the songs back to back, dissolving where the next one begins, with a chapter marker wherever the shoot moves on to
+another day, place or time of day. A vertical (or square) cut of landscape footage moves the frame
+on each shot to its main subject (a person, an animal, a dish) on all its thumbnails, found by a second small local
+model (DETR), or else to the part that best shows what the shot is of. Where a crop would cut
+the subject or someone else in two (a close-up wider than the frame, someone walking across it, people at its edge),
+the whole shot is kept instead: over a blurred copy of itself in `preview.mp4`, with bars in the timeline. Cuts are hard cuts on the beat, with a
+short dissolve where the place or time changes (20+ minutes apart) and in the song's quiet passages. First version, by
+rules.
+
 ### Optional: colour
 
 ```sh
@@ -392,7 +387,8 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
   in your editor.
 - Shot tags only steer the choice (see Status); check the cut.
 - A montage is never longer than its footage can fill without showing a shot twice: asked for more, it is cut shorter and says so (33 clips, 18 minutes of footage, asked for 10 minutes: 2 minutes 33 seconds). A long, steady scene can show two different stretches. Very shaky seconds are cut off, but what a shot shows is not judged: look through the cut and swap what doesn't belong.
-- Some cameras mark a clip as turned when it is not, and every player and editor then shows it on its side. SiftCut knows this of the DJI Osmo Nano (8 marked clips on one trip: 6 upright pictures laid over, 2 looking straight down): a montage uses such clips only where nothing else fits and names them, and the AI director is told. Nothing is turned back for you: in your editor, rotate the clip. The local model cannot see which way is up (tried: it picked the right way for 16 of 109 frames).
+- Some cameras mark a clip as turned when it is not, and every player and editor then shows it on its side. SiftCut knows this of the DJI Osmo Nano (8 marked clips on one trip: 6 upright pictures laid over, 2 looking straight down): a montage uses such clips only where nothing else fits and names them, and the AI director is told. Nothing is turned back for you: in your editor, rotate the clip. The tagging model (CLIP) cannot see which way is up (tried: it picked the right way for 16 of 109 frames); the second model that looks at this ([which way up](#optional-what-each-shot-shows-local-ai)) only holds stretches back, and can be wrong.
+- Over music whisper sometimes writes a subtitle credit nobody said ("中文字幕:CM 李宗盛"); SiftCut takes those out. When whisper gives the words one by one, a sentence that talks about subtitles ("今天教大家做中文字幕：第一步") loses "中文字幕：" the same way. The words alone do not tell the two apart.
 - Log footage whose files do not say which log it is (DJI Pocket 3 files all say Rec.709, even when they look flat) gets no LUT until you name the format: `export` says which clips, once per camera.
 - Speed: on the Japan trip above (200 clips, 84 minutes) on the test Mac, `scan` took 23.5 minutes and Mandarin
   `transcribe` 16 minutes. On an Apple M5 Pro, 50 4K clips (7.25 GB, 16.5 minutes) went from `scan` to `export` in

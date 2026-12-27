@@ -126,3 +126,45 @@ ask for a shorter `--length`. Run from source, pnpm adds `ELIFECYCLE Command fai
 SiftCut wrote: the models (`~/.cache/siftcut/models`, or the `models` folder inside `SIFTCUT_HOME`) and the analysis
 (a `.siftcut` folder inside each footage folder, or `SIFTCUT_HOME`). Delete those folders in Finder if you want the
 space back. Your footage is not in any of them.
+
+## 12. Where are the files it made? I cannot see them in Finder
+
+Unless you set a work folder, they are in a folder called `.siftcut` inside your footage folder, and the timelines and
+`preview.mp4` in `.siftcut/export/`. Finder hides names that begin with a dot: press ⌘ + Shift + . (full stop) to show
+them. `go` and `export` end by listing the files with their full paths, and `open "<that path>"` in Terminal opens the
+folder. To have everything in one place of your own choosing, set `SIFTCUT_HOME`
+([getting started, section 2](getting-started.md#2-check-the-tools-and-choose-where-files-go-doctor)); then nothing is
+written next to your footage.
+
+## 13. Which Node.js does it need?
+
+Node.js 20 or newer. The package has been installed and run with Node 22, and on 2026-12-27 with the Node that
+Homebrew gave that day (Node 26): there a montage of generated clips was cut to music, and nothing else was run.
+`node --version` shows yours.
+
+## 14. I ran `go` again and the cut did not change
+
+That is meant: a `cut_plan.json` that is there may hold your edits, so `go` keeps it and only makes the rest again.
+To change a talking cut, use the review page (`siftcut review <folder>`), or ask your AI client for the change. To
+have a montage cut again from nothing: `siftcut montage <folder> --force`; for a talking video `siftcut plan <folder>
+--force`. Both save the old cut as a backup first.
+
+## 15. `-l zh`, `--lang zh`, `--taiwan`: which is which?
+
+- `-l zh` (`--language zh`) says the **speech in the footage** is Mandarin. Without it SiftCut transcribes as English.
+- `--lang zh` only changes the language of SiftCut's **own messages** on the commands that have it. It changes nothing
+  in the cut.
+- `--taiwan`, on `export`, writes the **subtitles and titles** in Traditional Chinese with Taiwan's words.
+
+## 16. I clicked "Export timelines" on the review page: where is `preview.mp4`, and why is Terminal still busy?
+
+The page's export writes the timelines, the rejects and `decisions.md`, but no `preview.mp4`: the page itself is the
+preview. `siftcut export <folder>` makes one. Terminal stays busy because the page is served from it; every change is
+already saved, so press Ctrl+C there when you are done.
+
+## 17. Can my AI client use SiftCut after the three-line install?
+
+Yes. The command to register is `siftcut --mcp`; in Claude Code:
+`claude mcp add --scope user siftcut -- siftcut --mcp`. If the client does not find it, give the full path that
+`which siftcut` prints. Other clients: [the AI director](mcp.md). Started this way the server answered with its 16
+tools; a whole cut directed through a package install has not been made.

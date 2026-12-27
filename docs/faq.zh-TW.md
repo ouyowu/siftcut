@@ -118,3 +118,39 @@ Resolve 不讀 FCPXML 裡的標記。可以用上面的 **SiftCut import**（它
 `siftcut --version` 會顯示版本。用套件裝的話，移除指令是 `npm uninstall -g siftcut`。SiftCut 寫出的東西還會留著：
 模型（`~/.cache/siftcut/models`，或 `SIFTCUT_HOME` 裡的 `models` 資料夾）和分析結果（每個素材資料夾裡的 `.siftcut`，
 或 `SIFTCUT_HOME`）。想把空間拿回來，在 Finder 裡把這些資料夾刪掉即可。你的素材不在這些資料夾裡。
+
+## 12. 產生的檔案在哪裡？我在 Finder 裡找不到
+
+沒有另外設工作資料夾的話，它們在素材資料夾裡一個叫 `.siftcut` 的資料夾，時間軸和 `preview.mp4` 在 `.siftcut/export/`。
+Finder 預設不顯示以點開頭的名稱：按 ⌘ + Shift + .（句點）就會顯示。`go` 和 `export` 結束時會列出每個檔案的完整路徑，
+在終端機裡打 `open "<那個路徑>"` 就能打開資料夾。想把所有東西集中放在你自己選的地方，就設定 `SIFTCUT_HOME`
+（[快速上手第 2 節](getting-started.zh-TW.md#2-檢查工具決定檔案放哪裡doctor)），之後素材旁邊就不會寫任何東西。
+
+## 13. 需要哪個版本的 Node.js？
+
+Node.js 20 以上。這個套件用 Node 22 裝過、跑過；2026-12-27 也用 Homebrew 當天給的 Node（Node 26）裝過，
+在那上面用產生的測試素材跑過一次配樂混剪，其他的都還沒跑。`node --version` 會顯示你的版本。
+
+## 14. 我又跑了一次 `go`，剪出來的東西沒有變
+
+這是故意的：已經存在的 `cut_plan.json` 可能有你改過的地方，所以 `go` 會留著它，只重做其餘的部分。
+要修改對著鏡頭說話的粗剪，用預覽確認頁（`siftcut review <資料夾>`），或請你的 AI 工具改。要讓混剪從頭重剪：
+`siftcut montage <資料夾> --force`；說話影片則是 `siftcut plan <資料夾> --force`。兩者都會先把舊的粗剪備份起來。
+
+## 15. `-l zh`、`--lang zh`、`--taiwan` 各是什麼？
+
+- `-l zh`（`--language zh`）是說**素材裡講的話**是中文。不加的話，SiftCut 會當成英文來轉錄。
+- `--lang zh` 只改變 SiftCut **自己顯示的訊息**用什麼語言（有這個選項的指令才有），不會改變粗剪。
+- `--taiwan` 用在 `export`，把**字幕和字卡**寫成繁體中文、台灣用詞。
+
+## 16. 在預覽確認頁按了「Export timelines」，`preview.mp4` 在哪裡？終端機為什麼還在忙？
+
+從頁面匯出會寫出時間軸、沒選上的片段和 `decisions.md`，但不會產生 `preview.mp4`：頁面本身就是預覽。
+要 `preview.mp4` 的話執行 `siftcut export <資料夾>`。終端機還在忙，是因為頁面是由它提供的；每次修改都已經存好，
+用完之後在終端機按 Ctrl+C 就可以。
+
+## 17. 用三行安裝之後，我的 AI 工具能用 SiftCut 嗎？
+
+可以。要註冊的指令是 `siftcut --mcp`；在 Claude Code 裡是
+`claude mcp add --scope user siftcut -- siftcut --mcp`。如果 AI 工具找不到它，就填 `which siftcut` 顯示的完整路徑。
+其他工具見 [AI 導演](mcp.md)（英文）。這樣啟動時，伺服器回報了它的 16 個工具；還沒有人用套件安裝的方式讓 AI 導演完整剪過一條。
