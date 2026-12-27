@@ -74,6 +74,8 @@ export interface ScanResult {
 
 export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Promise<ScanResult> {
   const dir = resolve(footageDir);
+  // Before anything else: a mistyped name must not end in a system message, a work folder or a changed manifest.
+  if (!existsSync(dir)) throw new Error(`There is no folder ${dir}. Check the spelling, and that its drive is connected. Nothing was written.`);
   if (!opts.workDir) checkSiftcutHome();
   const workDir = resolve(opts.workDir ?? defaultWorkDir(dir));
   const manifestPath = join(workDir, "manifest.json");

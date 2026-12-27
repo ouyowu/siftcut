@@ -4,6 +4,7 @@ import { copyFile, mkdir, mkdtemp, readFile, readlink, readdir, rename, rm, syml
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+vi.mock("node:fs/promises", async (original) => ({ ...await original<typeof import("node:fs/promises")>() }));
 import { chapterLines, chaptersOf } from "../src/export/review.ts";
 import type { CutPlan } from "../src/plan/schema.ts";
 import { checkOutline, checkSeries, dropInvented, makeCatalog, readCatalog, readOutline, saveSeries, seriesDir, type Catalog, type Episode, type SeriesInput } from "../src/series/index.ts";
@@ -220,6 +221,40 @@ describe("catalogue edge cases", () => {
       await rm(dir, { recursive: true });
     }
   });
+});
+
+it("says why the save failed and what could not be put back, when the rollback fails too", async () => {
+  const trip = await mkdtemp(join(tmpdir(), "series-undo-"));
+  const fsp = await import("node:fs/promises");
+  const real = fsp.rename;
+  // Putting the old series_plan.json back fails: everything else is undone.
+  const stuck = vi.spyOn(fsp, "rename").mockImplementation(async (from, to) => {
+    if (String(from).includes(".series-save") && String(to).endsWith("series_plan.json")) throw new Error("EBUSY: the old plan could not be moved back");
+    return real(from, to);
+  });
+  try {
+    vi.stubEnv("SIFTCUT_HOME", trip);
+    const out = seriesDir(trip);
+    await mkdir(out, { recursive: true });
+    const clips = ["a", "b"].map((id) => ({ ...clip(id), file: join(trip, id + ".mp4") }));
+    for (const c of clips) await writeFile(c.file, c.id);
+    await writeFile(join(out, "catalog.json"), JSON.stringify({ ...CATALOG, footageDir: trip, clips }));
+    const save = (a: string, b: string) => saveSeries(trip, { episodes: [a, b].map((id, i) => ({ ...episode("subject", section(id, [id])), id: "ep" + i })) });
+    await save("a", "b");
+    await rm(join(out, "series.md"));
+    await mkdir(join(out, "series.md")); // the last write fails
+    const error = await save("b", "a").catch((e: Error) => e) as Error;
+    // One message a command line or an AI client shows whole: why the save failed, and what is still out of place.
+    expect.soft(error.message).toMatch(/series\.md/);
+    expect.soft(error.message).toMatch(/could not be moved back/);
+    expect.soft(error.message).toMatch(/\.series-save/);
+    // The old plan is still in the backups, under a name that says what it is.
+    expect((await readdir(join(out, ".series-save"))).some((n) => n.endsWith("series_plan.json"))).toBe(true);
+  } finally {
+    stuck.mockRestore();
+    vi.unstubAllEnvs();
+    await rm(trip, { recursive: true });
+  }
 });
 
 it("rolls back both episodes and the plan if the final summary cannot be written", async () => {

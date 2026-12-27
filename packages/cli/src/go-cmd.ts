@@ -38,7 +38,7 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
     if (process.exitCode) {
       // Not in a terminal, nobody answers the questions: the brief can be filled in on its own first.
       if (!process.stdin.isTTY) console.error(opts.lang === "zh"
-        ? `\n扫描结果已保存，剪辑表未改动。先填写简报 siftcut brief ${JSON.stringify(dir)} --preset <id> --set <field>=<value> --yes，然后重新运行 go。`
+        ? `\n扫描结果已保存，没有新建或改动剪辑表。先填写简报 siftcut brief ${JSON.stringify(dir)} --preset <id> --set <field>=<value> --yes，然后重新运行 go。`
         : `\nScan saved. No cut created or changed. Fill in the brief first: siftcut brief ${JSON.stringify(dir)} --preset <id> --set <field>=<value> --yes, then run go again.`);
       return;
     }
@@ -57,11 +57,11 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
   } else {
     const { plan, warnings } = await createCutPlan(manifest);
     for (const w of warnings) console.log(zh && w.code === "story_order" ? "  简报由导演决定顺序，本次规则粗剪按拍摄顺序排列。" : `  warning: ${w.message}`);
-    console.log(zh ? `  按规则剪出 ${plan.segments.length} 段，约 ${Math.round(plan.totalDurationSec)} 秒，${plan.segments.filter((s) => s.review).length} 段待核对。` : `  ${plan.segments.length} pieces, ${Math.round(plan.totalDurationSec)} s, ${plan.segments.filter((s) => s.review).length} to check. Made by rules; to let your AI client direct instead, see docs/mcp.md.`);
+    console.log(zh ? `  按规则剪出 ${plan.segments.length} 段，约 ${Math.round(plan.totalDurationSec)} 秒，${plan.segments.filter((s) => s.review).length} 段待核对。这是按规则剪的；要让 AI 导演来剪，见 docs/zh/mcp.md。` : `  ${plan.segments.length} pieces, ${Math.round(plan.totalDurationSec)} s, ${plan.segments.filter((s) => s.review).length} to check. Made by rules; to let your AI client direct instead, see docs/mcp.md.`);
   }
 
   console.log(join(workDir, CUT_PLAN_FILE));
-  step(5, "Review page: go through the cut, then click Export timelines", "审片后点击 Export timelines 导出时间线");
+  step(5, "Review page: go through the cut, then click Export timelines", "审片页：逐句检查粗剪，然后点击 Export timelines 导出时间线");
   await reviewCommand(manifest, { port: opts.port, open: opts.open, lang: opts.lang });
 }
 
@@ -89,7 +89,7 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   if (existsSync(join(workDir, CUT_PLAN_FILE))) {
     console.log(
       zh
-        ? `  保留现有 cut_plan.json。本次配乐分析和长度选项未用于重剪。要备份并重剪，请运行 siftcut montage ${JSON.stringify(dir)} --force${opts.length ? " --length " + opts.length : ""}。`
+        ? `  保留已有剪辑表。本次配乐分析和长度选项未用于重剪。要备份并重剪，请运行 siftcut montage ${JSON.stringify(dir)} --force${opts.length ? " --length " + opts.length : ""}。`
         : `  Keeping your cut_plan.json. New music analysis and length options do not change this cut. To back it up and recut, run siftcut montage ${JSON.stringify(dir)} --force${opts.length ? " --length " + opts.length : ""}.`,
     );
   } else {

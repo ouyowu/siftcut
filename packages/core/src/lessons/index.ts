@@ -1,3 +1,4 @@
+import { releaseLock, takeLock } from "../plan/save.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -79,6 +80,27 @@ export async function readLessons(file = lessonsPath()): Promise<LessonsFile> {
   }
 }
 
+/** lessons.json is one file for every project: two programs that read, change and write it at once would lose one
+ * change without a word. A short wait instead of an error, since neither did anything wrong. */
+async function changing<T>(file: string, change: () => Promise<T>): Promise<T> {
+  await mkdir(dirname(file), { recursive: true });
+  const lock = `${file}.lock`;
+  for (let tries = 0; ; tries++) {
+    try {
+      takeLock(lock);
+      break;
+    } catch (e) {
+      if (tries >= 100 || !/Another save may be in progress/.test((e as Error).message)) throw new Error(`${file} is being changed by another SiftCut program. Nothing was written. Try again in a moment.`, { cause: e });
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+  try {
+    return await change();
+  } finally {
+    releaseLock(lock);
+  }
+}
+
 async function write(file: string, data: LessonsFile) {
   await mkdir(dirname(file), { recursive: true });
   // Whole or not at all: this file is the user's, and nothing can make it again.
@@ -143,6 +165,7 @@ export async function saveLessons(manifestPath: string, raw: z.input<typeof Less
   const workDir = manifestDir(manifestPath);
   const kind = kindOf(await readCutPlan(join(workDir, CUT_PLAN_FILE)));
   const clips = new Set((await readManifest(manifestPath)).clips.map((c) => c.id));
+  return changing(file, async () => {
   const data = await readLessons(file);
   const problems: { at: string; message: string }[] = [];
   const now = new Date().toISOString();
@@ -168,6 +191,7 @@ export async function saveLessons(manifestPath: string, raw: z.input<typeof Less
   if (problems.length) return { problems, saved: false, file, lessons: [] };
   await write(file, data);
   return { problems, saved: true, file, lessons: await lessonsFor(kind, file) };
+  });
 }
 
 /** Marks lessons retired; returns the ids that are no active lesson. */
@@ -181,19 +205,24 @@ function retireIn(data: LessonsFile, ids: readonly string[], now: string): strin
 
 /** `siftcut lessons --retire`: the user's own hand, without a footage folder. */
 export async function retireLessons(ids: readonly string[], file = lessonsPath()): Promise<void> {
-  const data = await readLessons(file);
-  const unknown = retireIn(data, ids, new Date().toISOString());
-  if (unknown.length) throw new Error(`There is no active lesson ${unknown.join(", ")}.`);
-  await write(file, data);
+  await changing(file, async () => {
+    const data = await readLessons(file);
+    const unknown = retireIn(data, ids, new Date().toISOString());
+    if (unknown.length) throw new Error(`There is no active lesson ${unknown.join(", ")}.`);
+    await write(file, data);
+  });
 }
 
 /** After `siftcut compare`: how many shots each lesson chose stayed in the film. The same film again replaces its count. */
 export async function recordLessons(c: Pick<Comparison, "finished" | "lessons">, file = lessonsPath()): Promise<void> {
   if (!c.lessons?.length) return;
-  const data = await readLessons(file);
-  for (const { id, chosen, others } of c.lessons) {
-    const l = data.lessons.find((x) => x.id === id);
-    if (l) l.films = [...l.films.filter((f) => f.film !== c.finished), { film: c.finished, chosen, others }];
-  }
-  await write(file, data);
+  const lessons = c.lessons;
+  await changing(file, async () => {
+    const data = await readLessons(file);
+    for (const { id, chosen, others } of lessons) {
+      const l = data.lessons.find((x) => x.id === id);
+      if (l) l.films = [...l.films.filter((f) => f.film !== c.finished), { film: c.finished, chosen, others }];
+    }
+    await write(file, data);
+  });
 }

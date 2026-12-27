@@ -1,7 +1,10 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { scanFolder, time, type ProgressEvent } from "@siftcut/core";
 
 export async function scanCommand(dir: string, opts: { lang?: string; fixVfr?: boolean; recursive?: boolean; workDir?: string; cache?: boolean; concurrency?: string }) {
   const zh = opts.lang === "zh";
+  if (zh && !existsSync(resolve(dir))) throw new Error(`没有这个文件夹：${resolve(dir)}。请检查拼写，以及它所在的硬盘有没有接上。没有写入任何文件。`);
   const onProgress = (e: ProgressEvent) => {
     if (e.type === "progress") process.stderr.write(`\r  ${zh ? "扫描" : "analyzing"} ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
     if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
@@ -16,9 +19,21 @@ export async function scanCommand(dir: string, opts: { lang?: string; fixVfr?: b
   });
 
   const rows = manifest.clips.map((c) => {
-    const notes = [
+    const REJECT = { misfire: "误触", black: "黑屏", no_video: "无画面" };
+    const TIME = { missing: "无拍摄时间", unparseable: "拍摄时间读不出", implausible: "拍摄时间不可信" };
+    const notes = zh ? [
+      c.rejectReasons.length ? `未入选：${c.rejectReasons.map((r) => REJECT[r]).join("、")}` : "",
+      c.flags.vfr ? (c.proxy ? "已生成固定帧率副本" : "可变帧率") : "",
+      c.flags.longSilence ? "长时间静音" : "",
+      c.flags.noAudio ? "无音轨" : "",
+      c.flags.blurry ? "模糊" : "",
+      c.flags.overexposed ? "过曝" : "",
+      c.flags.underexposed ? "欠曝" : "",
+      c.scenes.length > 1 ? `${c.scenes.length} 个场景` : "",
+      c.creationTime.valid ? "" : TIME[c.creationTime.issue ?? "missing"],
+    ].filter(Boolean) : [
       ...c.rejectReasons.map((r) => `REJECT:${r}`),
-      c.flags.vfr ? (c.proxy ? (zh ? "已生成固定帧率副本" : "fixed-rate copy made") : (zh ? "可变帧率" : "variable frame rate")) : "",
+      c.flags.vfr ? (c.proxy ? "fixed-rate copy made" : "variable frame rate") : "",
       c.flags.longSilence ? "long-silence" : "",
       c.flags.noAudio ? "no-audio" : "",
       c.flags.blurry ? "blurry" : "",
@@ -40,7 +55,7 @@ export async function scanCommand(dir: string, opts: { lang?: string; fixVfr?: b
     if (w.code !== "vfr") console.log(`warning [${w.code}] ${w.clip ? `${w.clip}: ` : ""}${w.message}`);
     else {
       const cmd = `siftcut scan ${JSON.stringify(dir)}${opts.recursive ? " --recursive" : ""}${opts.workDir ? " --work-dir " + JSON.stringify(opts.workDir) : ""} --fix-vfr`;
-      console.log(zh ? `${w.clip} 帧率可变，切点可能不准。可生成固定帧率副本，原片不变。\n  ${cmd}`
+      console.log(zh ? `${w.clip} 帧率可变，切点可能不准。剪辑前先生成固定帧率副本，原片未改动。\n  ${cmd}`
         : `${w.clip} has a variable frame rate. Cuts may drift. Make a fixed-rate copy before editing.\n  ${cmd}`);
     }
   }

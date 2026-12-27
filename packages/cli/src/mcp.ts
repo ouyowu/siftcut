@@ -13,14 +13,14 @@ const INSTRUCTIONS = `SiftCut turns a folder of footage into a rough cut. You ar
 The tools that hand you material begin with a guide for that step: read it and follow it.
 
 0. A whole trip, or a folder with more than one film in it: get_catalog, sort it, save_series_plan. Each episode is then a footage folder of its own; do steps 1–5 for each.
-1. get_project: the brief (follow its prompt), the clips and, for an episode, the outline the cut follows section by section.
+1. get_project: the brief (follow its prompt), the clips and, for an episode, the outline the cut follows section by section. A clip that says "not transcribed": ask the user to run \`siftcut transcribe\` first.
 2. For every clip that is not rejected and has no summary: get_clip, look at its contact sheet, save_clip_summary with every scene tagged in shots.
 3. get_plan_material: plan the whole cut from the summaries.
-4. save_cut_plan with checkOnly, fix every problem, then save. If a cut_plan.json exists, ask the user before replacing it.
+4. look at every stretch you chose by its times, then save_cut_plan with checkOnly, fix every problem, then save. If a cut_plan.json exists, ask the user before replacing it.
 5. Tell the user what you left out and what to review; \`siftcut export <folder>\` makes the timelines and a preview, \`siftcut review <folder>\` shows the cut line by line.
 
 Picture cut to music (after \`siftcut tag\` and \`siftcut music\`): make_montage, then get_montage and replace_shots.
-After an export: get_seams, fix what jumps, at most three rounds.
+After an export: get_seams, fix what jumps (edit_cut; in a montage replace_shots), ask the user to export again, at most three rounds.
 Changes the user asks for: get_cut and edit_cut; never plan the whole cut again for them.
 After a finished film: get_lessons.
 
@@ -235,7 +235,7 @@ export function createMcpServer(): McpServer {
 
   server.registerTool(
     "get_seams",
-    { description: "After `siftcut export`: every cut of preview.mp4 as images, one row per cut, ten cuts a sheet (frames 5 and 1 before the cut, then the cut's first frame and 4 after), and the cuts the plan marks (jump_cut: the same clip on both sides; reused: that stretch of the clip is already in the cut). Look at every row for a jump in colour, exposure, framing or movement, fix what you find (edit_cut, replace_shots), export again and look again: at most three rounds.", inputSchema: { footage }, annotations: readOnly },
+    { description: "After `siftcut export`: every cut of preview.mp4 as images, one row per cut, ten cuts a sheet (frames 5 and 1 before the cut, then the cut's first frame and 4 after), and the cuts the plan marks (jump_cut: the same clip on both sides; reused: that stretch of the clip is already in the cut). Look at every row for a jump in colour, exposure, framing or movement, fix what you find (edit_cut; in a montage replace_shots), ask the user to run `siftcut export` again and look again: at most three rounds.", inputSchema: { footage }, annotations: readOnly },
     async (a) => {
       const manifestPath = resolveManifestPath(a.footage);
       const dir = join(manifestDir(manifestPath), EXPORT_DIR, SEAM_DIR);

@@ -162,6 +162,9 @@ export function preflight(i: PreflightInput): PreflightReport {
 
 export interface PreflightResult {
   report: PreflightReport;
+  /** False when the manifest or the plan is not there at all: then there is no project to write an answer into, and
+   * nothing may be written (the message says "Files unchanged"; a mistyped folder name must not leave an export/). */
+  writable: boolean;
   /** Absent when the plan could not be read. */
   checked?: Awaited<ReturnType<typeof checkCutPlan>>;
 }
@@ -174,12 +177,13 @@ export async function preflightCutPlan(manifestPath: string, planPath?: string):
   try {
     checked = await checkCutPlan(manifestPath, planPath);
   } catch (e) {
-    return { report: unreadable(planName, e) };
+    return { report: unreadable(planName, e), writable: existsSync(manifestPath) && existsSync(planPath ?? join(workDir, CUT_PLAN_FILE)) };
   }
   const musicPath = join(workDir, MUSIC_FILE);
   const playlist = checked.plan.music?.length && existsSync(musicPath) ? await readPlaylist(musicPath) : [];
   return {
     checked,
+    writable: true,
     report: preflight({
       planName,
       plan: checked.plan,

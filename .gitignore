@@ -4,6 +4,8 @@ fixtures/generated/
 *.log
 .DS_Store
 .siftcut/
+# what `siftcut export` or `check` leave when run in the repository itself
+/export/
 
 # landing page clips are deployed with the site, not kept in git
 site/assets/cut/**/*.mp4

@@ -567,14 +567,18 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
     ...(o.aspect && { aspect: o.aspect }),
   };
   const warnings: string[] = [];
-  if (!content) warnings.push("No content.json: run `siftcut tag` first, or shots are picked without knowing what they show.");
-  for (const m of playlist) if (m.beats.length < 4) warnings.push(`No steady beat was found in ${basename(m.file)}: cuts will not follow the music.`);
+  const zh = o.lang === "zh";
+  /** One warning, in the language asked for. */
+  const warn = (en: string, cn: string) => warnings.push(zh ? cn : en);
+  if (!content) warn("No content.json: run `siftcut tag` first, or shots are picked without knowing what they show.", "没有 content.json：请先运行 `siftcut tag`，否则选镜头时不知道画面里是什么。");
+  for (const m of playlist) if (m.beats.length < 4) warn(`No steady beat was found in ${basename(m.file)}: cuts will not follow the music.`, `${basename(m.file)} 里没有找到稳定的节拍：切点不会跟着音乐走。`);
   const { clips, fellBack } = sortClips(manifest.clips, "time");
-  if (fellBack) warnings.push("Some clips have no reliable recording time, so the shoot is ordered by file name.");
+  if (fellBack) warn("Some clips have no reliable recording time, so the shoot is ordered by file name.", "部分素材没有可靠的拍摄时间，所以按文件名排列拍摄顺序。");
 
   const turned = await doubtedTurns(clips, async (file) => (await probeColor(file, resolveToolPaths())).camera);
   if (turned.size)
-    warnings.push(`${turned.size} clip${turned.size === 1 ? " carries" : "s carry"} a rotation mark from a camera that often gets it wrong, so the picture may lie on its side: ${[...turned].slice(0, 6).join(", ")}${turned.size > 6 ? ", …" : ""}. They are used only where nothing else fits; look at them before using them.`);
+    warn(`${turned.size} clip${turned.size === 1 ? " carries" : "s carry"} a rotation mark from a camera that often gets it wrong, so the picture may lie on its side: ${[...turned].slice(0, 6).join(", ")}${turned.size > 6 ? ", …" : ""}. They are used only where nothing else fits; look at them before using them.`,
+      `${turned.size} 段素材带着旋转标记，而这类相机的标记常常是错的，画面可能是侧躺的：${[...turned].slice(0, 6).join("、")}${turned.size > 6 ? "……" : ""}。只在没有别的镜头可用时才会用到它们，用之前请先看一眼。`);
   const shots = montageShots(content, clips, turned);
   const recorded = (clipId: string) => {
     const t = manifest.clips.find((c) => c.id === clipId)?.creationTime;
@@ -594,10 +598,11 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
   const film = o.like ?? brief?.like;
   let like = film?.rhythm?.shotSec;
   if (film && like && like.median > LIKE_MAX_SEC) {
-    warnings.push(`${basename(film.file)} holds its shots ${like.median} s (median): a talking film's rhythm, not a montage's. Shot lengths follow the song only.`);
+    warn(`${basename(film.file)} holds its shots ${like.median} s (median): a talking film's rhythm, not a montage's. Shot lengths follow the song only.`,
+      `${basename(film.file)} 的镜头中位长度是 ${like.median} 秒：这是口播片的节奏，不是混剪的。镜头长度只跟着歌走。`);
     like = undefined;
   }
-  if (o.like && !o.like.rhythm) warnings.push(`Too few picture changes were found in ${basename(o.like.file)} to take its rhythm: shot lengths follow the song only.`);
+  if (o.like && !o.like.rhythm) warn(`Too few picture changes were found in ${basename(o.like.file)} to take its rhythm: shot lengths follow the song only.`, `${basename(o.like.file)} 里找到的画面切换太少，学不到它的节奏：镜头长度只跟着歌走。`);
   let { songs, slots } = playlistSlots(playlist, o.length, like);
   let picks = pickShots(shots, slots);
   // Shorter rather than the same shots again (the maintainer's choice, 2026-12-16: set-small, 33 clips cut to 10 min,
@@ -674,15 +679,14 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
     warnings.push(o.lang === "zh"
       ? `不重复使用镜头时可剪约 ${cut.toFixed(0)} 秒，短于${o.length ? `目标 ${o.length}` : `配乐时长 ${asked.toFixed(0)}`} 秒。要剪得更长，请补充素材。`
       : `The usable footage fills about ${cut.toFixed(0)} s without showing a shot twice, so the cut is that long, not ${o.length ? `the ${o.length} s asked for` : `the ${asked.toFixed(0)} s of music`}: add footage for a longer cut.`);
-  } else if (songs.length < playlist.length) warnings.push(`${playlist.length - songs.length} of the ${playlist.length} songs did not fit the length asked for.`);
+  } else if (songs.length < playlist.length) warn(`${playlist.length - songs.length} of the ${playlist.length} songs did not fit the length asked for.`, `${playlist.length} 首歌里有 ${playlist.length - songs.length} 首放不进要求的时长。`);
   const repeats = picks.filter((p) => p.why.includes("used again")).length;
-  if (repeats) warnings.push(`${repeats} shot${repeats === 1 ? " is" : "s are"} used more than once: the usable footage is short for this length. Use --length, or a shorter song.`);
+  if (repeats) warn(`${repeats} shot${repeats === 1 ? " is" : "s are"} used more than once: the usable footage is short for this length. Use --length, or a shorter song.`, `有 ${repeats} 个镜头用了不止一次：可用素材撑不起这个时长。请用 --length 缩短，或换一首短一点的歌。`);
   const total = segments.reduce((s, x) => s + x.end - x.start, 0);
   const songsSec = playlist.reduce((s, m) => s + m.durationSec, 0);
   if (o.length && total < o.length - 1 && !shortened)
-    warnings.push(songsSec < o.length - 1
-      ? `The songs last ${songsSec.toFixed(1)} s in all, short of the ${o.length} s asked for: add a song for a longer cut.`
-      : `Only ${total.toFixed(1)} s of usable shots fit the beats, short of the ${o.length} s asked for.`);
+    if (songsSec < o.length - 1) warn(`The songs last ${songsSec.toFixed(1)} s in all, short of the ${o.length} s asked for: add a song for a longer cut.`, `这些歌一共 ${songsSec.toFixed(1)} 秒，短于要求的 ${o.length} 秒：要剪得更长，请再加一首歌。`);
+    else warn(`Only ${total.toFixed(1)} s of usable shots fit the beats, short of the ${o.length} s asked for.`, `能卡上节拍的可用镜头只有 ${total.toFixed(1)} 秒，短于要求的 ${o.length} 秒。`);
   const used = new Set(segments.map((s) => s.clipId));
   const dropped: CutPlan["dropped"] = manifest.clips
     .filter((c) => !used.has(c.id))

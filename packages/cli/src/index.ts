@@ -242,6 +242,7 @@ program
   .option("--no-preview", "skip preview.mp4")
   .option("--taiwan", "subtitles and titles in Traditional Chinese with Taiwan's words (繁體，台灣用詞)")
   .option("--verify-stills", "after the preview: check that it decodes, and write verify-stills.jpg, a sheet of stills from its key places")
+  .option("--lang <code>", "en | zh", "en")
   .description("compile cut_plan.json into timelines for DaVinci Resolve and Final Cut Pro (FCPXML 1.10, or 1.11 with HDR clips), Premiere (FCP 7 XML) and OTIO, and a low-bitrate preview; exit code 0 = every piece bound, 2 = a draft with open gaps (preflight.json), 1 = cannot be exported")
   .action(exits(exportCommand));
 

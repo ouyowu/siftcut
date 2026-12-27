@@ -340,6 +340,10 @@ describe("siftcut montage", () => {
     }
     // The generated footage has clips with camera-default recording times on purpose.
     expect(warnings).toEqual(["Some clips have no reliable recording time, so the shoot is ordered by file name."]);
+    // The same cut asked for in Chinese says the same in Chinese.
+    const zh = await createMontage(manifestPath, { length: 12, aspect: "9:16", createdAt: "2026-12-02T00:00:00Z", reframer, force: true, lang: "zh" });
+    expect(zh.warnings).toEqual(["部分素材没有可靠的拍摄时间，所以按文件名排列拍摄顺序。"]);
+    expect(zh.plan.segments).toEqual(plan.segments);
     expect(plan).toMatchObject({ kind: "montage", music: [{ file: song, at: 0 }], params: { aspect: "9:16" } });
     expect(plan.music![0]!.bpm).toBeCloseTo(120, 0);
     // The song is quiet for 8 s: a 12 s cut starts where it gets loud.

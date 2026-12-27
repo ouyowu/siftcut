@@ -18,7 +18,7 @@ siftcut review <素材文件夹>      # --port <n> 换端口（默认 4600；填
 - **挪位置**：点句子右边的 ↑ / ↓（或 Shift+↑ / Shift+↓）。
 - **长停顿**显示在它前面那句下面，写着原来多长、现在留多长：点 **Shorter**（短一点）、**Longer**（长一点）或 **Keep all**（全留）。你的选择存成标记的停顿，以后重新出剪辑表也会保留。
 - **剪掉一句话里的几个词**（只支持中文）：选中这句，下面把它说的每个短语列成按钮，点一下剪掉，再点一下拿回来。切点落在两个短语之间声音最低的地方，所以词是完整的；在一条真实的中文 vlog 上试了 24 处，用 whisper 重听，24 处都没切坏词。这是在连着说的话中间下刀，剪完请播一遍听听。字幕里也会去掉这些词，剪掉的部分放进弃用镜头时间线。原本要出现在被剪词上的花字或空镜会跟着去掉（Undo 能拿回来）。英文没有这些按钮：whisper 给单个英文词的时间太不准（30 处只对 5 处）。
-- **Undo**（⌘Z）一步步撤销。**Export timelines** 直接写出达芬奇、Final Cut、Premiere 的时间线、rejects 和 `decisions.md`（不重新渲染 `preview.mp4`，审片页本身就是预览）。
+- **Undo**（⌘Z）一步步撤销。**Export timelines** 做的事和 `siftcut export --no-preview` 一样，用的是默认选项：达芬奇、Final Cut、Premiere 的时间线、rejects、标记 EDL、`decisions.md`、`preflight.json`，剪辑里有字幕、花字、章节时也一并写出；装了达芬奇的 Mac 上还会写一键导入脚本。不重新渲染 `preview.mp4`（审片页本身就是预览）；`--taiwan`、`--fps`、`--format`、`--plan` 只能在命令行里用。导出后页面会显示结果（页面只有英文）：`Wrote N files … Preflight: pass.`，或者 `This is a draft: N gaps still open, the first: …`，并写明缺口列在哪里（`preflight.json`，以及 `decisions.md` 的 Preflight 一节）。
 
 ## 改动存在哪
 

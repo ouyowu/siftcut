@@ -122,6 +122,6 @@ Your original footage is never sent anywhere. Transcript text, contact sheet thu
 
 ## Known limits
 
-- It can only judge the transcribed text. If the transcript is wrong, it may choose wrong; anything it's unsure about is marked for review.
+- What is said it knows only from the transcript: if the transcript is wrong, it may choose wrong, and anything it is unsure about is marked for review. The picture it sees as stills (contact sheets, `look`, `get_seams`), not as moving video, unless the client can watch the review copies.
 - Clips with no speech can be picked from the contact sheets, but this has not been tested on real vlog or event footage yet.
 - Speed and usage have not been measured with 50–150 clips yet.

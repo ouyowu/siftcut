@@ -291,8 +291,18 @@ $("line").onclick = () => selected() && playLine(selected());
 $("exp").onclick = async () => {
   say("Exporting…");
   const out = await call("/api/export", {});
-  if (out) say(`Wrote ${out.files.length} files next to the manifest, in export/.${out.warnings.length ? ` ${out.warnings.length} warnings, see decisions.md.` : ""}`);
+  if (out) say(exported(out));
 };
+// The line after an export: what was written, and whether the cut passed its preflight or is a draft (and why).
+function exported(out) {
+  const n = (count, what) => `${count} ${what}${count === 1 ? "" : "s"}`;
+  const p = out.preflight;
+  const wrote = `Wrote ${n(out.files.length, "file")} next to the manifest, in export/.${out.warnings.length ? ` ${n(out.warnings.length, "warning")}, see decisions.md.` : ""}`;
+  if (!p) return wrote;
+  if (p.status === "pass") return `${wrote} Preflight: pass.`;
+  const what = p.status === "draft" ? `This is a draft: ${n(p.gaps.length, "gap")} still open` : `The plan is invalid: ${n(p.gaps.length, "problem")}`;
+  return `${wrote} ${what}${p.gaps.length ? `, the first: ${p.gaps[0]}` : ""} All of them are listed in ${p.file} and under Preflight in decisions.md.`;
+}
 $("showDrop").onchange = render;
 $("onlyRev").onchange = render;
 document.addEventListener("keydown", (e) => {

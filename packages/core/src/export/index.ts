@@ -128,7 +128,8 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
 
   // Before anything else is written: is every piece of the plan bound? The answer goes beside the timelines.
   const outDir = exportDir(manifestPath, o.planPath);
-  const { report: bound, checked } = await preflightCutPlan(manifestPath, o.planPath);
+  const { report: bound, checked, writable } = await preflightCutPlan(manifestPath, o.planPath);
+  if (!writable) throw new Error(bound.invalid[0]!.message);
   await mkdir(outDir, { recursive: true });
   const preflightFile = await writePreflight(outDir, bound);
   if (!checked || bound.status === "invalid") throw new Error(checked ? invalidMessage(bound) : bound.invalid[0]!.message);

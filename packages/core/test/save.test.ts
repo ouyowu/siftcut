@@ -88,7 +88,8 @@ it("takes over a lock left by a save that died, and still honours a fresh one", 
   try {
     // A fresh lock is another program in the middle of its save: refuse, write nothing.
     await mkdir(lock);
-    await expect(savePlan(file, {} as CutPlan, { backup: null })).rejects.toThrow(/Another save may be in progress/);
+    // It names the lock for what it is (a folder: `rm` alone will not remove it) and says how old it is.
+    await expect(savePlan(file, {} as CutPlan, { backup: null })).rejects.toThrow(/Another save may be in progress.*lock folder.*\d+ s old.*30 s/s);
     expect((await fs.readdir(dir)).sort()).toEqual(["cut_plan.json.lock"]);
     // The same lock a minute later: its owner was killed while it held it. Saves must not stay refused for good.
     const old = new Date(Date.now() - 60_000);
@@ -128,3 +129,23 @@ it("puts a first cut in place whole: a link to the finished file, never a copy t
   }
 });
 
+
+it("still says why a save was refused when its lock cannot be removed, and leaves no temporary file", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "save-"));
+  const file = join(dir, "cut_plan.json");
+  const sync = await import("node:fs");
+  const real = sync.rmSync;
+  const release = vi.spyOn(sync, "rmSync").mockImplementation((path, options) => {
+    if (String(path).endsWith(".lock")) throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+    return real(path, options);
+  });
+  try {
+    await writeFile(file, "mine");
+    await expect(savePlan(file, {} as CutPlan, { backup: null })).rejects.toThrow(/already exists/);
+    expect((await fs.readdir(dir)).filter((n) => n.endsWith(".tmp"))).toEqual([]);
+    expect(await readFile(file, "utf8")).toBe("mine");
+  } finally {
+    release.mockRestore();
+    await rm(dir, { recursive: true });
+  }
+});

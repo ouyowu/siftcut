@@ -9,8 +9,9 @@ const LOCK_STALE_MS = 30_000;
 
 /** Takes the lock, or says why not. A stale lock is moved aside first: a rename is atomic, so of two programs that
  * find the same stale lock only one takes it over. */
-function lockPlan(lock: string) {
-  const busy = () => new Error(`Another save may be in progress. No changes written. Reload the cut and retry. If all writers have stopped, remove the stale lock at ${lock}.`);
+export function takeLock(lock: string) {
+  // The lock is a folder (`rm` alone does not remove one), and its age tells a save in progress from a dead one.
+  const busy = (age?: number) => new Error(`Another save may be in progress. No changes written. Reload the cut and retry.${age === undefined ? "" : ` The lock folder ${lock} is ${Math.round(age / 1000)} s old; after ${LOCK_STALE_MS / 1000} s it is taken over by itself.`}`);
   try {
     return mkdirSync(lock);
   } catch (error) {
@@ -22,14 +23,23 @@ function lockPlan(lock: string) {
   } catch {
     throw busy(); // released or taken over between the two calls: the caller reloads and retries
   }
-  if (age < LOCK_STALE_MS) throw busy();
+  if (age < LOCK_STALE_MS) throw busy(age);
   const aside = `${lock}.${randomUUID()}.stale`;
   try {
     renameSync(lock, aside);
     rmdirSync(aside);
     mkdirSync(lock);
   } catch {
-    throw busy();
+    throw busy(age);
+  }
+}
+
+/** Never throws: what went wrong in the save is what the user must hear, not that its lock stayed behind. */
+export function releaseLock(lock: string) {
+  try {
+    rmSync(lock, { recursive: true, force: true });
+  } catch {
+    // left behind; taken over after LOCK_STALE_MS
   }
 }
 
@@ -44,7 +54,7 @@ export async function savePlan(path: string, plan: CutPlan, mode: { backup: stri
   try {
     await writeFile(tmp, text, { flag: "wx" });
     // Even synchronous reads and renames can interleave across review and MCP processes.
-    lockPlan(lock);
+    takeLock(lock);
     locked = true;
     if ("backup" in mode && !mode.backup) {
       const exists = () => new Error("cut_plan.json already exists. Reload it, or back it up and replace it: --force on the command line, replace: true from the AI director.");
@@ -87,7 +97,7 @@ export async function savePlan(path: string, plan: CutPlan, mode: { backup: stri
     }
     renameSync(tmp, path);
   } finally {
-    if (locked) rmSync(lock, { recursive: true, force: true });
+    if (locked) releaseLock(lock);
     await rm(tmp, { force: true });
   }
 }

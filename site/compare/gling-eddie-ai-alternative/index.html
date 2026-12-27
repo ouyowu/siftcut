@@ -66,7 +66,7 @@ table{min-width:760px}
 
 <h2>They are made for different footage.</h2>
 <p>Gling is made for talking to camera: bad takes, silences, filler words. Eddie AI is made for interviews, podcasts with several cameras, and B-roll.</p>
-<p>SiftCut is made first for the folder that has hardly any talking in it: a trip, a day out. It looks at the picture (shake, blur, darkness, what a shot shows) and cuts the usable shots on the beats of a song you give it. It also cuts talking vlogs with B-roll, tried so far on two 10-minute episodes. Choosing between takes of the same line is Experimental and has not been tried on real retakes.</p>
+<p>SiftCut is made first for the folder that has hardly any talking in it: a trip, a day out. It measures the picture (shake, blur, darkness), tags what each shot shows, and cuts the usable shots on the beats of a song you give it. Whether a shot belongs in the film is still yours to judge. It also cuts talking vlogs with B-roll, tried so far on two 10-minute episodes. Choosing between takes of the same line is Experimental and has not been tried on real retakes.</p>
 
 <h2>Where the footage goes.</h2>
 <p>Gling's privacy policy says media is uploaded and processed, with desktop projects stored on your computer. Eddie AI runs in its cloud by default and has a separate local edition that runs on your machine.</p>
@@ -96,7 +96,7 @@ table{min-width:760px}
 
 <h2>Try SiftCut on a Mac.</h2>
 <pre>brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.4/siftcut-0.1.4.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.5/siftcut-0.1.5.tgz
 siftcut doctor</pre>
 <p>That installs a built package from the release page; SiftCut is not on the npm registry. It needs a terminal, and so far the package has only been installed on macOS. <code>whisper-cpp</code> is only for speech. Running from source is in the <a href="https://github.com/ouyowu/siftcut#install">README</a>.</p>
 <pre>siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</pre>

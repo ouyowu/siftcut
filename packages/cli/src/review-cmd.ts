@@ -2,7 +2,7 @@ import { generatedFile } from "./generated-file.ts";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { clipShots, editPlan, exportCutPlan, loadReview, makeReviewCopies, readManifest, resolveFolders, reviewModel, run, saveReviewedPlan, type CutPlan, type ProgressEvent, type ReviewEdit, type WordsRequest } from "@siftcut/core";
 
 export function reviewPort(value: string): number {
@@ -51,7 +51,7 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
       if ((name !== "127.0.0.1" && name !== "localhost") ||
           (origin !== undefined && origin !== `http://${host}` && !(port === 80 && origin === `http://${name}`)) ||
           req.headers["sec-fetch-site"] === "cross-site")
-        return json(res, 403, { error: "Not allowed." });
+        return json(res, 403, { error: `Not allowed. Open http://127.0.0.1:${port}/ in a browser on this computer.` });
       const url = new URL(req.url ?? "/", "http://localhost");
       if (req.method === "GET" && url.pathname === "/") return send(res, 200, "text/html; charset=utf-8", page);
       // Read the request before queuing so a slow upload cannot block the review page.
@@ -100,7 +100,10 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
         }
         if (url.pathname === "/api/export") {
           const r = await exportCutPlan(manifestPath, { preview: false, resolve: resolveFolders() });
-          return json(res, 200, { files: r.files, warnings: r.warnings.map((w) => w.message) });
+          // What the command line says with its exit code (0 pass, 2 draft) the page has to say in words.
+          const file = r.files.find((f) => basename(f) === "preflight.json") ?? join(dirname(r.files[0] ?? manifestPath), "preflight.json");
+          const preflight = { status: r.preflight.status, exitCode: r.preflight.exitCode, file, gaps: [...r.preflight.invalid, ...r.preflight.gaps].map((g) => `${g.at}: ${g.message}`) };
+          return json(res, 200, { files: r.files, warnings: r.warnings.map((w) => w.message), preflight });
         }
       }
       json(res, 404, { error: "Not found." });
@@ -115,10 +118,12 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
       .once("error", (e: NodeJS.ErrnoException) => {
         const busy = e.code === "EADDRINUSE";
         if (!busy && e.code !== "EPERM" && e.code !== "EACCES") return reject(e);
-        const retry = `siftcut review ${JSON.stringify(manifestPath)}${busy ? " --port 0" : ""}`;
+        // Ports below 1024 need an administrator on most systems: offer a free one instead of the same command again.
+        const low = !busy && port > 0 && port < 1024;
+        const retry = `siftcut review ${JSON.stringify(manifestPath)}${busy || low ? " --port 0" : ""}${zh ? " --lang zh" : ""}`;
         reject(new Error(zh
-          ? `${e.message}。审片页未启动，剪辑表已保留。${busy ? "换用空闲端口" : "请在允许本地监听的终端重试"}。 ${retry}`
-          : `${e.message}. Review page did not start. Cut plan kept. ${busy ? "Use a free port" : "Retry in a terminal that allows local listening"}: ${retry}`, { cause: e }));
+          ? `${e.message}。审片页未启动，剪辑表已保留。${busy ? "换用空闲端口" : low ? `1024 以下的端口（${port}）需要管理员权限，换用空闲端口` : "请在允许本地监听的终端重试"}：${retry}`
+          : `${e.message}. Review page did not start. Cut plan kept. ${busy ? "Use a free port" : low ? `Ports below 1024 (${port}) need an administrator; use a free port` : "Retry in a terminal that allows local listening"}: ${retry}`, { cause: e }));
       })
       .listen(port, "127.0.0.1", resolve),
   );
@@ -127,7 +132,7 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
   const address = `http://127.0.0.1:${port}/`;
   console.log(zh ? `审片页 ${address}（Ctrl+C 停止，修改会自动保存到 cut_plan.json）` : `Review page: ${address}  (Ctrl+C to stop; every change is already saved to cut_plan.json)`);
   if (opts.open && (process.platform === "darwin" || process.platform === "linux")) {
-    await run(process.platform === "darwin" ? "open" : "xdg-open", [address]).catch(() => console.log("Open the address above in your browser."));
+    await run(process.platform === "darwin" ? "open" : "xdg-open", [address]).catch(() => console.log(zh ? "请在浏览器中打开上面的地址。" : "Open the address above in your browser."));
   }
 }
 

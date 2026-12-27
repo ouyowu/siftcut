@@ -3,6 +3,39 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.5 (2026-12-27)
+
+What a re-review of the third audit round had left open.
+
+- **`export --lang zh`** was an unknown option; `export` takes `--lang` now, like the other commands.
+- **Chinese messages:** with `--lang zh`, `export`, `scan`, `review`, `go` and `montage` say what the English says.
+  Lines that were left in English, or said less than the English, are filled in.
+- **Series:** a save that fails and cannot put everything back says both in one message: why it failed and what is
+  still out of place. Backups carry their file's name.
+- **Plans:** when a save is refused because another one holds the lock, the message says the lock is a folder, how old
+  it is, and that it is taken over after 30 seconds. Releasing the lock can no longer replace the error of the save.
+- **Lessons:** `lessons.json` is one file for every project. Saving, retiring and counting lessons now happen under
+  the same kind of lock, waiting up to five seconds for another program instead of losing its change.
+- **Messages that say what to do next:** a footage folder that is not there is said in words, before anything is
+  written (`scan`, `go`); a review-page port below 1024 that cannot be opened offers `--port 0`; a request the review
+  page refuses is told which address to open.
+- **Nothing written where there is no cut.** `export` and `check` used to write `export/preflight.json` before saying
+  that there was no manifest or no `cut_plan.json`. With a mistyped folder name that left an `export/` folder in
+  whatever directory the command was typed in (0.1.4 and earlier). Now nothing is created; a plan that is there but
+  invalid still gets its `preflight.json`.
+- **Review page:** after Export timelines it says whether the cut passed its preflight or is a draft, what is still
+  open and where it is listed. Before, only the command line said so (exit code 2).
+- **Chinese messages, the rest:** the warnings of a montage, and a footage folder that is not there.
+- **Export:** says when `timeline.otio` carries shots without the place's own sound (OTIO has no volume);
+  `timeline.fcpxml` has it.
+- **AI director (MCP):** the guides say to look at every chosen stretch before saving, name the three things that make
+  an episode's save refuse a keep, and give the montage a list of its own; after an export the user exports again
+  (there is no export tool).
+
+Not changed: a failed `--verify-stills` check is a warning and leaves the exit code as the preflight set it.
+Not verified: the Chinese was not read by a native speaker; the review page's new sentence was not looked at in a
+browser; the new guides were not run with an AI client. No real footage and no import into an editor for this build.
+
 ## 0.1.4 (2026-12-27)
 
 What a re-review of the second audit round had left open.

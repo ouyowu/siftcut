@@ -1,10 +1,17 @@
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, it } from "vitest";
 
-const cli = (...args: string[]) => spawnSync(process.execPath, ["--import", "tsx", join(import.meta.dirname, "../src/index.ts"), ...args], { encoding: "utf8" });
+const entry = join(import.meta.dirname, "../src/index.ts");
+const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href; // by address, so a command can run in a folder that has no node_modules
+const cli = (...args: string[]) => spawnSync(process.execPath, ["--import", "tsx", entry, ...args], { encoding: "utf8" });
+/** The same command in a folder of its own: whatever it writes beside itself is seen, and never lands in the repository. */
+const cliIn = (cwd: string, ...args: string[]) => spawnSync(process.execPath, ["--import", tsx, entry, ...args], { encoding: "utf8", cwd });
 
 it.each([
   ["find", "missing", "view", "--limit", "-1"],
@@ -75,3 +82,51 @@ it("reports an invalid format before writing export files", () => {
   expect(r.status).toBe(1);
   expect(r.stderr).toMatch(/mp4.*nothing was written.*--format all/i);
 });
+
+it("takes --lang on export as on the other commands", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lang-"));
+  try {
+    const r = cliIn(dir, "export", "missing-folder", "--lang", "zh");
+    expect(r.stderr).not.toMatch(/unknown option/);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+it("says the footage folder is not there, in words, when its name is mistyped", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "typo-"));
+  try {
+    for (const args of [["scan", join(dir, "tripp")], ["go", join(dir, "tripp"), "--music", "song.mp3", "--length", "30"]]) {
+      const r = cli(...args);
+      expect.soft(r.status, args[0]).toBe(1);
+      expect.soft(r.stderr, args[0]).toMatch(/There is no folder .*tripp.*Nothing was written/s);
+      expect.soft(r.stderr, args[0]).not.toMatch(/ENOENT|realpath/);
+    }
+    const zh = cli("scan", join(dir, "tripp"), "--lang", "zh");
+    expect.soft(zh.stderr).toMatch(/没有这个文件夹.*tripp.*没有写入任何文件/s);
+    expect.soft(zh.stderr).not.toMatch(/There is no folder|ENOENT/);
+    expect((await import("node:fs")).readdirSync(dir)).toEqual([]);
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+it("writes nothing where there is no cut to check: not an export folder beside a mistyped name", () => {
+  const dir = mkdtempSync(join(tmpdir(), "nothing-"));
+  try {
+    for (const command of ["export", "check"]) {
+      const r = cliIn(dir, command, "missing-folder");
+      expect.soft(r.status, command).toBe(1);
+      expect.soft(r.stdout + r.stderr, command).toMatch(/No .*cut_plan\.json/);
+      // "Files unchanged" has to be true: before, export/preflight.json was written beside the name that was typed.
+      expect.soft(readdirSync(dir), command).toEqual([]);
+    }
+    // A work folder that is there but has no cut yet is left as it is too.
+    const r = cliIn(dir, "check", dir);
+    expect.soft(r.status).toBe(1);
+    expect(readdirSync(dir)).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+

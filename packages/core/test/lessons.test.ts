@@ -72,6 +72,15 @@ describe("lessons", () => {
     expect((await readLessons()).lessons[0]!.retiredAt).toBeTruthy();
   });
 
+  it("keeps both changes when two programs change the lessons at the same moment", async () => {
+    const two = join(dir, "two.json");
+    const one = (id: string) => ({ id, kind: "montage", rule: `Rule number ${id} for the test.`, because: "b", clipIds: ["c"], project: "p", agreed: "yes", addedAt: "2026-12-27T00:00:00.000Z", films: [] });
+    await writeFile(two, JSON.stringify({ schema: "siftcut.lessons", version: 1, lessons: [one("L1"), one("L2")], declined: [] }));
+    await Promise.all([retireLessons(["L1"], two), retireLessons(["L2"], two)]);
+    expect((await readLessons(two)).lessons.map((l) => !!l.retiredAt)).toEqual([true, true]);
+    expect(existsSync(two + ".lock")).toBe(false);
+  });
+
   it("saves what the user agreed to, for that kind of film only, and gives it to the director", async () => {
     expect((await getMontage(manifestPath)).lessons).toEqual([]);
     const r = await saveLessons(manifestPath, { add: [lesson("No screens of ordering machines.")], decline: ["Never open on a crowd."] });

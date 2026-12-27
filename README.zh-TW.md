@@ -20,7 +20,7 @@ whisper.cpp 只有處理語音時才需要）：
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.4/siftcut-0.1.4.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.5/siftcut-0.1.5.tgz
 siftcut doctor
 ```
 

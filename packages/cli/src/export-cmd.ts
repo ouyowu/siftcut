@@ -28,7 +28,9 @@ function printVerify(v: VerifyResult) {
 /** Returns the exit code: 0 when the preflight passed, 2 for a draft (the timelines are still written). */
 export async function exportCommand(manifest: string, opts: { plan?: string; fps?: string; format: string; preview: boolean; lang?: string; taiwan?: boolean; verifyStills?: boolean }): Promise<number> {
   const zh = opts.lang === "zh";
-  if (!["all", "fcpxml", "otio", "xml"].includes(opts.format)) throw new Error(`Unknown timeline format "${opts.format}". Nothing was written. Use --format all for all timelines, or choose fcpxml, otio or xml. The default export also writes preview.mp4.`);
+  if (!["all", "fcpxml", "otio", "xml"].includes(opts.format)) throw new Error(zh
+    ? `未知的时间线格式 "${opts.format}"，没有写出任何文件。全部格式用 --format all，或选 fcpxml、otio、xml。默认导出还会写出 preview.mp4。`
+    : `Unknown timeline format "${opts.format}". Nothing was written. Use --format all for all timelines, or choose fcpxml, otio or xml. The default export also writes preview.mp4.`);
   const onProgress = (e: ProgressEvent) => {
     if (e.type === "progress" && e.stage === "preview") process.stderr.write(`\r  ${zh ? "预览" : "preview"} ${e.done}/${e.total}`.padEnd(30));
     if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
@@ -47,14 +49,21 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   console.log(`${t.width}x${t.height}, ${time.toNumber(t.fps).toFixed(3)} fps, ${time.toNumber(time.framesToSeconds(t.duration, t.fps)).toFixed(1)}s, ${zh ? `${t.pieces.length} 段，${review} 处待核对` : `${t.pieces.length} pieces, ${review} to review`}`);
   for (const w of warnings) console.log(`warning [${w.code}] ${w.message}`);
   for (const f of files) console.log(f);
-  if (opts.verifyStills && !verify) console.log("verify stills: skipped, there is no preview (--no-preview)");
+  // OTIO has no field for a clip's volume, so it carries these shots without their sound (otio.ts).
+  const ambient = t.pieces.filter((p) => p.ambient).length;
+  if (ambient && files.some((f) => f.endsWith("timeline.otio"))) console.log(zh
+    ? `说明：timeline.otio 里有 ${ambient} 个镜头没带上现场声（OTIO 没有音量字段，带上就会和配乐一样响）。timeline.fcpxml 里有，压在配乐下面。`
+    : `note: in timeline.otio ${ambient} shot${ambient === 1 ? " is" : "s are"} without the place's own sound (OTIO has no volume, so it would play as loud as the music). timeline.fcpxml has it, low under the music.`);
+  if (opts.verifyStills && !verify) console.log(zh ? "静帧校验：已跳过，没有预览（--no-preview）" : "verify stills: skipped, there is no preview (--no-preview)");
   if (verify) printVerify(verify);
   // The gaps the warnings above have not already said.
   const said = new Set(warnings.map((w) => w.message));
   for (const g of preflight.gaps) if (g.code !== "short_of_target" && !said.has(`${g.at}: ${g.message}`)) console.log(`gap [${g.code}] ${g.at}: ${g.message}`);
   if (zh) console.log(preflight.status === "draft"
-    ? `预检为草稿（退出码 2），${preflight.gaps.length} 项待核对，详见 preflight.json 和 decisions.md。`
-    : "预检通过（退出码 0）。");
+    ? `预检：草稿（退出码 2），${preflight.plan} 里有 ${preflight.gaps.length} 项待核对，没有编内容去补。\n  详见 ${join(dirname(files[0]!), "preflight.json")} 和 decisions.md 的 Preflight 一节。`
+    : preflight.status === "pass"
+      ? `预检通过（退出码 0）：${preflight.checked.segments} 段，来自 ${preflight.checked.clips} 个文件，每段都对得上素材。`
+      : `预检：无效（退出码 1），${preflight.plan} 里有 ${preflight.invalid.length} 个问题。`);
   else {
     printPreflight(preflight, false);
     if (preflight.status === "draft") console.log(`  Check ${join(dirname(files[0]!), "preflight.json")} and the Preflight section in decisions.md.`);
@@ -66,18 +75,22 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
     const inCut = new Set([...t.pieces, ...(t.overlays ?? [])].map((p) => p.media.clipId));
     const luts = resolveScripts?.lutMenu && resolveScripts.lutClipIds.some((id) => inCut.has(id)) ? resolveScripts.lutMenu : null;
     if (resolveScripts?.importMenu) {
-      console.log(`  DaVinci Resolve: Workspace > Scripts > "${resolveScripts.importMenu}" makes a new project of this cut, with its markers${luts ? " and the LUTs its log and HDR clips need" : ""}.`);
-      if (luts) console.log(`    Imported by hand (File > Import > Timeline) instead: open the timeline, then Workspace > Scripts > "${luts}".`);
+      console.log(zh
+        ? `  DaVinci Resolve：Workspace > Scripts > "${resolveScripts.importMenu}"，自动新建工程并导入这条时间线和标记${luts ? "，同时套上 log 和 HDR 素材需要的 LUT" : ""}。`
+        : `  DaVinci Resolve: Workspace > Scripts > "${resolveScripts.importMenu}" makes a new project of this cut, with its markers${luts ? " and the LUTs its log and HDR clips need" : ""}.`);
+      if (luts) console.log(zh
+        ? `    如果是手动导入的（File > Import > Timeline）：打开时间线，再点 Workspace > Scripts > "${luts}"。`
+        : `    Imported by hand (File > Import > Timeline) instead: open the timeline, then Workspace > Scripts > "${luts}".`);
     } else
-      console.log(zh ? `  DaVinci Resolve 新建 ${time.toNumber(t.fps).toFixed(3)} fps 工程，File > Import > Timeline > timeline.fcpxml。${wrote("timeline-markers.edl") ? "标记请在媒体池右键时间线，Timelines > Import > Timeline Markers from EDL > timeline-markers.edl。" : ""}` : `  DaVinci Resolve: new project at ${time.toNumber(t.fps).toFixed(3)} fps, File > Import > Timeline > timeline.fcpxml.${wrote("timeline-markers.edl") ? " For the markers, right-click the timeline in the Media Pool: Timelines > Import > Timeline Markers from EDL > timeline-markers.edl." : ""}`);
-    console.log("  Final Cut Pro: File > Import > XML > timeline.fcpxml.");
+      console.log(zh ? `  DaVinci Resolve：新建 ${time.toNumber(t.fps).toFixed(3)} fps 工程，File > Import > Timeline > timeline.fcpxml。${wrote("timeline-markers.edl") ? "标记请在媒体池右键时间线，Timelines > Import > Timeline Markers from EDL > timeline-markers.edl。" : ""}` : `  DaVinci Resolve: new project at ${time.toNumber(t.fps).toFixed(3)} fps, File > Import > Timeline > timeline.fcpxml.${wrote("timeline-markers.edl") ? " For the markers, right-click the timeline in the Media Pool: Timelines > Import > Timeline Markers from EDL > timeline-markers.edl." : ""}`);
+    console.log(zh ? "  Final Cut Pro：File > Import > XML > timeline.fcpxml。" : "  Final Cut Pro: File > Import > XML > timeline.fcpxml.");
   }
-  if (wrote("timeline.xml")) console.log(zh ? "  Premiere Pro → File → Import → timeline.xml（尚未实测）。" : '  Premiere Pro: File > Import > timeline.xml. Not tried yet: please say how it went (https://github.com/ouyowu/siftcut/issues, "Editor import report").');
+  if (wrote("timeline.xml")) console.log(zh ? "  Premiere Pro：File > Import > timeline.xml。尚未实测，欢迎告诉我们导入结果：https://github.com/ouyowu/siftcut/issues，标题写 Editor import report。" : '  Premiere Pro: File > Import > timeline.xml. Not tried yet: please say how it went (https://github.com/ouyowu/siftcut/issues, "Editor import report").');
   console.log(zh ? "  剪完后可用 siftcut compare 对比粗剪和成片。" : "  Once the film is finished, `siftcut compare` shows how much of this cut you kept.");
   if (preflight.gaps.some((g) => g.code === "short_of_target")) {
     const seconds = time.toNumber(time.framesToSeconds(t.duration, t.fps)).toFixed(1);
     const path = files.find((f) => f.endsWith("preview.mp4")) ?? dirname(files[0]!);
-    console.log(opts.lang === "zh"
+    console.log(zh
       ? `[short_of_target] 草稿已写出（退出码 2）。实际 ${seconds} 秒，短于目标 ${targetDurationSec} 秒。\n${path}`
       : `[short_of_target] Draft written (exit code 2). The cut is ${seconds} s, shorter than the ${targetDurationSec} s target.\n${path}`);
   }
@@ -90,7 +103,12 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
  */
 export async function checkCommand(manifest: string, opts: { plan?: string }): Promise<number> {
   const planPath = opts.plan ? planFile(manifest, opts.plan) : undefined;
-  const { report } = await preflightCutPlan(manifest, planPath);
+  const { report, writable } = await preflightCutPlan(manifest, planPath);
+  // No manifest or no plan there: say so, and leave the folder as it is.
+  if (!writable) {
+    printPreflight(report);
+    return report.exitCode;
+  }
   const outDir = exportDir(manifest, planPath);
   await mkdir(outDir, { recursive: true });
   const file = await writePreflight(outDir, report);

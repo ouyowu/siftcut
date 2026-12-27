@@ -208,11 +208,16 @@ export async function saveSeries(footageDir: string, raw: SeriesInput, o: { chec
     for (const rollback of undo.reverse()) {
       try { await rollback(); } catch (failure) { failures.push(failure); }
     }
-    if (failures.length) throw new AggregateError([error, ...failures], `Series rollback incomplete. Check backups at ${lock} before retrying.`);
-    await rmdir(lock);
+    // One message with all of it: a command line and an AI client show the message, not the errors inside.
+    const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+    if (failures.length)
+      throw new AggregateError([error, ...failures], `Series save failed: ${said(error)} Putting the old files back failed too: ${failures.map(said).join("; ")}. The old files that are not back are in ${lock}, each under a number and its own name. Move them back before retrying.`);
+    // What matters is why the save failed, not that the empty lock folder stayed.
+    await rm(lock, { recursive: true, force: true }).catch(() => {});
     throw error;
   }
-  await rm(lock, { recursive: true });
+  // Everything is written: a lock that cannot be removed is a warning, not a failed save.
+  await rm(lock, { recursive: true, force: true }).catch((e: Error) => warnings.push(`Saved. ${lock} could not be removed (${e.message}); remove that folder before the next save.`));
   return { problems, warnings, plan, episodes };
 }
 
@@ -222,7 +227,8 @@ async function writeEpisodes(footageDir: string, catalog: Catalog, plan: SeriesP
   const clips = new Map(catalog.clips.map((c) => [c.id, c]));
   const originals = new Set(catalog.clips.map((c) => c.file));
   const preserve = async (path: string) => {
-    const backup = join(lock, String(undo.length));
+    // Under a number (two episodes hold an outline.json) and its own name, so a person can tell what it is.
+    const backup = join(lock, `${undo.length}-${basename(path)}`);
     await rename(path, backup);
     undo.push(() => rename(backup, path));
   };
@@ -232,7 +238,7 @@ async function writeEpisodes(footageDir: string, catalog: Catalog, plan: SeriesP
       await preserve(path);
     }
     const file = await open(path, "wx");
-    undo.push(() => rm(path));
+    undo.push(() => rm(path, { force: true })); // already gone is undone
     try { await file.writeFile(text); } finally { await file.close(); }
   };
   const ensureFolder = async (path: string) => {
@@ -280,7 +286,7 @@ async function writeEpisodes(footageDir: string, catalog: Catalog, plan: SeriesP
     for (const [i, c] of mine.entries()) {
       const path = join(folder, links[i]!);
       await symlink(c.file, path);
-      undo.push(() => rm(path));
+      undo.push(() => rm(path, { force: true })); // already gone is undone
     }
     // The ids scan will give them: it lists the folder in natural order.
     const listed = (await discoverMedia(folder)).map((f) => f.relPath);
