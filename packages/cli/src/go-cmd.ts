@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { progressPrinter } from "./progress.ts";
-import { join } from "node:path";
-import { CUT_PLAN_FILE, EDIT_BRIEF_FILE, color, createCutPlan, manifestDir, resolveManifestPath, transcribeManifest, type ProgressEvent } from "@siftcut/core";
+import { join, resolve } from "node:path";
+import { CUT_PLAN_FILE, EDIT_BRIEF_FILE, color, createCutPlan, manifestDir, readCutPlan, resolveManifestPath, transcribeManifest, type ProgressEvent } from "@siftcut/core";
 import { colorBalanceCommand, colorDetectCommand } from "./color-cmd.ts";
 import { exportCommand } from "./export-cmd.ts";
 import { montageCommand } from "./montage-cmd.ts";
@@ -85,12 +85,20 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   await musicCommand(manifest, opts.music, { lang: opts.lang });
 
   step(4, "Montage", "混剪");
-  if (existsSync(join(workDir, CUT_PLAN_FILE))) {
-    console.log(
-      zh
-        ? `  保留已有剪辑表。本次配乐分析和时长选项未用于重剪。如需备份并重剪，请运行 siftcut montage ${JSON.stringify(dir)} --force${opts.length ? " --length " + opts.length : ""} --lang zh。`
-        : `  Keeping your cut_plan.json. New music analysis and length options do not change this cut. To back it up and recut, run siftcut montage ${JSON.stringify(dir)} --force${opts.length ? " --length " + opts.length : ""}.`,
-    );
+  const existingPlan = existsSync(join(workDir, CUT_PLAN_FILE)) ? await readCutPlan(join(workDir, CUT_PLAN_FILE)) : null;
+  let finalNote: string | undefined;
+  let lengthChanged = false;
+  if (existingPlan) {
+    lengthChanged = opts.length !== undefined && Number(opts.length) !== existingPlan.targetDurationSec;
+    const aspectChanged = opts.aspect !== undefined && opts.aspect !== existingPlan.params.aspect;
+    const musicFiles = existingPlan.music?.map((m) => resolve(m.file)) ?? [];
+    const musicChanged = opts.music.length > 0 && (opts.music.length !== musicFiles.length || opts.music.some((p, i) => resolve(p) !== musicFiles[i]));
+    const likeChanged = opts.like !== undefined;
+    const ignored = [lengthChanged && `--length ${opts.length}`, aspectChanged && `--aspect ${opts.aspect}`, musicChanged && `--music ${opts.music.map((p) => JSON.stringify(p)).join(" ")}`, likeChanged && `--like ${JSON.stringify(opts.like)}`].filter(Boolean).join(" ");
+    const recut = `siftcut montage ${JSON.stringify(dir)} --force${opts.length ? ` --length ${opts.length}` : ""}${opts.aspect ? ` --aspect ${opts.aspect}` : ""}${likeChanged ? ` --like ${JSON.stringify(opts.like)}` : ""}${opts.lang === "zh" ? " --lang zh" : ""}`;
+    finalNote = zh
+      ? `沿用上次的剪辑${ignored ? `；这次写的 ${ignored} 没用上` : ""}。要备份并重剪，运行：\n  ${recut}\n  siftcut export ${JSON.stringify(dir)} --lang zh`
+      : `Keeping the previous cut${ignored ? `; not used this time: ${ignored}` : ""}. To back it up and recut, run:\n  ${recut}\n  siftcut export ${JSON.stringify(dir)}`;
   } else {
     await montageCommand(manifest, { length: opts.length, aspect: opts.aspect, like: opts.like, lang: opts.lang, next: false });
   }
@@ -101,5 +109,5 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   await colorBalanceCommand(manifest, { lang: opts.lang });
 
   step(6, "Timelines for Resolve / Premiere / Final Cut, and a preview", "导出达芬奇 / Premiere / Final Cut 时间线和预览");
-  return exportCommand(manifest, { format: "all", preview: true, lang: opts.lang });
+  return exportCommand(manifest, { format: "all", preview: true, lang: opts.lang, finalNote, oldTarget: lengthChanged });
 }

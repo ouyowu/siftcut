@@ -69,8 +69,13 @@ describe("siftcut go", () => {
       "brief", footage, "--preset", "explainer"], { cwd: ROOT, env, encoding: "utf8", input: "\n" });
     expect(prompt.stdout).toContain("Ctrl+C");
     expect(first.out).toContain("--preset is required when not running interactively");
+    expect(first.out).toContain("Replace each <…>, then run:");
     expect(first.out).toContain(`Fill in the brief first: siftcut brief ${JSON.stringify(footage)} --preset <id>`);
-    expect.soft(first.out).toMatch(/--preset is required.*brief unchanged.*siftcut presets/i);
+    expect.soft(first.out).toMatch(/--preset is required.*brief unchanged.*Recommended preset/i);
+    const printedBrief = first.out.split("\n").find((l) => l.startsWith("siftcut brief "))!;
+    const briefArgs = printedBrief.match(/^siftcut brief (".*?") --preset (\S+) --set topic="<value>" --set audience="<beginner\|[^"]*>" --yes$/)!;
+    const filledBrief = spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), "brief", JSON.parse(briefArgs[1]!), "--preset", briefArgs[2]!, "--set", "topic=Tokyo trip", "--set", "audience=beginner", "--yes"], { cwd: ROOT, env, encoding: "utf8" });
+    expect(filledBrief.status, filledBrief.stdout + filledBrief.stderr).toBe(0);
     expect.soft(first.out).toMatch(/scan saved.*no cut.*siftcut brief .*--yes/i);
     expect(first.out).not.toContain("[3/5]");
     expect(first.code).not.toBe(0);
@@ -153,13 +158,34 @@ describe("siftcut go", () => {
 
     // Again: the cut (which may hold edits) is kept.
     const again = await go(footage, "", ["--music", song]);
-    expect(again.out).toContain("Keeping your cut_plan.json");
-    expect(again.out).toContain("do not change this cut");
+    expect(again.out).toContain("Keeping the previous cut.");
+    expect(again.out).not.toContain("--music");
+    // Kept, and short of the 60 s it was made for: another length is asked for, and only that one is named.
+    await writeFile(join(workDir, "cut_plan.json"), JSON.stringify({ ...plan, targetDurationSec: 60 }));
+    const same = await go(footage, "", ["--music", song, "--length", "60"]);
+    expect(same.out).toContain("you asked for 60 s");
+    expect(same.out).not.toContain("not used this time");
+    expect(same.out).toContain("--force --length 60");
+    const changedLength = await go(footage, "", ["--music", song, "--length", "20"]);
+    const tail = changedLength.out.trim().split("\n").slice(-4).join("\n");
+    expect(tail).toContain("not used this time: --length 20");
+    expect(tail).not.toContain("60 s");
+    expect(tail).toContain("[short_of_target]");
+    expect(tail).not.toContain("--music");
+    expect(tail).toContain("--force --length 20");
+    const recutLine = changedLength.out.split("\n").find((l) => l.includes("siftcut montage "))!;
+    const folder = JSON.parse(recutLine.match(/siftcut montage (".*?") --force/)![1]!);
+    const recut = spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), "montage", folder, "--force", "--length", "20"], { cwd: ROOT, env, encoding: "utf8" });
+    expect([0, 2], recut.stdout + recut.stderr).toContain(recut.status);
+    const exportedAgain = spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), "export", folder], { cwd: ROOT, env, encoding: "utf8" });
+    expect([0, 2], exportedAgain.stdout + exportedAgain.stderr).toContain(exportedAgain.status);
     await rm(join(workDir, "cut_plan.json"));
     const short = await go(footage, "", ["--music", song, "--length", "60"]);
     expect(short.code, short.out).toBe(2);
     expect(short.out).toContain("Export will continue");
-    expect(short.out.trim().split("\n").slice(-2).join("\n")).toMatch(/written.*shorter.*60.*\n.*export\/preview\.mp4/i);
+    expect(short.out).toContain("Your cut is ready:");
+    expect(short.out).toContain("Watch ");
+    expect(short.out).not.toContain("Draft written (exit code 2)");
   }, 240_000);
 
   it("doctor says when the folder in SIFTCUT_HOME is not there, before any work starts", async () => {

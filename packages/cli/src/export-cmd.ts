@@ -38,8 +38,11 @@ function printVerify(v: VerifyResult, zh = false) {
   console.log(`  ${zh ? VERIFY_NOTE_ZH : VERIFY_NOTE}`);
 }
 
-/** Returns the exit code: 0 when the preflight passed, 2 for a draft (the timelines are still written). */
-export async function exportCommand(manifest: string, opts: { plan?: string; fps?: string; format: string; preview: boolean; lang?: string; taiwan?: boolean; verifyStills?: boolean }): Promise<number> {
+/**
+ * Returns the exit code: 0 when the preflight passed, 2 for a draft (the timelines are still written). `finalNote` is
+ * printed last. `oldTarget`: the cut was kept although another length was asked for, so its own target is not named.
+ */
+export async function exportCommand(manifest: string, opts: { plan?: string; fps?: string; format: string; preview: boolean; lang?: string; taiwan?: boolean; verifyStills?: boolean; finalNote?: string; oldTarget?: boolean }): Promise<number> {
   const zh = opts.lang === "zh";
   if (!["all", "fcpxml", "otio", "xml"].includes(opts.format)) throw new Error(zh
     ? `未知的时间线格式 "${opts.format}"，没有写出任何文件。全部格式用 --format all，或选 fcpxml、otio、xml。默认导出还会写出 preview.mp4。`
@@ -105,10 +108,14 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   if (preflight.gaps.some((g) => g.code === "short_of_target")) {
     const seconds = time.toNumber(time.framesToSeconds(t.duration, t.fps)).toFixed(1);
     const path = files.find((f) => f.endsWith("preview.mp4")) ?? dirname(files[0]!);
-    console.log(zh
-      ? `[short_of_target] 草稿已导出（退出码 2）。实际 ${seconds} 秒，没有达到目标时长 ${targetDurationSec} 秒。\n${path}`
-      : `[short_of_target] Draft written (exit code 2). The cut is ${seconds} s, shorter than the ${targetDurationSec} s target.\n${path}`);
+    if (opts.oldTarget) console.log(zh
+      ? `旧的剪辑表短于它自己的目标时长：预检草稿，退出码 2 [short_of_target]`
+      : `The kept cut is shorter than the length it was made for: preflight draft, exit code 2 [short_of_target]`);
+    else console.log(zh
+      ? `粗剪已做好：${seconds} 秒（你要 ${targetDurationSec} 秒；素材不够长，不重复镜头就无法补足）。先看 ${path}。\n预检：草稿，退出码 2 [short_of_target]`
+      : `Your cut is ready: ${seconds} s (you asked for ${targetDurationSec} s; the footage is too short to fill it without repeating a shot). Watch ${path}.\npreflight: draft, exit code 2 [short_of_target]`);
   }
+  if (opts.finalNote) console.log(opts.finalNote);
   return preflight.exitCode;
 }
 

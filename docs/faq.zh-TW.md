@@ -111,7 +111,8 @@ Resolve 不讀 FCPXML 裡的標記。可以用上面的 **SiftCut import**（它
 
 素材不夠填滿你要的長度。`go` 還是把能剪的剪出來，時間軸和 `preview.mp4` 都寫好了，並且會說明：
 `preflight: draft (exit code 2): 1 gap open in cut_plan.json`，接著是
-`[short_of_target] Draft written (exit code 2). The cut is … s, shorter than the … s target.`
+`Your cut is ready: … s (you asked for … s; the footage is too short to fill it without repeating a shot). Watch …/preview.mp4.` 和
+`preflight: draft, exit code 2 [short_of_target]`
 這裡的「gap」指的是結尾少掉的長度，不是時間軸中間有空洞：時間軸只是比較短。先看預覽，再加素材，或把 `--length` 改短。
 從原始碼執行時，pnpm 還會多一行 `ELIFECYCLE Command failed with exit code 2.`。
 

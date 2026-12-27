@@ -17,7 +17,7 @@ English: [getting-started.md](getting-started.md)
 1. **安裝。** 一次貼一行。SiftCut 約佔 490 MB。
    ```sh
    brew install node ffmpeg whisper-cpp
-   npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
+   npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.11/siftcut-0.1.11.tgz
    ```
 2. **檢查：**`siftcut doctor`。每個工具前面都是 `ok` 就行；少了哪個，就再跑一次第 1 步的第一行。
 3. **剪。** 第一次還會下載需要的模型，並顯示下載到哪裡。
@@ -46,7 +46,7 @@ SiftCut 目前還沒有安裝檔，要在 Mac 內建的「終端機」裡安裝�
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.11/siftcut-0.1.11.tgz
 siftcut doctor
 ```
 
@@ -161,7 +161,8 @@ Next:
 ```text
 1280x720, 30.000 fps, 5.5s, 2 pieces, 0 to review
 preflight: draft (exit code 2): 1 gap open in cut_plan.json; nothing was made up to close them.
-[short_of_target] Draft written (exit code 2). The cut is 5.5 s, shorter than the 60 s target.
+Your cut is ready: 5.5 s (you asked for 60 s; the footage is too short to fill it without repeating a shot). Watch …/preview.mp4.
+preflight: draft, exit code 2 [short_of_target]
 ```
 
 時間軸和 `preview.mp4` 照樣會寫好，檔案清單也照常列出。這裡的「gap」指的是結尾少掉的長度，不是時間軸中間有空洞：時間軸只是比較短。指令會以結束代碼 2 收尾；用 `pnpm siftcut` 執行時，最後一行是
@@ -498,7 +499,7 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 |---|---|---|
 | `command not found: siftcut` | 用套件裝的：`npm install -g` 那一行沒有跑完。從原始碼裝的：這個視窗裡還沒有第 1 節第 4 步設定的 `siftcut` 指令 | 套件：把 `npm install -g` 那一行再貼一次，看它最後幾行寫了什麼。原始碼：做第 4 步，或在 `siftcut` 資料夾裡改打 `pnpm siftcut …` |
 | `error: too many arguments for 'scan'. Expected 1 argument but got 4.`（`go` 也一樣） | 資料夾路徑裡有空格，而且沒有用引號包起來 | 把資料夾拖進終端機，或用引號把路徑包起來 |
-| `--preset is required when not running interactively. Brief unchanged. Run siftcut presets to see the choices, then retry with a preset such as --preset explainer.` | 在沒辦法回答問題的環境（腳本、AI 工具）執行了 `brief` | 加 `--preset <id>`；`siftcut presets` 會列出全部 |
+| `--preset is required when not running interactively. Brief unchanged. Recommended preset: explainer (siftcut presets lists them all). Replace each <…>, then run:` and a `siftcut brief …` command with every required field | 在沒辦法回答問題的環境（腳本、AI 工具）執行了 `brief` | 把印出來的指令裡每個 `<…>` 換成實際內容，再執行 |
 | `missing subject: Where / what this vlog is about  (--set subject=...)` | 這個配方有必填欄位 | 照它寫的加 `--set`，每個欄位一次 |
 | `error: No edit_brief.json in …. Cut plan unchanged. Run siftcut brief "…/manifest.json" first.` | 還沒 `brief` 就跑 `plan` | 先跑 `brief` |
 | `error: …/cut_plan.json already exists. Your cut is unchanged. To replace it, run siftcut plan "…/manifest.json" --force (backs up the current cut to cut_plan.backup.json).` | 已經有一份剪輯表；SiftCut 不會默默覆蓋它 | 留著它，或用 `plan --force` |

@@ -20,7 +20,7 @@ whisper.cpp 只有處理語音時才需要）：
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.11/siftcut-0.1.11.tgz
 siftcut doctor
 ```
 
@@ -59,7 +59,7 @@ siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 第一次執行會下載模型（約 250 MB，只下載一次）：每個模型開始時會說明大小，下載中會顯示進度。要放好幾首歌，就接在同一個 `--music` 後面：`--music one.mp3 two.mp3`。
 
 素材不夠填滿你要的長度時，`go` 還是會把能剪的剪出來，時間軸和 `preview.mp4` 照樣寫好，最後以結束代碼 2 收尾：畫面上會有
-`preflight: draft (exit code 2)` 和一行以 `[short_of_target]` 開頭的說明（附上實際剪到幾秒），用 `pnpm siftcut` 執行時還會多一行
+`preflight: draft (exit code 2)` 和結尾一行 `[short_of_target]`，上面那行寫著實際剪到幾秒，用 `pnpm siftcut` 執行時還會多一行
 `ELIFECYCLE Command failed with exit code 2.`。這不是程式出錯：先看預覽，再加素材，或把 `--length` 改短。
 
 對著鏡頭說話的影片（影片裡講中文時要加 `-l zh`；`--lang zh` 只改變訊息的語言）：

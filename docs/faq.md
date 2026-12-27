@@ -119,7 +119,8 @@ end fade. Details: [export.md, "Open in Premiere Pro"](export.md). If you try it
 
 The footage could not fill the length you asked for. `go` made the cut it could, wrote the timelines and
 `preview.mp4`, and said so: `preflight: draft (exit code 2): 1 gap open in cut_plan.json`, then
-`[short_of_target] Draft written (exit code 2). The cut is … s, shorter than the … s target.` The "gap" is the missing
+`Your cut is ready: … s (you asked for … s; the footage is too short to fill it without repeating a shot). Watch …/preview.mp4.` and
+`preflight: draft, exit code 2 [short_of_target]`. The "gap" is the missing
 length at the end, not a hole in the timeline: the timeline is simply shorter. Watch the preview, then add footage or
 ask for a shorter `--length`. Run from source, pnpm adds `ELIFECYCLE Command failed with exit code 2.`
 

@@ -3,6 +3,7 @@ import { replaceInPlan } from "../src/director/montage.ts";
 import { buildCutPlan, validateCutPlan, type CutPlan } from "../src/plan/index.ts";
 import { CutPlanSchema } from "../src/plan/schema.ts";
 import { applyEdit, editPlanBatch, reviewModel } from "../src/review/index.ts";
+import { rejectedSegments } from "../src/export/review.ts";
 import { setup } from "./helpers/plan-input.ts";
 
 // What the review before the release of 0.1.9 found (SC-17 v03, SC-22), each as it was reproduced.
@@ -23,6 +24,11 @@ const ids = (p: CutPlan) => p.segments.map((s) => s.clipId).join("");
 const key = (p: CutPlan, clipId: string, out: boolean, n = 0) => reviewModel(p, ctx).items.filter((i) => i.clipId === clipId && (i.state === "drop") === out)[n]!.key;
 const drop = (p: CutPlan, id: string, n = 0) => disk(applyEdit(p, ctx, { op: "drop", key: key(p, id, false, n) }));
 const keep = (p: CutPlan, id: string, n = 0) => disk(applyEdit(p, ctx, { op: "keep", key: key(p, id, true, n) }));
+
+it("exports a dropped stretch when another stretch of that clip remains in the cut", () => {
+  const p = cut("a", { dropped: [{ clipId: "a", sentenceIds: [], reason: "Not needed.", was: [piece("a", 1, 5)] }] });
+  expect(rejectedSegments(p, ctx).filter((r) => r.segment.clipId === "a").map((r) => [r.segment.start, r.segment.end])).toEqual([[5, 7]]);
+});
 
 it("P1-1: shots 0.1.8 left out of one gap come back in the order the list shows them, whichever went first", () => {
   // As 0.1.8 saved it: c left out first, then b; no table, no places. The list shows a, (b), (c), d.

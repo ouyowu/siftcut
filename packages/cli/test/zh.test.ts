@@ -127,7 +127,7 @@ it("keeps to one Chinese word for one thing after an export, and names Resolve's
 it("says a draft that is short has not reached its length, not that it is 60 seconds short", async () => {
   fake.exported = { ...exported("draft"), preflight: { ...exported("draft").preflight, gaps: [{ code: "short_of_target", at: "totalDurationSec", message: "m" }] } };
   await exportCommand("m", { format: "all", preview: true, lang: "zh" });
-  expect.soft(out.join("\n")).toMatch(/没有达到目标时长 60 秒/);
+  expect.soft(out.join("\n")).toMatch(/粗剪已做好：10\.0 秒（你要 60 秒；素材不够长/);
   expect(out.join("\n")).not.toMatch(/短于目标 60 秒/);
 });
 

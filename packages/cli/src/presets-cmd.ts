@@ -230,9 +230,11 @@ export async function briefCommand(manifestPath: string, opts: { preset?: string
       });
       for (const n of notes) console.log(`\n  ${n[lang]}`);
       if (!rl) {
+        const suggested = getPreset(ranked[0]!.presetId);
+        const required = suggested.fields.filter((f) => f.required).map((f) => `--set ${f.key}="<${f.options?.map((o) => o.value).join("|") ?? "value"}>"`).join(" ");
         console.error(lang === "zh"
-          ? `\n非交互模式需要指定 --preset，简报未改动。请先运行 siftcut presets --lang zh 查看可选类型，再加上 --preset ${ranked[0]?.presetId} --lang zh 等参数重试。`
-          : `\n--preset is required when not running interactively. Brief unchanged. Run siftcut presets to see the choices, then retry with a preset such as --preset ${ranked[0]?.presetId}.`);
+          ? `\n非交互模式需要 --preset；简报未改动。推荐 ${suggested.id}（siftcut presets --lang zh 列出全部）。把每个 <…> 换成实际内容后运行：\nsiftcut brief ${JSON.stringify(manifestPath)} --preset ${suggested.id} ${required} --yes --lang zh`
+          : `\n--preset is required when not running interactively. Brief unchanged. Recommended preset: ${suggested.id} (siftcut presets lists them all). Replace each <…>, then run:\nsiftcut brief ${JSON.stringify(manifestPath)} --preset ${suggested.id} ${required} --yes`);
         process.exitCode = 1;
         return;
       }

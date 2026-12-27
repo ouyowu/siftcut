@@ -3,6 +3,28 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.11 (2026-12-27)
+
+What a first run says, and one hole in the rejects timeline.
+
+- **`go --music`, footage too short:** the last lines now begin with the result ("Your cut is ready: 35.1 s (you asked
+  for 60 s; ...)") and which file to watch. The exit code is still 2 and `[short_of_target]` is still printed, now at
+  the end of the last line instead of the start.
+- **`go --music`, run again:** an existing cut is still kept. When this run asked for another length, shape or song, the
+  last lines say which options were not used and give the two commands that recut and export.
+- **`brief` where nobody can answer** (a script, an agent): it prints one command with the recommended preset and every
+  required field, instead of naming them one failed run at a time.
+- **Rejects timeline and `decisions.md`:** a stretch you left out is on the rejects timeline also while another stretch
+  of the same clip still plays in the cut. Listed under "Known" in the notes of 0.1.10.
+
+Tried: the package installed into an empty folder with an empty home folder (macOS, Node 22), and a montage of 12 real
+clips with its models downloaded: too short, then run again with another length, then the two commands it printed. On
+that cut, one of two stretches of a clip left out: it is on the rejects timeline. The printed `brief` command, filled
+in, on one real talking clip.
+
+Not tried: a talking cut to its end with this build (only the `brief` step changed); importing this build, or its rejects
+timeline, into DaVinci Resolve, Final Cut Pro or Premiere.
+
 ## 0.1.10 (2026-12-27)
 
 - **Review page:** where the same spoken line is in the cut twice, moving the second one up beside the first could move

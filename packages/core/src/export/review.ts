@@ -95,11 +95,14 @@ export function rejectedSegments(plan: Pick<CutPlan, "segments" | "dropped" | "c
     }
     const sentences = sentenceMap(ctx, clip.id);
     const parts = words.map((w): RejectedSegment => ({ segment: segment(clip.id, [w.sentenceId], w.start, w.end, `Cut out of its line: "${w.text}"`), kind: "editorial" }));
-    for (const d of drops)
+    for (const d of drops) {
+      if (!d.sentenceIds.length && plan.segments.some((s) => s.clipId === clip.id))
+        for (const was of d.was ?? []) parts.push({ segment: segment(clip.id, was.sentenceIds, was.start, was.end, d.reason), kind: kindOf(clip, null, d) });
       for (const id of d.sentenceIds) {
         const s = sentences.get(id);
         if (s && !kept.get(clip.id)?.has(id) && s.cutOut > s.cutIn) parts.push({ segment: segment(clip.id, [id], s.cutIn, s.cutOut, d.reason), kind: kindOf(clip, s, d) });
       }
+    }
     out.push(...parts.sort((a, b) => a.segment.start - b.segment.start));
   }
   return out;

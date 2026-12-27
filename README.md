@@ -18,7 +18,7 @@ Never used Terminal? [Getting started](docs/getting-started.md#1-install-once) t
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.11/siftcut-0.1.11.tgz
 siftcut doctor
 ```
 
@@ -51,7 +51,7 @@ Several songs go after one `--music`: `--music one.mp3 two.mp3`. Add `--aspect 9
 is for: [what is in `export/`](docs/getting-started.md#5-what-is-in-export); what has and has not been tried in each editor: [Status](#status).
 
 If the footage cannot fill the length you asked for, `go` still makes the cut it can and ends with exit code 2
-(`preflight: draft`, and a line beginning `[short_of_target]`). Nothing is broken: watch the preview, then add footage
+(`preflight: draft`, and a last line ending in `[short_of_target]`). Nothing is broken: watch the preview, then add footage
 or ask for a shorter `--length`. What exit codes 0, 2 and 1 mean: [the export step](#7-export-and-open-in-your-editor).
 
 A talking video (add `-l zh` when the speech is Mandarin; `--lang zh` only changes the language of the questions and

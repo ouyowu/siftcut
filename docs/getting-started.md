@@ -19,7 +19,7 @@ You need [Homebrew](https://brew.sh); never used Terminal? Start with [section 1
 1. **Install.** One line at a time. SiftCut takes about 490 MB on disk.
    ```sh
    brew install node ffmpeg whisper-cpp
-   npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
+   npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.11/siftcut-0.1.11.tgz
    ```
 2. **Check:** `siftcut doctor`. You want `ok` in front of each tool. If one is missing, run the first line of step 1 again.
 3. **Cut.** The first run also downloads the models it needs and says how far each one is.
@@ -51,7 +51,7 @@ waiting until it finishes (`whisper-cpp` is only needed for videos with speech):
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.10/siftcut-0.1.10.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.11/siftcut-0.1.11.tgz
 siftcut doctor
 ```
 
@@ -176,7 +176,8 @@ and `--length 60`:
 ```text
 1280x720, 30.000 fps, 5.5s, 2 pieces, 0 to review
 preflight: draft (exit code 2): 1 gap open in cut_plan.json; nothing was made up to close them.
-[short_of_target] Draft written (exit code 2). The cut is 5.5 s, shorter than the 60 s target.
+Your cut is ready: 5.5 s (you asked for 60 s; the footage is too short to fill it without repeating a shot). Watch …/preview.mp4.
+preflight: draft, exit code 2 [short_of_target]
 ```
 
 The timelines and `preview.mp4` are written all the same, and the list of files is printed as usual. The "gap" is
@@ -530,7 +531,7 @@ These were all produced on purpose while writing this page.
 |---|---|---|
 | `command not found: siftcut` | installed the package: the `npm install -g` line did not finish. Installed from source: the alias of section 1, step 4, is not set in this window | package: paste the `npm install -g` line again and read its last lines. Source: do step 4, or type `pnpm siftcut …` inside the `siftcut` folder |
 | `error: too many arguments for 'scan'. Expected 1 argument but got 4.` (or for `go`) | a folder path with spaces, typed without quotes | drag the folder into Terminal, or put the path in quotes |
-| `--preset is required when not running interactively. Brief unchanged. Run siftcut presets to see the choices, then retry with a preset such as --preset explainer.` | `brief` was run where nobody can answer (a script, an agent) | add `--preset <id>`; `siftcut presets` lists them |
+| `--preset is required when not running interactively. Brief unchanged. Recommended preset: explainer (siftcut presets lists them all). Replace each <…>, then run:` and a `siftcut brief …` command with every required field | `brief` was run where nobody can answer (a script, an agent) | replace each `<…>` in the printed command and run it |
 | `missing subject: Where / what this vlog is about  (--set subject=...)` | the preset has a required field | add the `--set` it names, once per field |
 | `error: No edit_brief.json in …. Cut plan unchanged. Run siftcut brief "…/manifest.json" first.` | `plan` before `brief` | run `brief` |
 | `error: …/cut_plan.json already exists. Your cut is unchanged. To replace it, run siftcut plan "…/manifest.json" --force (backs up the current cut to cut_plan.backup.json).` | a cut exists; SiftCut never replaces it silently | keep it, or `plan --force` |
