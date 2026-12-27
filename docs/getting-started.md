@@ -26,7 +26,7 @@ waiting until it finishes (`whisper-cpp` is only needed for videos with speech):
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.8/siftcut-0.1.8.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.9/siftcut-0.1.9.tgz
 siftcut doctor
 ```
 
@@ -64,7 +64,7 @@ Without step 4 the next command answers `command not found: siftcut`; inside the
 On Linux the first line is yours to replace: Node.js 20+, pnpm and ffmpeg from your own package manager, and for
 speech `./scripts/install-whisper.sh` (it needs `cmake`, a C++ compiler, `curl` and `tar`, and afterwards
 `whisper-cli` on your `PATH` or in `SIFTCUT_WHISPER`). Nothing on this page was run on Linux; what the automated tests
-cover there is in the README's [Status](../README.md#status).
+cover there is in [what has been tried](tested.md#on-real-footage).
 
 ## 2. Check the tools and choose where files go: `doctor`
 
@@ -99,7 +99,7 @@ source ~/.zshrc
 None of the three prints anything when it works. Run `siftcut doctor` again: its last two lines now name
 `~/siftcut-home`.
 
-The models are downloaded once, on first use, with no progress bar: see
+The models are downloaded once, on first use, each with its size and how far it is: see
 [the first run](#the-first-run-downloads-the-models) below.
 
 ## 3. Route A: a montage in one command
@@ -131,19 +131,18 @@ Shot tags are Beta. Quality flags are Experimental. Check the picture before dis
 [5/6] Colour: each clip's camera profile, then exposure and colour evened out
 [6/6] Timelines for Resolve / Premiere / Final Cut, and a preview
 3840x2160, 23.976 fps, 60.0s, 23 pieces, 0 to review
-~/siftcut-home/projects/set-small-278d7a81/export/timeline.fcpxml
-~/siftcut-home/projects/set-small-278d7a81/export/decisions.md
-~/siftcut-home/projects/set-small-278d7a81/export/preview.mp4
-preflight: pass (exit code 0): 23 segments from 17 files, every one bound.
+Everything is in ~/siftcut-home/projects/set-small-278d7a81/export
+  preflight.json, timeline.fcpxml, timeline.otio, timeline.xml, timeline-markers.edl, rejects.fcpxml, rejects.otio, rejects.xml, rejects-markers.edl, decisions.md, color-balance.ccc, color-balance.edl, preview.mp4
+preflight: pass (exit code 0): 23 pieces from 17 clips, each one found in its clip.
 
 Next:
   Watch preview.mp4. See decisions.md for the choices and what to check.
   DaVinci Resolve: new project at 23.976 fps, File > Import > Timeline > timeline.fcpxml. For the markers, right-click the timeline in the Media Pool: Timelines > Import > Timeline Markers from EDL > timeline-markers.edl.
 ```
 
-This is shortened: the real output also has a line per clip, and lists thirteen files where three are shown here (the
-real lines begin with `/Users/…`, written out in full). The `✗` line is a clip left out, here a half-second recording
-made by accident; the file itself is untouched. `preflight: pass … every one bound` means every piece of the cut
+This is shortened: the real output also has a line per clip and a line of progress per step, and the folder is written
+out in full, beginning with `/Users/…`. The run is from 0.1.3; its last three lines are shown as 0.1.9 prints them. The `✗` line is a clip left out, here a half-second recording
+made by accident; the file itself is untouched. `preflight: pass … each one found in its clip` means every piece of the cut
 points at a file that exists and a stretch inside it.
 
 If the footage cannot fill the length you asked for, the last lines look different. From three 8-second generated clips
@@ -160,8 +159,8 @@ the missing length at the end, not a hole in the timeline: the timeline is simpl
 with exit code 2, and when you run it as `pnpm siftcut` the last line is `ELIFECYCLE Command failed with exit code 2.`
 Nothing is broken: watch the preview, then add footage or ask for a shorter `--length`.
 
-It then lists every file it wrote, with its full path, and how to open them. To see them in Finder, copy the path of
-the `export` folder from one of those lines and run `open` with it in quotes, for example
+It then says which folder everything is in, lists the files in it, and how to open them. To see them in Finder, copy
+the path of the `export` folder from that line and run `open` with it in quotes, for example
 `open "/Users/you/siftcut-home/projects/trip-1a2b3c4d/export"`. Watch `preview.mp4` first, then go to
 [section 7](#7-open-it-in-your-editor) to open the timeline in your editor. Timed on 0.1.1, the same command took **4 minutes 20 seconds** from start
 to finish (the output above is from 0.1.3, which was not timed) and wrote a 60-second `preview.mp4` (12 MB).
@@ -174,21 +173,27 @@ to finish (the output above is from 0.1.3, which was not timed) and wrote a 60-s
 
 The same command was run again with `SIFTCUT_HOME` pointing at a new, empty folder, so nothing was there yet. It
 ended with exit code 0 after 4 minutes 22 seconds, the same as with the models in place: on this connection the
-downloads took seconds. What you see while they come in is one line per step and then nothing until the step goes on:
+downloads took seconds. That run was made before 0.1.9, when nothing was shown while they came in. Since 0.1.9 each
+download says what it is, how big, and how far it is (the percentage is written over in a terminal; in a log file or
+an AI client it is a line every ten seconds):
 
 ```text
 [2/6] What each shot shows (local AI; tagged clips are reused)
-Tagging what each shot shows, on this computer (first downloading models, about 250 MB, once; no progress is shown)…
+Downloading the image model (156 MB, only this once) to ~/siftcut-home/models
+  79 of 156 MB (51%)
+Downloaded the image model (156 MB).
 [3/6] The songs' beats
-Downloading the beat model (10 MB) to ~/siftcut-home/models ...
+Downloading the beat model (10 MB, only this once) to ~/siftcut-home/models
+Downloaded the beat model (10 MB).
 ```
 
-On a slow connection that silence can last minutes; it is not stuck. What arrived, as measured on disk afterwards:
+The lines above are put together from two real downloads with 0.1.9 (the beat model, and the image model into an
+empty folder); a whole first run was not made again. What arrived, as measured on disk afterwards:
 
 | When | Downloaded | Size on disk |
 |---|---|---|
 | a landscape montage (`go --music`) | CLIP (what a shot shows, 156 MB), the model that tells which way up a picture is (81 MB), the beat model (10 MB) | 247 MB in all |
-| a vertical or square montage (`--aspect 9:16`) | the model that finds each shot's subject; the message says "~43 MB, once" | 43 MB more |
+| a vertical or square montage (`--aspect 9:16`) | the model that finds each shot's subject; the message says "43 MB, only this once" | 43 MB more |
 | Mandarin speech (`-l zh` / `--language zh`) | whisper `large-v3-turbo-q5_0` (574 MB; tools that count in 1,024s show 547) and the voice detector (2 MB) | about 575 MB more |
 
 English speech (`base.en`) was not downloaded for this page. Afterwards SiftCut runs offline.
@@ -306,7 +311,7 @@ Either way the result is `cut_plan.json`, a plain file. `siftcut plan ~/Footage/
 change by hand:
 
 ```text
-preflight: pass (exit code 0): 64 segments from 4 files, every one bound.
+preflight: pass (exit code 0): 64 pieces from 4 clips, each one found in its clip.
 cut_plan.json: 64 segments, 143.1s.
 ```
 
@@ -335,7 +340,7 @@ siftcut check ~/Footage/talk
 ```
 
 ```text
-preflight: pass (exit code 0): 64 segments from 4 files, every one bound.
+preflight: pass (exit code 0): 64 pieces from 4 clips, each one found in its clip.
 verify stills: no preview.mp4 there yet; `siftcut export --verify-stills` makes it and checks it.
 ```
 
@@ -350,7 +355,7 @@ verify stills: ~/siftcut-home/projects/talk-52af3776/export/verify-stills.jpg
   Frames: 3579, as the timeline has.
   Sound: -18.9 LUFS, true peak -1.2 dBTP.
   Stills picked by a machine do not replace watching and listening to the whole cut.
-preflight: pass (exit code 0): 64 segments from 4 files, every one bound.
+preflight: pass (exit code 0): 64 pieces from 4 clips, each one found in its clip.
 ```
 
 3 minutes 15 seconds for this 2-minute-23-second cut, most of it the preview. `--no-preview` skips the preview;
@@ -507,7 +512,7 @@ These were all produced on purpose while writing this page.
 | `verify stills: no preview.mp4 there yet` | `check` before any export | `siftcut export --verify-stills` |
 | `warning [cut_check] 2 of 40 cuts may clip speech` | a cut lands on sound | listen at the times under "Cut check" in `decisions.md`; lengthen that pause on the review page |
 | `REJECT:misfire no-audio` beside a clip in `scan` | a clip of a fraction of a second | nothing: it is marked, not deleted, and is on the rejects timeline |
-| the first run seems to hang | a model is downloading, with no progress shown | wait; it happens once per model |
+| the first run seems to hang | a model is downloading; since 0.1.9 a line says which and how far | wait; it happens once per model |
 | Gemini: `Cannot modify settings in an untrusted workspace` | project scope in an untrusted folder | use `--scope user` |
 
 ## 10. More commands, as run
@@ -559,7 +564,7 @@ Not tried:
 
 - Importing the exported timelines into DaVinci Resolve, Final Cut Pro or Premiere Pro. The two FCPXML / XML files
   were only checked to be well-formed XML. What has been imported, and when, is in the README's
-  [Status](../README.md#status) table; Premiere has never been tried.
+  [table of what has been tried](tested.md#on-real-footage); Premiere has never been tried.
 - The one-click Resolve import script (it was switched off with `SIFTCUT_RESOLVE=off` so nothing was written outside
   the work folder).
 - Watching or listening to either preview from start to finish.

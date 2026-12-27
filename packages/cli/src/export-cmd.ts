@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
+import { progressPrinter } from "./progress.ts";
 import { mkdir } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { CUT_PLAN_FILE, SEAM_DIR, VERIFY_FILE, VERIFY_NOTE, VERIFY_NOTE_ZH, compareWithFinished, exportCutPlan, exportDir, manifestDir, organizeFootage, preflightCutPlan, readSeams, resolveFolders, resolveManifestPath, resolveToolPaths, retentionLines, recordLessons, time, verifyLines, verifyPreview, writePreflight, type ExportFormat, type PreflightReport, type ProgressEvent, type VerifyResult } from "@siftcut/core";
 
 /** `--plan <file>`: as given, else in the work folder (where cut_plan.json is), so a plan's bare name works anywhere. */
@@ -12,11 +13,22 @@ export function printPreflight(r: PreflightReport, listed = true) {
   const n = (count: number, what: string) => `${count} ${what}${count === 1 ? "" : "s"}`;
   console.log(
     r.status === "pass"
-      ? `preflight: pass (exit code 0): ${n(r.checked.segments, "segment")} from ${n(r.checked.clips, "file")}, every one bound.`
+      ? `preflight: pass (exit code 0): ${n(r.checked.segments, "piece")} from ${n(r.checked.clips, "clip")}, each one found in its clip.`
       : r.status === "draft"
         ? `preflight: draft (exit code 2): ${n(r.gaps.length, "gap")} open in ${r.plan}; nothing was made up to close them.`
         : `preflight: invalid (exit code 1): ${n(r.invalid.length, "problem")} in ${r.plan}.`,
   );
+}
+
+/**
+ * What was written: first the one folder it is all in, then the files by name (thirteen whole paths in a row hid the
+ * folder, and the names "Next" speaks of were hard to find among them). A file somewhere else is given whole.
+ */
+export function writtenLines(files: string[], zh: boolean): string[] {
+  if (!files.length) return [];
+  const dir = dirname(files[0]!);
+  const here = files.filter((f) => dirname(f) === dir).map((f) => basename(f));
+  return [zh ? `所有文件都在 ${dir}` : `Everything is in ${dir}`, `  ${here.join(zh ? "、" : ", ")}`, ...files.filter((f) => dirname(f) !== dir).map((f) => `  ${f}`)];
 }
 
 function printVerify(v: VerifyResult, zh = false) {
@@ -32,9 +44,9 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   if (!["all", "fcpxml", "otio", "xml"].includes(opts.format)) throw new Error(zh
     ? `未知的时间线格式 "${opts.format}"，没有写出任何文件。全部格式用 --format all，或选 fcpxml、otio、xml。默认导出还会写出 preview.mp4。`
     : `Unknown timeline format "${opts.format}". Nothing was written. Use --format all for all timelines, or choose fcpxml, otio or xml. The default export also writes preview.mp4.`);
+  const preview = progressPrinter({ en: "rendering the preview, piece", zh: "渲染预览，第" }, zh ? "zh" : "en");
   const onProgress = (e: ProgressEvent) => {
-    if (e.type === "progress" && e.stage === "preview") process.stderr.write(`\r  ${zh ? "预览" : "preview"} ${e.done}/${e.total}`.padEnd(30));
-    if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
+    if (e.type !== "progress" || e.stage === "preview") preview(e);
   };
   const { timeline: t, targetDurationSec, files, warnings, preflight, verify, resolveScripts } = await exportCutPlan(manifest, {
     planPath: opts.plan && planFile(manifest, opts.plan),
@@ -51,7 +63,7 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   console.log(zh ? `${t.width}×${t.height}，${fpsShown} fps，${secShown} 秒，${t.pieces.length} 段，${review} 处待核对` : `${t.width}x${t.height}, ${fpsShown} fps, ${secShown}s, ${t.pieces.length} pieces, ${review} to review`);
   // The messages themselves come from the core, in English; the label at least says what the line is.
   for (const w of warnings) console.log(`${zh ? "警告" : "warning"} [${w.code}] ${w.message}`);
-  for (const f of files) console.log(f);
+  for (const l of writtenLines(files, zh)) console.log(l);
   // OTIO has no field for a clip's volume, so it carries these shots without their sound (otio.ts).
   const ambient = t.pieces.filter((p) => p.ambient).length;
   if (ambient && files.some((f) => f.endsWith("timeline.otio"))) console.log(zh
@@ -65,7 +77,7 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   if (zh) console.log(preflight.status === "draft"
     ? `预检：草稿（退出码 2），${preflight.plan} 里有 ${preflight.gaps.length} 个缺口，没有编内容去补。\n  详见 ${join(dirname(files[0]!), "preflight.json")} 和 decisions.md 的 Preflight 一节。`
     : preflight.status === "pass"
-      ? `预检通过（退出码 0）：${preflight.checked.segments} 段，来自 ${preflight.checked.clips} 个文件，每段都对得上素材文件。`
+      ? `预检通过（退出码 0）：${preflight.checked.segments} 段，来自 ${preflight.checked.clips} 条素材，每段都对得上素材文件。`
       : `预检：无效（退出码 1），${preflight.plan} 里有 ${preflight.invalid.length} 个问题。`);
   else {
     printPreflight(preflight, false);
@@ -89,7 +101,7 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
     console.log(zh ? "  Final Cut Pro：File（文件）→ Import（导入）→ XML，选 timeline.fcpxml。" : "  Final Cut Pro: File > Import > XML > timeline.fcpxml.");
   }
   if (wrote("timeline.xml")) console.log(zh ? "  Premiere Pro：File（文件）→ Import（导入），选 timeline.xml。尚未实测，欢迎在 https://github.com/ouyowu/siftcut/issues 告诉我们导入结果（标题写“Editor import report”）。" : '  Premiere Pro: File > Import > timeline.xml. Not tried yet: please say how it went (https://github.com/ouyowu/siftcut/issues, "Editor import report").');
-  console.log(zh ? "  成片剪完后，可用 siftcut compare 对比粗剪和成片，看粗剪里留下了多少。" : "  Once the film is finished, `siftcut compare` shows how much of this cut you kept.");
+  console.log(zh ? `  成片剪完后，可用 siftcut compare ${JSON.stringify(manifestDir(manifest))} <成片导出的 .fcpxml> 对比粗剪和成片，看粗剪里留下了多少。` : `  Once the film is finished, \`siftcut compare ${JSON.stringify(manifestDir(manifest))} <the finished timeline as .fcpxml>\` shows how much of this cut you kept.`);
   if (preflight.gaps.some((g) => g.code === "short_of_target")) {
     const seconds = time.toNumber(time.framesToSeconds(t.duration, t.fps)).toFixed(1);
     const path = files.find((f) => f.endsWith("preview.mp4")) ?? dirname(files[0]!);

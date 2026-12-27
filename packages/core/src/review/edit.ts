@@ -1,5 +1,5 @@
 import { assemblePlan, newSegment, type Placed } from "../plan/assemble.ts";
-import type { CutPlan, CutSegment, CutWords, Cutaway, Title } from "../plan/schema.ts";
+import { CutPlanSchema, type CutPlan, type CutSegment, type CutWords, type Cutaway, type Title } from "../plan/schema.ts";
 import { paddedRange, sentenceRange, speechSpans, type Span } from "../plan/speech.ts";
 import { validateCutPlan, type PlanContext } from "../plan/validate.ts";
 import { findCutWords, plain, withCutWords } from "../plan/words.ts";
@@ -7,6 +7,7 @@ import type { EditBrief } from "../presets/schema.ts";
 import type { Take } from "../takes/schema.ts";
 import { relayMusic } from "../director/compile.ts";
 import { planUnits, reviewModel } from "./model.ts";
+import { readPlaces, settleDissolves, writePlaces, type Place } from "./places.ts";
 
 /**
  * One change to the cut, from the review page or the AI director. `key` is a ReviewItem's; `take` an index into its
@@ -33,6 +34,28 @@ export type WordsRequest = { op: "cut_words"; key: string; text: string } | { op
 const LEAD_SEC = 0.5;
 
 /** applyEdit, for edits that need the clip's sound first: where to cut words out is measured there. */
+/**
+ * Several edits, one after the other (edit_cut). Every key means the line the list named when the batch began: a
+ * line's key counts the lines of its clip above it ("a#*~2"), so leaving out the first makes "a#*~2" the name of
+ * what was the third. A line that has a place on the table is followed by that; others (spoken lines) have keys that
+ * do not change. An edit that does not fit says which it was ("edits[1]: …").
+ */
+export async function editPlanBatch(plan: CutPlan, ctx: PlanContext, workDir: string, edits: (ReviewEdit | WordsRequest)[]): Promise<CutPlan> {
+  const named = new Map(reviewModel(plan, ctx).items.map((i) => [i.key, i.id]));
+  let next = plan;
+  for (const [n, edit] of edits.entries()) {
+    try {
+      const now = reviewModel(next, ctx).items;
+      const key = (k: string) => (named.get(k) === undefined ? k : (now.find((i) => i.id === named.get(k))?.key ?? k));
+      const e = edit as ReviewEdit & { key?: string; after?: string | null };
+      next = await editPlan(next, ctx, workDir, { ...edit, ...(typeof e.key === "string" && { key: key(e.key) }), ...(typeof e.after === "string" && { after: key(e.after) }) } as ReviewEdit | WordsRequest);
+    } catch (err) {
+      throw new Error(`edits[${n}]: ${(err as Error).message}`, { cause: err });
+    }
+  }
+  return next;
+}
+
 export async function editPlan(plan: CutPlan, ctx: PlanContext, workDir: string, edit: ReviewEdit | WordsRequest): Promise<CutPlan> {
   if (edit.op !== "cut_words") return applyEdit(plan, ctx, edit);
   const item = reviewModel(plan, ctx).items.find((i) => i.key === edit.key);
@@ -110,8 +133,24 @@ export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit
     return hits.length === 1 ? hits[0]! : -1;
   };
   const placed: Placed[] = plan.segments.map((segment) => ({ index: indexOf(segment), segment }));
-  /** The segments as they were, in order: a chapter is told by the shot it began at, not by its number. */
-  const before = plan.segments.slice();
+  // The table of places (places.ts): every piece, in the cut or left out of it, in one order. The lines of the pieces
+  // in the cut are theirs, in the cut's order.
+  const recorded = new Map(ctx.manifest.clips.map((c, n) => [c.id, n]));
+  let table = readPlaces(plan, (id) => recorded.get(id) ?? Number.MAX_SAFE_INTEGER);
+  const lineOf = new Map<CutSegment, Place>(table.filter((p) => !p.out).map((p, n) => [plan.segments[n]!, p]));
+  let made = 0;
+  const newLine = (seg: CutSegment): Place => {
+    let id: string;
+    do id = `p${++made}`;
+    while (table.some((p) => p.id === id));
+    return { id, clipId: seg.clipId, start: seg.start, end: seg.end };
+  };
+  /** A line taken off the table: a chapter that began at it begins at the next line, as it does on screen. */
+  const strike = (line: Place) => {
+    const n = table.indexOf(line);
+    if (line.chapter !== undefined && table[n + 1] && table[n + 1]!.chapter === undefined) table[n + 1]!.chapter = line.chapter;
+    table.splice(n, 1);
+  };
   const fresh = new Set<Placed>();
   /** Segments that play `ids` of a clip, one per spoken part; the whole clip when `ids` is empty and it has no speech. */
   const segmentsFor = (clipId: string, ids: string[], reason: string): Placed[] => {
@@ -129,7 +168,23 @@ export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit
     return out;
   };
   /** Puts `parts` in place of `count` segments at `at`, and marks them and their neighbours to be laid out again. */
-  const splice = (at: number, count: number, parts: Placed[]) => {
+  const splice = (at: number, count: number, parts: Placed[], opts: { keepLines?: boolean } = {}) => {
+    // The table follows. Pieces put in the place of others: the first takes the first one's line (a chapter and a held
+    // dissolve stay where they were); the other old lines go, the other new pieces get lines after it. Pieces that
+    // come with a line of their own (a move, a shot brought back) are placed by whoever moves them.
+    const gone = placed.slice(at, at + count).map((p) => lineOf.get(p.segment)).filter((l): l is Place => !!l && table.includes(l));
+    const news = parts.filter((p) => !lineOf.has(p.segment));
+    if (!opts.keepLines) {
+      let after = gone.length && news.length ? gone[0]! : at > 0 ? lineOf.get(placed[at - 1]!.segment) : undefined;
+      news.forEach((p, n) => {
+        if (n === 0 && gone.length) return void lineOf.set(p.segment, gone[0]!);
+        const line = newLine(p.segment);
+        table.splice(after ? table.indexOf(after) + 1 : 0, 0, line);
+        lineOf.set(p.segment, line);
+        after = line;
+      });
+      for (const line of gone.slice(news.length ? 1 : 0)) strike(line);
+    }
     placed.splice(at, count, ...parts);
     for (const p of [placed[at - 1], ...parts, placed[at + parts.length]]) if (p) fresh.add(p);
   };
@@ -140,11 +195,13 @@ export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit
       return rest.length ? [{ ...d, sentenceIds: rest }] : [];
     });
   };
-  const unitOf = (it: (typeof items)[number]) =>
-    planUnits(plan).find((u) => {
-      const s = plan.segments[u.first]!;
-      return it.state !== "drop" && s.clipId === it.clipId && s.sentenceIds.join() === it.sentenceIds.join() && s.start === it.start;
-    });
+  // A line in the cut is the unit at its place among the lines in the cut (the model lists them in the cut's order).
+  // Not the first unit that shows the same clip from the same second: the same stretch may play twice (an opening
+  // shot that returns), and leaving out the second took out the first.
+  const unitOf = (it: (typeof items)[number]) => {
+    const n = items.filter((i) => i.state !== "drop").indexOf(it);
+    return n < 0 ? undefined : planUnits(plan)[n];
+  };
   const unit = item ? unitOf(item) : undefined;
 
   /**
@@ -216,23 +273,58 @@ export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit
 
   if (edit.op === "drop") {
     if (!unit) throw new Error("That line is already left out.");
-    // Pieces no sentence names are remembered as they played: there is nothing else to make them from again.
-    const was = item!.sentenceIds.length ? undefined : placed.slice(unit.first, unit.last + 1).map((p) => structuredClone(p.segment));
-    splice(unit.first, unit.last - unit.first + 1, []);
-    // Without sentences it would leave out the whole clip, which may still play elsewhere in the cut.
-    if (item!.sentenceIds.length || !placed.some((p) => p.segment.clipId === item!.clipId))
-      plan.dropped.push({ clipId: item!.clipId, sentenceIds: item!.sentenceIds, reason: edit.reason ?? "Left out in review.", ...(was && { was }) });
+    const gone = placed.slice(unit.first, unit.last + 1);
+    if (item!.sentenceIds.length) {
+      // A spoken line: `dropped` names its sentences, as it does for what the rules did not choose. What tells a line a
+      // human left out from those is its line on the table, which stays where it is, marked out, with the line's
+      // first segment as it played (for its dissolve). The line is made from its sentences again when it comes
+      // back, so only one line is kept for it, however many parts it had.
+      const [first, ...rest] = gone.map((p) => lineOf.get(p.segment)!);
+      first!.out = { piece: structuredClone(gone[0]!.segment), reason: edit.reason ?? "Left out in review." };
+      splice(unit.first, gone.length, [], { keepLines: true });
+      for (const line of rest) strike(line);
+      plan.dropped.push({ clipId: item!.clipId, sentenceIds: item!.sentenceIds, reason: edit.reason ?? "Left out in review." });
+    } else {
+      // A piece no sentence names stays on the table where it is, marked out, as it played and with its own reason:
+      // there is nothing else to make it from again, and nowhere else it belongs.
+      for (const p of gone) lineOf.get(p.segment)!.out = { piece: structuredClone(p.segment), reason: edit.reason ?? "Left out in review." };
+      splice(unit.first, gone.length, [], { keepLines: true });
+    }
   } else if (edit.op === "keep") {
     if (item!.state !== "drop") throw new Error("That line is already in the cut.");
-    const index = plan.dropped.findIndex((d) => d.clipId === item!.clipId && d.sentenceIds.join() === item!.sentenceIds.join() && d.reason === item!.reason);
-    const [back] = plan.dropped.splice(index, 1);
-    // After the kept line it is listed under, so it plays where it was recorded.
-    const previous = items.slice(0, items.findIndex((i) => i.key === item!.key)).filter((i) => i.state !== "drop").at(-1);
-    const units = planUnits(plan);
-    const at = previous ? units[items.filter((i) => i.state !== "drop").indexOf(previous)]!.last + 1 : 0;
-    // A shot left out in review comes back as the shot it was (its in and out, its length on the beat), where the list
-    // shows it; anything else is made from its sentences, or is the whole clip.
-    splice(at, 0, back?.was?.length ? back.was.map((segment) => ({ index: -1, segment })) : segmentsFor(item!.clipId, item!.sentenceIds, edit.reason ?? "Brought back in review."));
+    const line = item!.id === undefined ? undefined : table.find((p) => p.id === item!.id && p.out);
+    if (line && line.out!.piece.sentenceIds.length) {
+      // A spoken line a human left out: made from its sentences again as before (its ins and outs depend on the lines
+      // now beside it, and it says "Brought back in review."), but on its own line of the table: where it was, with
+      // its chapter, and with the dissolve its first segment had.
+      const was = line.out!.piece;
+      plan.dropped.splice(plan.dropped.findIndex((d) => !d.was && d.clipId === was.clipId && d.sentenceIds.join() === item!.sentenceIds.join()), 1);
+      const parts = segmentsFor(item!.clipId, item!.sentenceIds, edit.reason ?? "Brought back in review.");
+      if (was.transition) parts[0]!.segment.transition = was.transition;
+      delete line.out;
+      let after = line;
+      parts.forEach((p, n) => {
+        const mine = n ? newLine(p.segment) : line;
+        if (n) table.splice(table.indexOf(after) + 1, 0, mine);
+        lineOf.set(p.segment, mine);
+        after = mine;
+      });
+      splice(table.slice(0, table.indexOf(line)).filter((p) => !p.out).length, 0, parts, { keepLines: true });
+    } else if (line) {
+      // The very line that was chosen (not the first that shows the same), as the piece it was, where its line is.
+      const segment = line.out!.piece;
+      delete line.out;
+      lineOf.set(segment, line);
+      splice(table.slice(0, table.indexOf(line)).filter((p) => !p.out).length, 0, [{ index: -1, segment }], { keepLines: true });
+    } else {
+      const index = plan.dropped.findIndex((d) => !d.was && d.clipId === item!.clipId && d.sentenceIds.join() === item!.sentenceIds.join() && d.reason === item!.reason);
+      plan.dropped.splice(index, 1);
+      // After the kept line it is listed under, so it plays where it was recorded; made from its sentences, or the whole clip.
+      const previous = items.slice(0, items.findIndex((i) => i.key === item!.key)).filter((i) => i.state !== "drop").at(-1);
+      const units = planUnits(plan);
+      const listed = previous ? units[items.filter((i) => i.state !== "drop").indexOf(previous)]!.last + 1 : 0;
+      splice(listed, 0, segmentsFor(item!.clipId, item!.sentenceIds, edit.reason ?? "Brought back in review."));
+    }
   } else if (edit.op === "move") {
     if (!unit) throw new Error("Only a line in the cut can be moved.");
     const target = edit.after === null ? null : find(edit.after);
@@ -240,9 +332,15 @@ export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit
     if (target && !targetUnit) throw new Error("Move it after a line that is in the cut.");
     if (targetUnit === unit) return input;
     const moving = placed.slice(unit.first, unit.last + 1);
-    splice(unit.first, moving.length, []);
+    const lines = moving.map((p) => lineOf.get(p.segment)!);
+    const afterLine = targetUnit ? lineOf.get(plan.segments[targetUnit.last]!)! : null;
+    splice(unit.first, moving.length, [], { keepLines: true });
+    // On the table the lines go right after the line they are moved after (or first), among all the lines: what is
+    // left out between two pieces is not carried along and not jumped over by anything but this piece.
+    table = table.filter((p) => !lines.includes(p));
+    table.splice(afterLine ? table.indexOf(afterLine) + 1 : 0, 0, ...lines);
     const at = targetUnit ? placed.findIndex((p) => p.segment === plan.segments[targetUnit.last]) + 1 : 0;
-    splice(at, 0, moving);
+    splice(at, 0, moving, { keepLines: true });
   } else if (edit.op === "pause") {
     // The gap between two spoken parts of the clip that holds `time`; it must play, so both sides are in the cut in a row.
     const own = spans.get(edit.clipId) ?? [];
@@ -303,22 +401,19 @@ export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit
   if (!next.titles) delete next.titles;
   if (edit.op === "words") next.cutaways = moments(next.cutaways);
   if (!next.cutaways) delete next.cutaways;
-  // A chapter begins at the shot it began at, wherever that is now; if that shot is gone, at the next one that stays.
-  // Two chapters that would begin at one shot: the later one (the day the shot is from).
-  if (next.chapters) {
-    const now = new Map(placed.map((p, i) => [p.segment, i]));
-    const moved = new Map<number, string>();
-    for (const c of next.chapters) {
-      const at = before.slice(c.segment).map((s) => now.get(s)).find((i) => i !== undefined);
-      if (at !== undefined) moved.set(at, c.title);
-    }
-    next.chapters = [...moved].sort((a, b) => a[0] - b[0]).map(([segment, title]) => ({ segment, title }));
-    if (!next.chapters.length) delete next.chapters;
-  }
-  // A line that now comes first has nothing to dissolve from.
-  delete next.segments[0]?.transition;
+  // The lines of the pieces in the cut, in the cut's order (assemblePlan gives back copies of the segments).
+  table = [...table.filter((p) => p.out || placed.some((q) => lineOf.get(q.segment) === p))];
+  const check = () => validateCutPlan(next, ctx).filter((p) => p.code !== "missing_alternatives");
+  // The table, `dropped` and the chapters are written first: the plan is checked as it will be saved.
+  writePlaces(next, table);
   relayMusic(next);
-  const problems = validateCutPlan(next, ctx).filter((p) => p.code !== "missing_alternatives");
+  // Whatever the edit was: leaving a piece out, or bringing one back, or moving one, puts other pieces side by side,
+  // and a dissolve that fitted between the old neighbours may not fit between the new. It is held, not refused.
+  settleDissolves(next, table, (p) => validateCutPlan(p, ctx).flatMap((q) => /^segments\[(\d+)\]\.transition$/.exec(q.at)?.[1] ?? []).map(Number));
+  const problems = check();
+  writePlaces(next, table);
   if (problems.length) throw new Error(`That change would break the plan: ${problems.map((p) => `${p.at}: ${p.message}`).join("; ")}`);
-  return next;
+  // As it will be read back from the file (fields in the schema's order, nothing undefined): what is in memory after
+  // an edit and what is on disk are then the same thing, and are told to be.
+  return CutPlanSchema.parse(next);
 }

@@ -1,19 +1,20 @@
 import { existsSync } from "node:fs";
+import { progressPrinter } from "./progress.ts";
 import { join } from "node:path";
-import { CLIP_MODEL, UPRIGHT_MODEL, clock, defaultModelsDir, findShots, labelName, tagContent, type ProgressEvent } from "@siftcut/core";
+import { CLIP_MODEL, UPRIGHT_MODEL, clock, defaultModelsDir, findShots, labelName, readManifest, tagContent, type ProgressEvent } from "@siftcut/core";
 
 export async function tagCommand(manifest: string, opts: { lang?: string }) {
   const lang = opts.lang === "zh" ? "zh" : "en";
-  const onProgress = (e: ProgressEvent) => {
-    if (e.type === "progress") process.stderr.write(`\r  ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
-  };
+  const onProgress = progressPrinter({ en: "tagging clip", zh: "识别素材" }, lang);
   console.log(lang === "zh" ? "画面标签为 Beta，质量标记为 Experimental。丢弃镜头前请先核对画面；标记不会删除原片。"
     : "Shot tags are Beta. Quality flags are Experimental. Check the picture before discarding a shot.");
-  const first = !existsSync(join(defaultModelsDir(), "transformers", CLIP_MODEL)) || !existsSync(join(defaultModelsDir(), UPRIGHT_MODEL.file));
-  process.stderr.write(lang === "zh" ? `本地识别画面内容${first ? "（先下载模型，约 250 MB，只下载一次，没有进度条）" : ""}…\n` : `Tagging what each shot shows, on this computer${first ? " (first downloading models, about 250 MB, once; no progress is shown)" : ""}…\n`);
+  // Each model that is not there yet says so itself when it is downloaded, with its size and how far it is.
+  process.stderr.write(lang === "zh" ? "在这台电脑上识别每个镜头的画面内容…\n" : "Tagging what each shot shows, on this computer…\n");
   const { content, path } = await tagContent(manifest, { onProgress });
-  process.stderr.write("\n");
+  onProgress({ type: "stage", stage: "done" });
   let stretches = 0;
+  // By file name, as scan and color show the same clips.
+  const names = new Map((await readManifest(manifest)).clips.map((c) => [c.id, c.relPath]));
   for (const c of content.clips) {
     const tags = new Map<string, number>();
     for (const f of c.frames) for (const t of f.tags.slice(0, 1)) tags.set(t.id, (tags.get(t.id) ?? 0) + 1);
@@ -23,7 +24,7 @@ export async function tagCommand(manifest: string, opts: { lang?: string }) {
     const turned = (c.turned ?? []).map((t) => `${clock(t.start)}–${clock(t.end)} ${lang === "zh" ? `画面没有摆正（需顺时针旋转 ${t.turn}°）` : `not upright (turn ${t.turn}° clockwise)`}`);
     const bad = [...c.unusable.map((u) => `${clock(u.start)}–${clock(u.end)} ${labelName(u.why, lang)}`), ...turned].join(lang === "zh" ? "；" : "; ");
     stretches += c.unusable.length + turned.length;
-    console.log(`${c.clipId.padEnd(34)} ${main}${bad ? `   ⚠ ${bad}` : ""}`);
+    console.log(`${(names.get(c.clipId) ?? c.clipId).padEnd(34)} ${main}${bad ? `   ⚠ ${bad}` : ""}`);
   }
   console.log(
     lang === "zh"

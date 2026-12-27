@@ -1,4 +1,5 @@
 import { basename, resolve } from "node:path";
+import { downloadPrinter } from "./progress.ts";
 import { createMontage, manifestDir, measureFilmPacing, preflightCutPlan, type EditParams } from "@siftcut/core";
 import { rhythmLine } from "./presets-cmd.ts";
 
@@ -10,7 +11,7 @@ export async function montageCommand(manifest: string, opts: { length?: string; 
   const log = (s: string) => console.error(s);
   const like = opts.like ? await measureFilmPacing(resolve(opts.like), { tmpDir: manifestDir(manifest), log }) : undefined;
   if (like?.rhythm) console.log(`${basename(like.file)}${zh ? "：" : ": "}${rhythmLine(like.rhythm, zh)}`);
-  const { plan, planPath, backupPath, warnings, shots, rhythm } = await createMontage(manifest, { length: opts.length ? Number(opts.length) : undefined, aspect, like, force: opts.force, lang: opts.lang, log });
+  const { plan, planPath, backupPath, warnings, shots, rhythm } = await createMontage(manifest, { length: opts.length ? Number(opts.length) : undefined, aspect, like, force: opts.force, lang: opts.lang, log, onDownload: downloadPrinter(zh ? "zh" : "en") });
   for (const w of warnings) console.error(`! ${w}`);
   const clips = new Set(plan.segments.map((s) => s.clipId)).size;
   console.log(

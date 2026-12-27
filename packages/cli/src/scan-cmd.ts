@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { progressPrinter } from "./progress.ts";
 import { noSuchFolder } from "./folder.ts";
 import { resolve } from "node:path";
 import { scanFolder, time, type ProgressEvent } from "@siftcut/core";
@@ -6,10 +7,7 @@ import { scanFolder, time, type ProgressEvent } from "@siftcut/core";
 export async function scanCommand(dir: string, opts: { lang?: string; fixVfr?: boolean; recursive?: boolean; workDir?: string; cache?: boolean; concurrency?: string }) {
   const zh = opts.lang === "zh";
   if (!existsSync(resolve(dir))) throw new Error(noSuchFolder(resolve(dir), zh));
-  const onProgress = (e: ProgressEvent) => {
-    if (e.type === "progress") process.stderr.write(`\r  ${zh ? "扫描" : "analyzing"} ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
-    if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
-  };
+  const onProgress = progressPrinter({ en: "scanning clip", zh: "扫描素材" }, zh ? "zh" : "en");
   const { manifest, manifestPath, reused } = await scanFolder(dir, {
     fixVfr: opts.fixVfr,
     recursive: opts.recursive,

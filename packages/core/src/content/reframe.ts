@@ -2,7 +2,8 @@ import { disableOnnxTelemetry } from "../util/onnx.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkSiftcutHome, defaultModelsDir } from "../paths.ts";
-import { CLIP_MODEL } from "./clip.ts";
+import { reportHubDownload, type EnsureModelOptions } from "../util/model.ts";
+import { CLIP_DOWNLOAD, CLIP_MODEL } from "./clip.ts";
 
 /**
  * Where a narrower frame (a vertical version of landscape footage) should sit across a shot, as AutoFlip (Google
@@ -88,20 +89,27 @@ export interface Reframer {
 }
 
 /** Loads the detector and CLIP's image model (both cached in the models folder). */
-export async function loadReframer(o: { modelsDir?: string; log?: (s: string) => void } = {}): Promise<Reframer> {
+/** For the download's progress: the detector as transformers.js stores it (q8), measured. */
+export const DETECTOR_DOWNLOAD = { id: "detector", name: "model that finds each shot's subject", size: "43 MB", bytes: 43_118_592 };
+
+export async function loadReframer(o: EnsureModelOptions = {}): Promise<Reframer> {
   disableOnnxTelemetry();
   const pkg = "@huggingface/transformers";
   const { pipeline, env, RawImage, AutoProcessor, CLIPVisionModelWithProjection } = await import(pkg);
   if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR?.trim()) checkSiftcutHome();
   env.cacheDir = join(o.modelsDir ?? defaultModelsDir(), "transformers");
-  if (!existsSync(join(env.cacheDir, DETECTOR_MODEL))) o.log?.(`Downloading the model that finds each shot's subject (~43 MB, once) to ${env.cacheDir} ...`);
+  // Both may be missing: `montage --aspect 9:16` without `tag` before it downloads CLIP here too.
+  const detector = reportHubDownload(DETECTOR_DOWNLOAD, env.cacheDir, !existsSync(join(env.cacheDir, DETECTOR_MODEL)), o);
+  const clip = reportHubDownload(CLIP_DOWNLOAD, env.cacheDir, !existsSync(join(env.cacheDir, CLIP_MODEL)), o);
   const [detect, processor, vision] = await Promise.all([
-    pipeline("object-detection", DETECTOR_MODEL, { dtype: "q8" }),
-    AutoProcessor.from_pretrained(CLIP_MODEL),
-    CLIPVisionModelWithProjection.from_pretrained(CLIP_MODEL, { dtype: "q8" }),
+    pipeline("object-detection", DETECTOR_MODEL, { dtype: "q8", progress_callback: detector.progress_callback }),
+    AutoProcessor.from_pretrained(CLIP_MODEL, { progress_callback: clip.progress_callback }),
+    CLIPVisionModelWithProjection.from_pretrained(CLIP_MODEL, { dtype: "q8", progress_callback: clip.progress_callback }),
   ]).catch((e: Error) => {
     throw new Error(`Could not load ${DETECTOR_MODEL} (downloaded once from huggingface.co into ${env.cacheDir}): ${e.message}`);
   });
+  detector.end();
+  clip.end();
   const embed = async (img: unknown) => {
     const e = Array.from((await vision(await processor(img))).image_embeds.data as Float32Array);
     const n = Math.hypot(...e) || 1;

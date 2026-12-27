@@ -97,6 +97,13 @@ async function planJson(path: string): Promise<unknown> {
 export async function readCutPlan(path: string): Promise<CutPlan> {
   if (!existsSync(path)) throw new Error(`No ${path}. Files unchanged. Check the plan path or run siftcut plan <footage-folder> to create a cut.`);
   const r = CutPlanSchema.safeParse(await planJson(path));
+  // Fields this version does not know, and nothing else wrong. Either a name is misspelt (a plan edited by hand),
+  // or a newer SiftCut wrote the file (0.1.9 added `places`, which 0.1.8 and earlier do not know): which, cannot be
+  // told from here, so both are said. Not "repair the fields or restore a backup": the file is not damaged.
+  if (!r.success && r.error.issues.every((i) => i.code === "unrecognized_keys")) {
+    const names = [...new Set(r.error.issues.flatMap((i) => (i as { keys?: string[] }).keys ?? []))];
+    throw new Error(`${path} has ${names.length === 1 ? "a field" : "fields"} this version of SiftCut does not know: ${names.map((n) => `"${n}"`).join(", ")}. File unchanged. If you edited the file by hand, check the spelling. If not, a newer SiftCut may have written it: update (npm install -g siftcut@latest) and run the command again.`);
+  }
   if (!r.success) throw new Error(`${path} is not a valid cut plan. File unchanged. Repair the fields below or restore a backup.\n${r.error.issues.map((i) => `  ${i.path.join(".") || "(top level)"}: ${i.message}`).join("\n")}`);
   return r.data;
 }

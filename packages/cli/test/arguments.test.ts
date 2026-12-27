@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 
@@ -160,7 +160,7 @@ describe("a command that has nothing to work on writes nothing", () => {
 
 // The commands that work on a scanned folder say in words that the folder is not there, or not scanned: one check for all.
 describe("a footage folder that is not there, or not scanned, is said in words", () => {
-  const commands: string[][] = [["transcribe", "@"], ["tag", "@"], ["brief", "@"], ["takes", "@"], ["organize", "@"], ["compare", "@", "final.fcpxml"], ["color", "detect", "@"], ["catalog", "@"]];
+  const commands: string[][] = [["music", "@", "song.mp3"], ["transcribe", "@"], ["tag", "@"], ["brief", "@"], ["takes", "@"], ["organize", "@"], ["compare", "@", "final.fcpxml"], ["color", "detect", "@"], ["catalog", "@"]];
   it.each(commands)("%s %s %s", (...command) => {
     const dir = mkdtempSync(join(tmpdir(), "words-"));
     cliHome = mkdtempSync(join(tmpdir(), "words-home-"));
@@ -184,5 +184,41 @@ describe("a footage folder that is not there, or not scanned, is said in words",
       cliHome = undefined;
     }
   }, 60_000);
+});
+
+// SC02-7 (Codex's review): a manifest.json that is not there, in a folder that holds a music.json from before.
+it("music leaves the playlist as it is when the manifest it is given is not there", () => {
+  const dir = mkdtempSync(join(tmpdir(), "playlist-"));
+  try {
+    const playlist = join(dir, "music.json");
+    const before = JSON.stringify({ schema: "siftcut.playlist", version: 1, songs: [{ schema: "siftcut.music", version: 1, file: "previous.wav", durationSec: 12, bpm: 90, beats: [] }] });
+    writeFileSync(playlist, before);
+    writeFileSync(join(dir, "song.mp3"), "");
+    const r = cliIn(dir, "music", join(dir, "manifest.json"), join(dir, "song.mp3"));
+    expect.soft(r.status).toBe(1);
+    expect.soft(r.stderr).toMatch(/There is no file .*manifest\.json.*Nothing was written\./);
+    expect(readFileSync(playlist, "utf8")).toBe(before);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+// A manifest.json that is there but is no manifest (empty, cut short): the same.
+it("music leaves the playlist as it is when the manifest cannot be read", () => {
+  const dir = mkdtempSync(join(tmpdir(), "playlist-"));
+  try {
+    const playlist = join(dir, "music.json");
+    const before = JSON.stringify({ schema: "siftcut.playlist", version: 1, songs: [{ schema: "siftcut.music", version: 1, file: "previous.wav", durationSec: 12, bpm: 90, beats: [] }] });
+    writeFileSync(playlist, before);
+    for (const broken of ["", "{", "{}"]) {
+      writeFileSync(join(dir, "manifest.json"), broken);
+      const r = cliIn(dir, "music", join(dir, "manifest.json"), resolve("fixtures/generated/footage/clip11_quiet_talk.mp4"));
+      expect.soft(r.status, JSON.stringify(broken)).toBe(1);
+      expect.soft(readFileSync(playlist, "utf8"), JSON.stringify(broken)).toBe(before);
+    }
+    expect(readdirSync(dir).sort()).toEqual(["manifest.json", "music.json"]);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });
 

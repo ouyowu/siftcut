@@ -1,5 +1,5 @@
 import { disableOnnxTelemetry } from "../util/onnx.ts";
-import { ensureModel } from "../util/model.ts";
+import { ensureModel, type EnsureModelOptions } from "../util/model.ts";
 
 /**
  * Which way up a picture is, seen in the picture: a camera worn or hung writes the way it was held when recording began
@@ -8,8 +8,10 @@ import { ensureModel } from "../util/model.ts";
  * COCO and others, 98.8 % by its own account), as its author's ONNX file.
  */
 export const UPRIGHT_MODEL = {
+  id: "upright",
   name: "picture orientation model",
   size: "81 MB",
+  bytes: 80_578_424,
   file: "orientation_model_v2.onnx",
   url: "https://huggingface.co/DuarteBarbosa/deep-image-orientation-detection/resolve/9bc7687b9fd5152e220084ca23e13e7fa1daec38/orientation_model_v2_0.9882.onnx",
   sha256: "cffe911c1dff47fbfbbd90110aaab9c07134645c460d35b3ae8832079bea91ba",
@@ -33,7 +35,7 @@ const SIZE = 384;
 const MEAN = [0.485, 0.456, 0.406];
 const STD = [0.229, 0.224, 0.225];
 
-export async function loadUpright(o: { modelsDir?: string } = {}): Promise<UprightModel> {
+export async function loadUpright(o: EnsureModelOptions = {}): Promise<UprightModel> {
   const path = await ensureModel(UPRIGHT_MODEL, o);
   disableOnnxTelemetry();
   const { InferenceSession, Tensor } = await import("onnxruntime-node");

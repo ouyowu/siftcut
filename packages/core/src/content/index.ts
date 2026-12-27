@@ -1,4 +1,5 @@
 import { rejectLinkedOutput } from "../paths.ts";
+import type { DownloadEvent } from "../util/model.ts";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -148,6 +149,7 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
   const clips = manifest.clips.filter((c) => c.scenes.some((s) => s.frames.length));
   let model = o.model;
   let upright = o.upright ?? (o.model && { look: async (paths: string[]) => paths.map(() => ({ score: 0, turn: 90 as const })) });
+  const onDownload = (e: DownloadEvent) => emit({ type: "download", ...e });
   emit({ type: "stage", stage: "tag", message: `${clips.length} clips` });
   for (const [n, clip] of clips.entries()) {
     const frames = clip.scenes.flatMap((s) => s.frames).sort((a, b) => a.time - b.time);
@@ -155,7 +157,7 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
     const round = (x: number) => Math.round(x * 1000) / 1000;
     const paths = frames.map((f) => join(workDir, f.file));
     const withTurns = async (c: ClipContent): Promise<ClipContent> => {
-      const turns = await (upright ??= await loadUpright({ modelsDir: o.modelsDir })).look(paths);
+      const turns = await (upright ??= await loadUpright({ modelsDir: o.modelsDir, onDownload })).look(paths);
       const seen = c.frames.map((f, i) => ({ ...f, turned: { score: round(turns[i]!.score), turn: turns[i]!.turn } }));
       return { ...c, frames: seen, turned: turnedStretches(seen, clip.durationSec) };
     };
@@ -164,7 +166,7 @@ export async function tagContent(manifestPath: string, o: TagOptions = {}): Prom
       // Tagged before the orientation check: only that is added. Else its stretches follow from the frames, by today's rule.
       content.clips.push(same.turned ? { ...same, turned: turnedStretches(same.frames, clip.durationSec) } : await withTurns(same));
     } else {
-      model ??= await loadClip([ALL_LABELS.map((l) => l.prompt), FRAMING_LABELS.map((l) => l.prompt)], { modelsDir: o.modelsDir });
+      model ??= await loadClip([ALL_LABELS.map((l) => l.prompt), FRAMING_LABELS.map((l) => l.prompt)], { modelsDir: o.modelsDir, onDownload });
       const { probs } = model;
       const results = same ? same.frames.map((f) => decodeEmbedding(f.embedding)).map((embedding) => ({ embedding, probs: probs(embedding) })) : await model.classify(paths);
       const tagged = frames.map((f, i): ContentFrame => {

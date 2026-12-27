@@ -1,4 +1,5 @@
 import { rejectLinkedOutput } from "../paths.ts";
+import type { DownloadEvent } from "../util/model.ts";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
@@ -210,6 +211,7 @@ export async function transcribeManifest(manifestPath: string, o: TranscribeOpti
   const todo = manifest.clips.filter((c) => !shouldTranscribe(c));
   const skipped = manifest.clips.filter((c) => shouldTranscribe(c)).map((c) => ({ clip: c.relPath, reason: shouldTranscribe(c)! }));
   const log = (message: string) => emit({ type: "log", level: "info", message });
+  const onDownload = (e: DownloadEvent) => emit({ type: "download", ...e });
   let modelPath: string | null = null;
   let voice: ReturnType<typeof loadVoice> | null = null;
   const transcripts = new Map<string, Transcript>();
@@ -228,9 +230,9 @@ export async function transcribeManifest(manifestPath: string, o: TranscribeOpti
     } else {
       const wavAbs = join(workDir, clip.audioWav!);
       const wav = await readWavMono16(wavAbs);
-      const audio = { ...wav, voice: await (await (voice ??= loadVoice({ modelsDir: o.modelsDir, log })))(wav.samples) };
+      const audio = { ...wav, voice: await (await (voice ??= loadVoice({ modelsDir: o.modelsDir, onDownload })))(wav.samples) };
       const hear = async () => {
-        modelPath ??= await ensureModel(model, { modelsDir: o.modelsDir, log });
+        modelPath ??= await ensureModel(model, { modelsDir: o.modelsDir, onDownload });
         const options = { modelPath, language, vocabulary: vocabulary ?? undefined, threads: o.threads, defaultThreads: Math.max(1, cpus().length) };
         return restoreRepeats(await runWhisper(wavAbs, tools, options), energyEnvelope(audio.samples, audio.sampleRate), (parts) => hearParts(audio, parts, tools, options));
       };

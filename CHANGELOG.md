@@ -3,6 +3,119 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.9 (2026-12-27)
+
+What the reviews of 0.1.4 to 0.1.8 found, fixed: a shot or a line left out comes back where it was; a first run
+says what it downloads and how far it is.
+
+- **Review page, a shot left out and kept again (corrects 0.1.8).** The notes of 0.1.8 said "Brought back straight
+  away it is in its old place". That did not always hold: where the cut's order was not the footage's, the shot came
+  back elsewhere; a chapter that began at it stayed on the next shot; of two shots of one clip only the last was
+  remembered; a shot with a dissolve that no longer fitted could not be brought back at all. **In a montage,** every shot
+  now has a line in one table of places, in the cut or left out. Leaving a shot out and keeping it again only marks
+  its line, so however many shots go and in whatever order they come back, each is where it was; moving a shot moves
+  its line and nothing else. A chapter belongs to the shot it began at and goes where that shot goes, also when two
+  chapters have the same title. A dissolve that does not fit beside its new neighbour is a hard cut for the time
+  being, its line says so, and it comes back by itself once it fits. Where one stretch of a clip is used twice, the
+  line you pick is the one that goes or comes back. After the AI director replaces shots (`replace_shots`), the
+  shots you had left out in the review page are still in the list and can be kept again.
+  Checked on a real 150-second montage (51 shots, 4 chapters, 6 dissolves): each shot alone, 51 times; two shots in
+  either order, 286 ways; and 150 runs of up to 25 random steps of leaving out, keeping and moving, 3750 steps in
+  all, each compared with a model of what should happen: no difference. In the tests, 400 made-up cuts of 14 steps
+  each, and 12 runs through the real MCP tools.
+  **In a talking cut** a line you leave out now keeps its line on the same table, so kept again it is where it was
+  in the cut, also if you had moved it, with the chapter that began at it and its dissolve. In 0.1.8 it went back to
+  where it was recorded, and its chapter stayed with the next line. Checked on a real talking project (162 lines, 108
+  of them spoken, 4 dissolves, three chapters added to a copy for the check): each spoken line alone, 108 times; two
+  lines in either order, 138 ways; a line moved, then left out and kept, 120 ways; a third line moved while two are
+  out, 79 ways; a chapter's first line, 3 ways. No difference. A line the rules or the AI director did not choose has
+  no line on the table: kept, it goes after the line recorded before it, as before. A chapter all of whose lines are
+  left out is not shown until one comes back.
+- **Shots left out by 0.1.8:** several left out of one gap came back in the order they had been left out, so
+  neighbours were swapped. They come back in the order of recording, which is the order the list shows.
+- **After the AI director replaces shots (`replace_shots`):** a shot kept again afterwards went to the wrong place
+  and its chapter to the wrong shot; a dissolve the new footage left no room for was deleted for good. The table is
+  kept in step now, and such a dissolve is held back and returns once it fits; the tool's answer says so.
+- **Several edits in one `edit_cut` call:** after the first edit, the keys of the later ones could name other lines.
+  Each key now means the line it named when the call began, and an error says which edit of the batch it is about.
+- **Review page, while it plays:** after a reload that showed another cut, the page went on playing the old queue,
+  so what played was not what was selected. It stops and says "Stopped: the cut has changed."
+- **Review page, export:** an export while the cut was being changed could write a cut the page never showed and
+  call it a pass. An export reads the cut once and writes that cut, or nothing.
+- **A left-out shot's fields changed by hand** in `cut_plan.json` (its reason, its frame position) were overwritten
+  by the table's copy. The file's own values are kept.
+- **Review page, words and keys:** what is left out is called "left out, nothing deleted" (it was called "kept" in
+  one place); a line to check has one name, "to check"; after an export the folder is named; commands are in quotes;
+  an empty cut is told from filters that hide everything; Ctrl+Z is shown beside the Mac's key. The page can be used
+  without a mouse: the strip's pieces and a contact sheet's frames are buttons with names, every button says which
+  line, take or pause it is for, and after a redraw the keyboard is on the same button. Red on a selected line was
+  4.44:1 against its background and is 5.23:1; on the strip a line to check is striped, not only red.
+- **A cut plan with the table of places in it cannot be opened by 0.1.8 or earlier.** Those say `… is not a valid cut
+  plan` (the file is not touched). The table is written by an edit in the review page or by `edit_cut`, and by
+  `replace_shots` only when a dissolve is held back or the table has a left-out line or a chapter; a cut plan 0.1.9
+  has made or exported without any of these has no table, and 0.1.8 opens it. From this build on, a cut plan
+  with a field at its top level that the program does not know is said in words: `… has a field this version of SiftCut does not know: "…".
+  File unchanged.`, with what to check if you edited the file by hand, and the command to update if you did not.
+- **Subtitles in English had lost the spaces between words** ("Hello,mynameisSam"), in every build so far. They are
+  back: on 112 sentences of two real projects the subtitles read as the transcript does, where 19 did before. In
+  Chinese lines, two numbers said one after the other no longer run together (89 and 59 read as 8959).
+- **Review page, two pages or a cut changed elsewhere.** Two pages that each left out "the first shot" took out the
+  first two, and an old page could export a cut it never showed and say "pass". A change, an undo or an export is now
+  for the cut the page shows: if that is no longer the cut (another page, the AI director, `siftcut plan`), nothing is
+  done, and the page says so and shows the cut as it is.
+- **Review page, which line is selected after the cut changed elsewhere.** The page could select another line by itself,
+  and D would then leave out a line you had not chosen. A line now stays selected only if the same stretch of footage is
+  in the new cut exactly once; otherwise no line is selected, D does nothing, and coming back to the window selects none.
+- **Review page, D on a hidden line.** A line the filter boxes had just hidden could still be left out with D. A
+  filter now moves the selection to a shown line, and the keys act only on a line that is shown.
+- **What you will see differently:** a shot left out while other shots of its clip still play now stays in the list,
+  as a line of its own with its own stretch, and can be kept again (it used to disappear; only Undo brought it back).
+  A page whose cut is out of date asks you to look again before it does anything.
+- **Lessons:** a program that came back after more than 30 seconds could write its old copy of `lessons.json` over
+  another's change. A lock now names its holder and is renewed while its holder lives; a writer that is no longer the
+  holder writes nothing.
+- **`music`** replaced a `music.json` beside a footage folder that had never been scanned. It checks first.
+- A file given where the footage folder is meant, or a folder named `manifest.json`, is said in words.
+- **Model downloads:** each one says what it is, how big, that it happens once and where it goes; while it runs, how
+  far ("79 of 156 MB (51%)": written over in a terminal, a line every ten seconds elsewhere); and when it is there.
+  In English and Chinese. The model that tells which way up a picture is had no message at all.
+- **Progress lines** say what is being done and to what: `tagging clip 3 of 19: <file>`, no longer `3/19`. With
+  several songs, each one's analysis is announced.
+- **Output that changed its form** (for anyone who reads it with a script):
+  - `color detect`: four or more clips with the same answer are one line; a clip that needs your choice is still
+    listed on its own.
+  - `color balance`: first one sentence (how many shots were adjusted, how many left and why), then the adjusted
+    ones; the gains are named as multipliers of red, green and blue; the film's medians are no longer printed.
+  - The end of an export: one line with the folder (`Everything is in …/export`), then one line with the file names.
+    It was a line per file, each with its full path.
+- The preflight line counts `pieces` and `clips` ("4 pieces from 4 clips, each one found in its clip"), where it said
+  segments, files and "bound". `siftcut compare`'s hint carries its arguments; the tag list shows file names.
+- Tests: a run that passed every test could still end in `[vitest-worker]: Timeout calling "onTaskUpdate"` and exit
+  code 1, when a test file ran commands one after another for over a minute. Each test now gives way to the event
+  loop once.
+- Docs: the README is shorter; the montage's steps are in `docs/montage.md`, the record of what was tried in
+  `docs/tested.md`.
+
+Known, not fixed in this build (both were so in 0.1.8): a field inside a cut plan's `params` that SiftCut does not
+know is dropped without a word at the first edit, and Undo does not bring it back; only an unknown field at the top
+level of the file is refused with the message above. And while another stretch of the same clip still plays in the cut, a stretch you left out is missing
+from the rejects timeline, and `decisions.md` can say "Nothing was dropped".
+
+Known, found in the last review and not fixed in this build: where the same spoken line is in the cut twice, moving the
+second one up until it is next to the first can move the selection to another line, and D would then leave that one out.
+Look at which line is selected before pressing D; Undo brings the line back. And when another page has just left out the
+line you are leaving out, your first D is refused and a second D keeps it again.
+
+Not tried: the review page with a screen reader, or its dark colours by eye; the talking project in a browser (the
+edit functions were called, the page was not clicked); a spoken line in two pieces, for what was on its second
+piece; an import into an editing program, for the chapters, the dissolves or the subtitles; bringing back shots
+that an earlier build left out (those return to where the list shows them, after the last kept shot recorded before them); a cut whose order another
+program changed, beyond two tests; the note that a dissolve is held back, in a real browser; Korean subtitles; a process
+really stopped while it holds the lessons lock (a test stands in for it); a cut changed from
+outside while a real browser has the page open (the server's tests only); the chapter markers in an editing program;
+a slow or broken connection; the speech models' downloads (only the beat, image and orientation
+models, 10, 156 and 81 MB, were really downloaded); a Windows terminal. The Chinese messages were not read by a native reader.
+
 ## 0.1.8 (2026-12-27)
 
 A shot brought back in the review page comes back as it was; chapters follow their shot; locks that two programs

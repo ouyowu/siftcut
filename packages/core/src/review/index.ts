@@ -14,7 +14,7 @@ import { hardwareDecode, resolveToolPaths, type ToolPaths } from "../tools.ts";
 import { mapLimit, run } from "../util/exec.ts";
 import { reviewModel } from "./model.ts";
 
-export { applyEdit, editPlan } from "./edit.ts";
+export { applyEdit, editPlan, editPlanBatch } from "./edit.ts";
 export type { ReviewEdit, WordsRequest } from "./edit.ts";
 export { lineKey, planUnits, reviewModel } from "./model.ts";
 export type { ReviewItem, ReviewModel, ReviewTake } from "./model.ts";

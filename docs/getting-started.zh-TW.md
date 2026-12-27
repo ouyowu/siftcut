@@ -23,7 +23,7 @@ SiftCut 目前還沒有安裝檔，要在 Mac 內建的「終端機」裡安裝�
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.8/siftcut-0.1.8.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.9/siftcut-0.1.9.tgz
 siftcut doctor
 ```
 
@@ -58,7 +58,7 @@ source ~/.zshrc
 在 Linux 上，第一行要換成你自己的安裝方式：用系統的套件管理工具安裝 Node.js 20+、pnpm 和 ffmpeg；要處理語音時再執行
 `./scripts/install-whisper.sh`（需要先有 `cmake`、C++ 編譯器、`curl`、`tar`，編譯完要把 `whisper-cli` 加進 `PATH`
 或設定在 `SIFTCUT_WHISPER`）。本頁的內容沒有任何一項在 Linux 上跑過；自動測試在 Linux 上涵蓋了什麼，見 README 的
-[Status](../README.md#status)。
+[哪些試過、哪些還沒](tested.md#on-real-footage)（英文）。
 
 ## 2. 檢查工具，決定檔案放哪裡：`doctor`
 
@@ -90,7 +90,7 @@ source ~/.zshrc
 
 這三行成功時都不會顯示任何字。再跑一次 `siftcut doctor`：最後兩行現在會指向 `~/siftcut-home`。
 
-模型在第一次用到時下載一次，下載時沒有進度條：見下面的
+模型在第一次用到時下載一次，每個都會說明大小並顯示下載到哪裡：見下面的
 [第一次執行會下載模型](#第一次執行會下載模型)。
 
 ## 3. 路線 A：一行指令做混剪
@@ -120,19 +120,18 @@ Shot tags are Beta. Quality flags are Experimental. Check the picture before dis
 [5/6] Colour: each clip's camera profile, then exposure and colour evened out
 [6/6] Timelines for Resolve / Premiere / Final Cut, and a preview
 3840x2160, 23.976 fps, 60.0s, 23 pieces, 0 to review
-~/siftcut-home/projects/set-small-278d7a81/export/timeline.fcpxml
-~/siftcut-home/projects/set-small-278d7a81/export/decisions.md
-~/siftcut-home/projects/set-small-278d7a81/export/preview.mp4
-preflight: pass (exit code 0): 23 segments from 17 files, every one bound.
+Everything is in ~/siftcut-home/projects/set-small-278d7a81/export
+  preflight.json, timeline.fcpxml, timeline.otio, timeline.xml, timeline-markers.edl, rejects.fcpxml, rejects.otio, rejects.xml, rejects-markers.edl, decisions.md, color-balance.ccc, color-balance.edl, preview.mp4
+preflight: pass (exit code 0): 23 pieces from 17 clips, each one found in its clip.
 
 Next:
   Watch preview.mp4. See decisions.md for the choices and what to check.
   DaVinci Resolve: new project at 23.976 fps, File > Import > Timeline > timeline.fcpxml. For the markers, right-click the timeline in the Media Pool: Timelines > Import > Timeline Markers from EDL > timeline-markers.edl.
 ```
 
-以上是節錄：實際輸出每段素材各有一行，檔案清單有十三個，這裡只列三個（實際的路徑會從 `/Users/…` 開始完整寫出）。
+以上是節錄：實際輸出每段素材各有一行，每一步還有一行進度，資料夾的路徑會從 `/Users/…` 開始完整寫出。這次執行用的是 0.1.3；最後三行照 0.1.9 現在顯示的樣子寫。
 開頭有 `✗` 的那一行是沒被選用的素材，這裡是一段半秒鐘的誤觸錄影；檔案本身沒有被動到。
-`preflight: pass … every one bound` 的意思是：粗剪裡的每一段都對應到一個存在的檔案，而且時間範圍在那個檔案之內。
+`preflight: pass … each one found in its clip` 的意思是：粗剪裡的每一段都對應到一個存在的檔案，而且時間範圍在那個檔案之內。
 
 素材不夠填滿你要的長度時，最後幾行會不一樣。以下來自三段各 8 秒的生成素材加上 `--length 60`：
 
@@ -145,7 +144,7 @@ preflight: draft (exit code 2): 1 gap open in cut_plan.json; nothing was made up
 時間軸和 `preview.mp4` 照樣會寫好，檔案清單也照常列出。這裡的「gap」指的是結尾少掉的長度，不是時間軸中間有空洞：時間軸只是比較短。指令會以結束代碼 2 收尾；用 `pnpm siftcut` 執行時，最後一行是
 `ELIFECYCLE Command failed with exit code 2.`。這不是程式出錯：先看預覽，再加素材，或把 `--length` 改短。
 
-接著它會列出寫出的每個檔案（含完整路徑）以及打開的方法。想在 Finder 裡看到這些檔案：從其中一行複製 `export`
+接著它會說所有檔案在哪個資料夾、列出裡面的檔名，以及打開的方法。想在 Finder 裡看到這些檔案：從那一行複製 `export`
 資料夾的路徑，放在引號裡交給 `open`，例如 `open "/Users/you/siftcut-home/projects/trip-1a2b3c4d/export"`。
 先看 `preview.mp4`，再到[第 7 節](#7-在剪輯軟體裡打開)把時間軸放進剪輯軟體。同一條指令在 0.1.1 上計時，從頭到尾花了 **4 分 20 秒**（上面的輸出來自 0.1.3，那一次沒有計時），寫出一支 60 秒的
 `preview.mp4`（12 MB）。
@@ -156,22 +155,25 @@ preflight: draft (exit code 2): 1 gap open in cut_plan.json; nothing was made up
 ### 第一次執行會下載模型
 
 同一條指令又跑了一次，這次把 `SIFTCUT_HOME` 指到一個全新的空資料夾，裡面什麼都沒有。結果結束代碼 0，
-花了 4 分 22 秒，和模型已經在的時候一樣：在這條網路上，下載只花了幾秒。下載時畫面上每一步只有一行字，
-然後就沒有動靜，直到那一步繼續：
+花了 4 分 22 秒，和模型已經在的時候一樣：在這條網路上，下載只花了幾秒。那次是 0.1.9 之前跑的，當時下載中什麼都不顯示。從 0.1.9 起，
+每次下載都會說明是什麼模型、有多大、下載到哪裡（在終端機裡百分比會在同一行更新；在記錄檔或 AI 工具裡每十秒一行）：
 
 ```text
 [2/6] What each shot shows (local AI; tagged clips are reused)
-Tagging what each shot shows, on this computer (first downloading models, about 250 MB, once; no progress is shown)…
+Downloading the image model (156 MB, only this once) to ~/siftcut-home/models
+  79 of 156 MB (51%)
+Downloaded the image model (156 MB).
 [3/6] The songs' beats
-Downloading the beat model (10 MB) to ~/siftcut-home/models ...
+Downloading the beat model (10 MB, only this once) to ~/siftcut-home/models
+Downloaded the beat model (10 MB).
 ```
 
-網路慢的時候，這段沒有動靜的時間可能長達幾分鐘；它沒有卡住。下載了什麼（事後在磁碟上量的）：
+上面幾行是用 0.1.9 的兩次真實下載拼起來的（節拍模型，以及下載到空資料夾的畫面模型）；完整的第一次執行沒有重跑。下載了什麼（事後在磁碟上量的）：
 
 | 什麼時候 | 下載了什麼 | 磁碟上的大小 |
 |---|---|---|
 | 橫式混剪（`go --music`） | CLIP（鏡頭拍的是什麼，156 MB）、判斷畫面有沒有擺正的模型（81 MB）、節拍模型（10 MB） | 共 247 MB |
-| 直式或方形混剪（`--aspect 9:16`） | 找出每個鏡頭主體的模型；訊息寫「~43 MB, once」 | 再多 43 MB |
+| 直式或方形混剪（`--aspect 9:16`） | 找出每個鏡頭主體的模型；訊息寫「43 MB, only this once」 | 再多 43 MB |
 | 中文語音（`-l zh` / `--language zh`） | whisper `large-v3-turbo-q5_0`（574 MB；以 1,024 為單位計算的工具會顯示 547）和人聲偵測模型（2 MB） | 再多約 575 MB |
 
 英文語音（`base.en`）本頁沒有下載。下載完之後，SiftCut 可以離線執行。
@@ -287,7 +289,7 @@ siftcut plan ~/Footage/talk
 兩種做法的結果都是 `cut_plan.json`，一個純文字檔。手動改過之後，用 `siftcut plan ~/Footage/talk --check` 檢查：
 
 ```text
-preflight: pass (exit code 0): 64 segments from 4 files, every one bound.
+preflight: pass (exit code 0): 64 pieces from 4 clips, each one found in its clip.
 cut_plan.json: 64 segments, 143.1s.
 ```
 
@@ -316,7 +318,7 @@ siftcut check ~/Footage/talk
 ```
 
 ```text
-preflight: pass (exit code 0): 64 segments from 4 files, every one bound.
+preflight: pass (exit code 0): 64 pieces from 4 clips, each one found in its clip.
 verify stills: no preview.mp4 there yet; `siftcut export --verify-stills` makes it and checks it.
 ```
 
@@ -331,7 +333,7 @@ verify stills: ~/siftcut-home/projects/talk-52af3776/export/verify-stills.jpg
   Frames: 3579, as the timeline has.
   Sound: -18.9 LUFS, true peak -1.2 dBTP.
   Stills picked by a machine do not replace watching and listening to the whole cut.
-preflight: pass (exit code 0): 64 segments from 4 files, every one bound.
+preflight: pass (exit code 0): 64 pieces from 4 clips, each one found in its clip.
 ```
 
 這條 2 分 23 秒的粗剪花了 3 分 15 秒，大部分時間在做預覽。`--no-preview` 可以跳過預覽；`--verify-stills`
@@ -480,7 +482,7 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 | `verify stills: no preview.mp4 there yet` | 還沒匯出過就跑 `check` | `siftcut export --verify-stills` |
 | `warning [cut_check] 2 of 40 cuts may clip speech` | 有剪接點落在聲音上 | 去聽 `decisions.md` 裡「Cut check」列的時間點；在預覽確認頁把那個停頓調長 |
 | `scan` 裡某段素材旁邊出現 `REJECT:misfire no-audio` | 不到一秒的誤觸錄影 | 不用處理：只是標記，沒有刪除，會放在 rejects 時間軸上 |
-| 第一次執行像是卡住 | 正在下載模型，沒有進度顯示 | 等它；每個模型只會發生一次 |
+| 第一次執行像是卡住 | 正在下載模型；從 0.1.9 起會有一行說明是哪個、下載到哪裡 | 等它；每個模型只會發生一次 |
 | Gemini：`Cannot modify settings in an untrusted workspace` | 在不信任的資料夾裡用了專案範圍 | 改用 `--scope user` |
 
 ## 10. 其他指令實際跑的結果
@@ -526,7 +528,7 @@ DJI、中文口語），版本是 `e3e66e4`（第 3 到 9 節）和 `441eea0`（
 沒有試過的：
 
 - 把匯出的時間軸匯入 DaVinci Resolve、Final Cut Pro 或 Premiere Pro。兩個 FCPXML / XML 檔只確認過是格式正確的
-  XML。哪些匯入過、什麼時候匯入的，見 README 的 [Status](../README.md#status) 表；Premiere 從來沒有試過。
+  XML。哪些匯入過、什麼時候匯入的，見[實測紀錄](tested.md#on-real-footage)（英文）的表；Premiere 從來沒有試過。
 - Resolve 的一鍵匯入腳本（用 `SIFTCUT_RESOLVE=off` 關掉了，這樣不會在工作資料夾以外寫任何東西）。
 - 把兩支預覽從頭到尾看一遍、聽一遍。
 - 由 AI 工具從頭到尾導演一支粗剪。

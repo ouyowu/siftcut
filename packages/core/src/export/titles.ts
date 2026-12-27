@@ -130,6 +130,10 @@ export function splitNames(texts: readonly string[]): Set<string> {
 
 /** Marks where a phrase of the speaker ended, in text handed to subtitleLines; never shown. */
 export const PHRASE_EDGE = "\u200b";
+/** Chinese, Japanese and Thai, and full-width punctuation: written without spaces. */
+const UNSPACED = /[\u3000-\u9fff\uff00-\uffef\p{Script=Thai}]/u;
+/** Two phrases as they are written: with a space where neither side is a script without them ("原价89" and "59马币"). */
+const joinPhrases = (a: string, b: string) => `${a}${UNSPACED.test(a.at(-1)!) || UNSPACED.test(b[0]!) ? "" : " "}${PHRASE_EDGE}${b}`;
 /** Two stretches on one line: the space a corrected text put between them is kept, as subtitles write a pause. */
 const joinLines = (a: string, b: string) => (/\s$/.test(a) || !a ? `${a}${b}` : a + b);
 
@@ -255,7 +259,7 @@ export function subtitleCues(plan: Pick<CutPlan, "segments" | "subtitles">, tran
       const spoken = spokenAt(sentence, transcripts.get(s.clipId)!.words);
       const corrected = fixed.get(key)?.text;
       const inOriginal = spoken && corrected ? alignLetters(sentence.text, corrected) : null;
-      const lines = subtitleLines(convert(corrected ?? (spoken ? spoken.phrases.join(PHRASE_EDGE) : sentence.text)), names);
+      const lines = subtitleLines(convert(corrected ?? (spoken ? spoken.phrases.reduce(joinPhrases) : sentence.text)), names);
       const highlight = fixed.get(key)?.highlight?.map(convert);
       if (!span || !lines.length) continue;
       const total = lines.reduce((n, l) => n + letters(l), 0) || 1;

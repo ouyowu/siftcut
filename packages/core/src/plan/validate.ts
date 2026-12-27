@@ -121,13 +121,15 @@ export function validateCutPlan(plan: CutPlan, context: PlanContext): PlanProble
   plan.dropped.forEach((d, i) => {
     const at = `dropped[${i}]`;
     if (!clips.has(d.clipId)) return add("unknown_clip", at, `no clip "${d.clipId}" in the manifest`);
-    if (!d.sentenceIds.length) droppedClips.add(d.clipId);
+    // Shots left out in review (`was`) while other shots of the clip still play: not the whole clip.
+    const shots = !!d.was?.length && keptClips.has(d.clipId);
+    if (!d.sentenceIds.length && !shots) droppedClips.add(d.clipId);
     for (const id of d.sentenceIds) {
       if (!spans.get(d.clipId)?.some((s) => s.id === id)) add("unknown_sentence", at, `clip ${d.clipId} has no sentence "${id}"`);
       droppedSentences.add(key(d.clipId, id));
       if (kept.has(key(d.clipId, id))) add("kept_and_dropped", at, `${d.clipId} ${id} is also in segments`);
     }
-    if (!d.sentenceIds.length && keptClips.has(d.clipId)) add("kept_and_dropped", at, `${d.clipId} is dropped whole but also in segments`);
+    if (!d.sentenceIds.length && !shots && keptClips.has(d.clipId)) add("kept_and_dropped", at, `${d.clipId} is dropped whole but also in segments`);
   });
 
   // Nothing may disappear without a reason.

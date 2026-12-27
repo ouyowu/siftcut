@@ -1,9 +1,19 @@
 import { basename, resolve } from "node:path";
-import { clock, setMusic } from "@siftcut/core";
+import { downloadPrinter } from "./progress.ts";
+import { clock, readManifest, setMusic } from "@siftcut/core";
 
 export async function musicCommand(manifest: string, songs: string[], opts: { lang?: string }) {
   const zh = opts.lang === "zh";
-  const { songs: analysed, path } = await setMusic(manifest, songs.map((s) => resolve(s)), { log: (s) => console.error(s) });
+  // Read, not only looked for: a manifest that is there but cannot be read (empty, cut short) is no scan to add music to,
+  // and the music.json beside it stays as it is.
+  await readManifest(manifest);
+  const download = downloadPrinter(zh ? "zh" : "en");
+  const { songs: analysed, path } = await setMusic(manifest, songs.map((s) => resolve(s)), {
+    log: (s) => console.error(s),
+    onDownload: download,
+    // One line per song as its analysis begins: several long songs take a while, and said nothing.
+    onSong: (done, total, file) => { if (done < total) process.stderr.write(zh ? `  分析歌曲节拍 ${done + 1}/${total}：${basename(file)}\n` : `  finding the beats of song ${done + 1} of ${total}: ${basename(file)}\n`); },
+  });
   for (const [i, music] of analysed.entries()) {
     const loud = music.beats.filter((b) => b.energy >= 0.8);
     console.log(

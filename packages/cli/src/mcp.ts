@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { LOOK_MAX, LOOK_TILES, LessonInputSchema, getLessons, saveLessons, CUT_PLAN_FILE, DirectionSchema, EXPORT_DIR, SEAM_DIR, SummaryInputSchema, VERSION, manifestDir, readSeams, editPlan, createMontage, getCandidates, getMontage, replaceShots, getClip, getPlanMaterial, getProject, loadReview, lookAt, measureFilmPacing, resolveManifestPath, SeriesInputSchema, readCatalog, reviewModel, saveSeries, seriesDir, saveClipSummary, saveDirection, saveReviewedPlan, type ReviewEdit, type WordsRequest } from "@siftcut/core";
+import { LOOK_MAX, LOOK_TILES, LessonInputSchema, getLessons, saveLessons, CUT_PLAN_FILE, DirectionSchema, EXPORT_DIR, SEAM_DIR, SummaryInputSchema, VERSION, manifestDir, readSeams, editPlanBatch, createMontage, getCandidates, getMontage, replaceShots, getClip, getPlanMaterial, getProject, loadReview, lookAt, measureFilmPacing, resolveManifestPath, SeriesInputSchema, readCatalog, reviewModel, saveSeries, seriesDir, saveClipSummary, saveDirection, saveReviewedPlan, type ReviewEdit, type WordsRequest } from "@siftcut/core";
 import { z } from "zod";
 import { CUTTING, DIRECTING, LEARNING, MONTAGE, SORTING } from "./mcp-guides.ts";
 
@@ -179,13 +179,13 @@ export function createMcpServer(): McpServer {
     async ({ footage: folder, edits, checkOnly }) => {
       const manifestPath = resolveManifestPath(folder);
       const { plan, context, workDir } = await loadReview(manifestPath);
+      // Every key means the line get_cut named, also after an earlier edit of the batch has renumbered the lines.
       let next = plan;
-      for (const [i, e] of edits.entries()) {
-        try {
-          next = await editPlan(next, context, workDir, e.op === "restore_words" ? { op: "cut_words", key: e.key, phrases: [] } : (e as ReviewEdit | WordsRequest));
-        } catch (err) {
-          return result({ problems: [{ at: `edits[${i}]`, message: (err as Error).message }] });
-        }
+      try {
+        next = await editPlanBatch(plan, context, workDir, edits.map((e) => (e.op === "restore_words" ? { op: "cut_words", key: e.key, phrases: [] } : (e as ReviewEdit | WordsRequest))));
+      } catch (err) {
+        const m = /^(edits\[\d+\]): ([\s\S]*)$/.exec((err as Error).message);
+        return result({ problems: [{ at: m?.[1] ?? "edits", message: m?.[2] ?? (err as Error).message }] });
       }
       if (!checkOnly) await saveReviewedPlan(manifestPath, next, plan);
       const kept = new Set((next.titles ?? []).map((t) => JSON.stringify(t)));

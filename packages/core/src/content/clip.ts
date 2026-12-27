@@ -1,5 +1,7 @@
 import { disableOnnxTelemetry } from "../util/onnx.ts";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { reportHubDownload, type EnsureModelOptions } from "../util/model.ts";
 import { checkSiftcutHome, defaultModelsDir } from "../paths.ts";
 
 /**
@@ -37,20 +39,26 @@ function unit(v: ArrayLike<number>): Float32Array {
 const rows = (t: { data: ArrayLike<number>; dims: number[] }) => Array.from({ length: t.dims[0]! }, (_, i) => unit(Array.prototype.slice.call(t.data, i * t.dims[1]!, (i + 1) * t.dims[1]!)));
 
 /** Loads CLIP and readies the label texts ("a photo of …"); each group is one choice (its probabilities sum to 1). */
-export async function loadClip(groups: readonly (readonly string[])[], o: { modelsDir?: string } = {}): Promise<ClipModel> {
+/** For the download's progress: the four files of CLIP as transformers.js stores them (q8), measured. */
+export const CLIP_DOWNLOAD = { id: "clip", name: "image model", size: "156 MB", bytes: 155_869_184 };
+
+export async function loadClip(groups: readonly (readonly string[])[], o: EnsureModelOptions = {}): Promise<ClipModel> {
   // Loaded only here: a native runtime that the other commands never need (and the npm package installs separately).
   disableOnnxTelemetry();
   const { AutoProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, RawImage, env } = await import("@huggingface/transformers");
   if (!o.modelsDir && !process.env.SIFTCUT_MODELS_DIR?.trim()) checkSiftcutHome();
   env.cacheDir = join(o.modelsDir ?? defaultModelsDir(), "transformers");
+  const report = reportHubDownload(CLIP_DOWNLOAD, env.cacheDir, !existsSync(join(env.cacheDir, CLIP_MODEL)), o);
+  const { progress_callback } = report;
   const [tokenizer, processor, text, vision] = await Promise.all([
-    AutoTokenizer.from_pretrained(CLIP_MODEL),
-    AutoProcessor.from_pretrained(CLIP_MODEL),
-    CLIPTextModelWithProjection.from_pretrained(CLIP_MODEL, { dtype: "q8" }),
-    CLIPVisionModelWithProjection.from_pretrained(CLIP_MODEL, { dtype: "q8" }),
+    AutoTokenizer.from_pretrained(CLIP_MODEL, { progress_callback }),
+    AutoProcessor.from_pretrained(CLIP_MODEL, { progress_callback }),
+    CLIPTextModelWithProjection.from_pretrained(CLIP_MODEL, { dtype: "q8", progress_callback }),
+    CLIPVisionModelWithProjection.from_pretrained(CLIP_MODEL, { dtype: "q8", progress_callback }),
   ]).catch((e: Error) => {
     throw new Error(`Could not load ${CLIP_MODEL} (downloaded once from huggingface.co into ${env.cacheDir}): ${e.message}`);
   });
+  report.end();
   const embedText = async (texts: string[]) => rows((await text(tokenizer(texts, { padding: true, truncation: true }))).text_embeds);
   const labelGroups = await Promise.all(groups.map((prompts) => embedText(prompts.map((p) => `a photo of ${p}`))));
   const probs = (embedding: Float32Array) =>

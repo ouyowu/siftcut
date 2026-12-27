@@ -243,6 +243,29 @@ export const CutPlanSchema = z.strictObject({
    * "montage": shots cut to a song (`siftcut montage`): no sentence rules apply, and the song plays from the cut's
    * start. Absent: a cut of what is said.
    */
+  /**
+   * The table of places: every piece of the cut, in it or left out of it in review, in one order (`table`). A piece
+   * left out keeps its line, marked `out` with the piece as it played and why it went; kept again, it is where it
+   * was. A chapter that begins at a piece (`chapter`) and a dissolve held back while it does not fit (`dissolve`) are
+   * on its line. `id` never changes; `clipId`, `start`, `end` say what the piece showed when the table was written,
+   * and `of` which pieces of the cut it was written for, so a plan changed by another program is fitted again.
+   */
+  places: z
+    .strictObject({
+      of: z.string(),
+      table: z.array(
+        z.strictObject({
+          id: z.string(),
+          clipId: z.string(),
+          start: z.number(),
+          end: z.number(),
+          out: z.strictObject({ piece: CutSegmentSchema, reason: Reason }).optional(),
+          chapter: z.string().optional(),
+          dissolve: z.strictObject({ type: z.literal("dissolve"), sec: z.number().positive() }).optional(),
+        }),
+      ),
+    })
+    .optional(),
   kind: z.literal("montage").optional(),
   /**
    * The songs under a montage, back to back: each plays from `start` seconds into it, at `at` seconds into the cut, for

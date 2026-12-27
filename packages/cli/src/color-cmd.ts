@@ -1,7 +1,8 @@
 import { resolve } from "node:path";
-import { color, manifestDir, type Lang, type ProgressEvent } from "@siftcut/core";
+import { progressPrinter } from "./progress.ts";
+import { color, manifestDir, readManifest, type Lang, type ProgressEvent } from "@siftcut/core";
 
-const parseLang = (v?: string): Lang => (v === "zh" ? "zh" : "en");
+const parseLang = (v?: string): Lang => (language = v === "zh" ? "zh" : "en");
 const collect = (v: string, acc: string[]) => [...acc, v];
 export { collect };
 
@@ -15,9 +16,21 @@ function pairs(list: string[], what: string): Record<string, string> {
   return out;
 }
 
+/** The colour commands' progress, each stage by a verb of its own. */
+const WHAT: Record<string, { en: string; zh: string }> = {
+  color: { en: "reading the colour profile of clip", zh: "识别色彩配置" },
+  detect: { en: "reading the colour profile of clip", zh: "识别色彩配置" },
+  apply: { en: "making the LUT and preview of clip", zh: "生成 LUT 和对比图" },
+  balance: { en: "measuring exposure and colour of shot", zh: "测量曝光和颜色" },
+};
+const printers = new Map<string, (e: ProgressEvent) => void>();
+let language: "en" | "zh" = "en";
 const onProgress = (e: ProgressEvent) => {
-  if (e.type === "progress") process.stderr.write(`\r  ${e.stage} ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
-  if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
+  const stage = e.type === "progress" ? e.stage : "";
+  const key = `${language} ${stage}`;
+  if (!printers.has(key)) printers.set(key, progressPrinter(WHAT[stage] ?? { en: stage, zh: stage }, language));
+  if (e.type === "progress") printers.get(key)!(e);
+  else for (const p of printers.values()) p(e);
 };
 
 export function colorProfilesCommand(opts: { lang?: string }) {
@@ -36,18 +49,64 @@ export function colorLooksCommand(opts: { lang?: string }) {
   for (const l of color.LOOKS) console.log(`  ${l.id.padEnd(15)} ${l.name[lang]}\n  ${"".padEnd(15)} ${l.summary[lang]}`);
 }
 
+/**
+ * One line per clip, except where four or more have the same camera, profile and reason: those are one line that names
+ * the first three (a card of fifty clips from one camera printed fifty lines that said the same).
+ */
+export function detectLines(clips: { relPath: string; camera: string | null; profile: string | null; source: string }[], lang: "en" | "zh"): string[] {
+  const zh = lang === "zh";
+  const label: Record<string, string> = zh
+    ? { "clip-rule": "手动指定", metadata: "文件元数据", "camera-rule": "按机型规则", default: "按画面推断", unknown: "不确定" }
+    : { "clip-rule": "your clip rule", metadata: "file metadata", "camera-rule": "camera rule", default: "looks standard", unknown: "unknown" };
+  const groups = new Map<string, typeof clips>();
+  for (const c of clips) {
+    const key = `${c.camera}\n${c.profile}\n${c.source}`;
+    groups.set(key, [...(groups.get(key) ?? []), c]);
+  }
+  return [...groups.values()].flatMap((group) => {
+    const c = group[0]!;
+    const name = c.profile ? color.getProfile(c.profile).name[lang] : zh ? "？需要你指定" : "? needs your choice";
+    const tail = zh ? `${name}（${label[c.source]}）` : `${name}  (${label[c.source]})`;
+    const line = (first: string) => `  ${first.padEnd(28)} ${(c.camera ?? "-").padEnd(16)} ${tail}`;
+    // What needs the user's choice is never folded: each of those files has to be named.
+    if (group.length < 4 || !c.profile) return group.map((g) => line(g.relPath));
+    const three = group.slice(0, 3).map((g) => g.relPath);
+    return [zh ? `${line(`${group.length} 条素材`)}：${three.join("、")} 等 ${group.length} 条` : `${line(`${group.length} clips`)}: ${three.join(", ")} and ${group.length - 3} more`];
+  });
+}
+
+/**
+ * What the balance did, in words: how many shots were adjusted and how many left alone (and why), then the adjusted
+ * ones by file name. The gains are named as what they are, multipliers of red, green and blue. The film's medians are
+ * in balance.json: three bare numbers told a first-time user nothing.
+ */
+export function balanceLines(balance: { clips: { clipId: string; gains: [number, number, number]; why: string }[] }, names: Map<string, string>, lang: "en" | "zh"): string[] {
+  const zh = lang === "zh";
+  const changed = balance.clips.filter((c) => c.gains.some((g) => Math.abs(g - 1) >= 0.005));
+  const same = balance.clips.filter((c) => !changed.includes(c));
+  const close = same.filter((c) => c.why === "already close").length;
+  const grey = same.filter((c) => c.why.includes("too little near grey")).length;
+  const other = same.length - close - grey;
+  const total = balance.clips.length;
+  const why = zh
+    ? [close && `${close} 个已经接近`, grey && `${grey} 个画面里灰色太少、没有判断颜色`, other && `${other} 个按规则不调（夜景或日落）`].filter(Boolean).join("，")
+    : [close && `${close} already close`, grey && `${grey} with too little grey to judge ${grey === 1 ? "its" : "their"} colour`, other && `${other} kept as shot (night or sunset)`].filter(Boolean).join(", ");
+  const head = zh
+    ? `统一曝光和颜色：${total} 个镜头里调整了 ${changed.length} 个${same.length ? `，${same.length} 个保持原样（${why}）` : ""}。`
+    : `Exposure and colour evened out: ${changed.length} of ${total} shot${total === 1 ? "" : "s"} adjusted${same.length ? `, ${same.length} left as ${same.length === 1 ? "it is" : "they are"} (${why})` : ""}.`;
+  const [r, g, b] = zh ? ["红", "绿", "蓝"] : ["red", "green", "blue"];
+  return [head, ...changed.map((c) => {
+    const gains = `${r} ×${c.gains[0].toFixed(2)}${zh ? "，" : ", "}${g} ×${c.gains[1].toFixed(2)}${zh ? "，" : ", "}${b} ×${c.gains[2].toFixed(2)}`;
+    const name = (names.get(c.clipId) ?? c.clipId).padEnd(30);
+    return zh ? `  ${name} ${whyZh(c.why)}（${gains}）` : `  ${name} ${c.why}  (${gains})`;
+  })];
+}
+
 export async function colorDetectCommand(manifest: string, opts: { look?: string; camera: string[]; clip: string[]; officialLut: string[]; lang?: string; next?: boolean }) {
   const lang = parseLang(opts.lang);
   const officialLuts = Object.fromEntries(Object.entries(pairs(opts.officialLut, "--official-lut")).map(([k, v]) => [k, resolve(v)]));
   const { plan, path } = await color.detectColor(manifest, { look: opts.look, cameraRules: pairs(opts.camera, "--camera"), clipRules: pairs(opts.clip, "--clip"), officialLuts, onProgress });
-  const label: Record<string, string> =
-    lang === "zh"
-      ? { "clip-rule": "手动指定", metadata: "文件元数据", "camera-rule": "按机型规则", default: "按画面推断", unknown: "不确定" }
-      : { "clip-rule": "your clip rule", metadata: "file metadata", "camera-rule": "camera rule", default: "looks standard", unknown: "unknown" };
-  for (const c of plan.clips) {
-    const name = c.profile ? color.getProfile(c.profile).name[lang] : lang === "zh" ? "？需要你指定" : "? needs your choice";
-    console.log(lang === "zh" ? `  ${c.relPath.padEnd(28)} ${(c.camera ?? "-").padEnd(16)} ${name}（${label[c.source]}）` : `  ${c.relPath.padEnd(28)} ${(c.camera ?? "-").padEnd(16)} ${name}  (${label[c.source]})`);
-  }
+  for (const line of detectLines(plan.clips, lang)) console.log(line);
   const unknown = plan.clips.filter((c) => !c.profile);
   if (unknown.length) {
     const cams = [...new Set(unknown.map((c) => c.camera).filter(Boolean))];
@@ -123,9 +182,8 @@ export async function colorBalanceCommand(manifest: string, opts: { lang?: strin
   const zh = parseLang(opts.lang) === "zh";
   const { balance, path, luts } = await color.balanceColor(manifest, { onProgress });
   process.stderr.write("\n");
-  const t = balance.target;
-  console.log(zh ? `全片中位数：亮度 ${t.luminance}，红/绿 ${t.red}，蓝/绿 ${t.blue}。每条素材向这组数值靠近一部分：` : `Film medians: luminance ${t.luminance}, red/green ${t.red}, blue/green ${t.blue}. Each shot moves part of the way there:`);
-  for (const c of balance.clips) console.log(`  ${c.clipId.padEnd(34)} R ${c.gains[0].toFixed(2)} G ${c.gains[1].toFixed(2)} B ${c.gains[2].toFixed(2)}  ${zh ? whyZh(c.why) : c.why}`);
+  const manifestFile = await readManifest(manifest);
+  for (const line of balanceLines(balance, new Map(manifestFile.clips.map((c) => [c.id, c.relPath])), zh ? "zh" : "en")) console.log(line);
   console.log(
     zh
       ? `\n${path}\n预览和审片页会自动用上。给剪辑软件（如达芬奇）用的每条素材的 LUT（转换 + 平衡 + 风格）在：${luts[0] ? resolve(luts[0], "..") : "—"}`

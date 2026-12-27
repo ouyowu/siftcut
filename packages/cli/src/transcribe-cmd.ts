@@ -1,11 +1,8 @@
 import { transcribeManifest, type ProgressEvent } from "@siftcut/core";
+import { progressPrinter } from "./progress.ts";
 
 export async function transcribeCommand(manifest: string, opts: { model?: string; language: string; threads?: string; modelsDir?: string; force?: boolean; vocab?: string }) {
-  const onProgress = (e: ProgressEvent) => {
-    if (e.type === "progress") process.stderr.write(`\r  transcribing ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
-    if (e.type === "log") process.stderr.write(`${e.message}\n`);
-    if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
-  };
+  const onProgress = progressPrinter({ en: "transcribing clip", zh: "转写素材" }, "en");
   const r = await transcribeManifest(manifest, {
     model: opts.model,
     language: opts.language,

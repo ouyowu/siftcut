@@ -59,6 +59,25 @@ try {
   await press("ArrowUp");
   check("ArrowUp moves back", (await sel()) === first);
 
+  // 1b. Without a mouse: the strip is one stop for Tab, its pieces are buttons that say which line they are; the
+  // arrows take the keyboard along with the selection; a contact sheet's frames can be chosen by button.
+  const strip = await page.evaluate(() => { const b = [...document.querySelectorAll("#strip button")]; return { n: b.length, stops: b.filter((x) => x.tabIndex === 0).length, current: b.filter((x) => x.getAttribute("aria-current") === "true").length, named: b.every((x) => (x.getAttribute("aria-label") ?? "").length > 4) }; });
+  check("the strip's pieces are buttons with names, one of them in the tab order", strip.n > 0 && strip.stops === 1 && strip.current === 1 && strip.named, JSON.stringify(strip));
+  await page.locator("li.sel [data-toggle]").focus();
+  await page.keyboard.press("ArrowDown");
+  check("ArrowDown takes the keyboard to the line it selects", await page.evaluate(() => document.activeElement === document.querySelector("#list li.sel")), await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`));
+  await page.keyboard.press("ArrowUp");
+  const withSheet = page.locator("li.sel [data-sheet-time]");
+  if (await withSheet.count()) {
+    await withSheet.last().focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(200);
+    check("a frame of the contact sheet is played from by its button", /^Playing .* from \d+:\d\d\.$/.test(await toast()), await toast());
+    await page.keyboard.press(" ");
+  } else console.log("SKIP  a frame of the contact sheet is played from by its button  (the first line has no contact sheet)");
+  check("an error is said by an element that is always an alert", await page.evaluate(() => document.getElementById("alert")?.getAttribute("role") === "alert" && document.getElementById("toast").getAttribute("role") === "status"));
+  await page.locator("li[data-key]").first().locator(".txt").click();
+
   // 2. Leave out and keep with D; undo.
   const kept = await page.evaluate(() => [...document.querySelectorAll("li[data-key]")].find((l) => !l.classList.contains("drop"))?.dataset.key);
   await page.locator(`li[data-key="${kept}"] .txt`).click();
@@ -94,6 +113,41 @@ try {
   check("after leaving a line out with left-out lines hidden, the selection is on a shown line", (await sel()) !== goes && (await sel()) !== null, `${goes} → ${await sel()}`);
   await page.locator("#showDrop").click();
   await press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+
+  // 3d. A filter ticked while a line it hides is selected: D (the focus still on the checkbox) leaves that line alone.
+  const hide = await page.evaluate(() => [...document.querySelectorAll("li[data-key]")].find((l) => !l.classList.contains("drop") && !l.classList.contains("review"))?.dataset.key);
+  if (hide) {
+    await page.locator(`li[data-key="${hide}"] .txt`).click();
+    await page.locator("#onlyRev").click();
+    await page.locator("#onlyRev").focus();
+    await press("d");
+    await page.locator("#onlyRev").click();
+    check("D does nothing to a line the filter has just hidden", (await state(hide)) !== "drop", `${hide} is ${await state(hide)}`);
+  } else console.log("SKIP  D does nothing to a line the filter has just hidden  (every kept line is one to check)");
+
+  // 3e. Two pages open on the same cut both leave out "the first shot": the second is refused, and only one shot goes.
+  const other = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await other.goto(url);
+  await other.waitForSelector("li[data-key]");
+  const keptCount = (p) => p.evaluate(() => document.querySelectorAll("li[data-key]:not(.drop)").length);
+  const firstKept = (p) => p.evaluate(() => { const l = [...document.querySelectorAll("li[data-key]")].find((x) => !x.classList.contains("drop")); l.querySelector(".txt").click(); return l.dataset.key; });
+  await page.reload();
+  await page.waitForSelector("li[data-key]");
+  const was = await keptCount(page);
+  await firstKept(page);
+  await firstKept(other);
+  await page.keyboard.press("d");
+  await settle();
+  await other.keyboard.press("d");
+  await other.waitForTimeout(600);
+  const told = await other.evaluate(() => document.getElementById("toast").textContent);
+  check("a second page working on the old cut is refused and told to look again", /has changed since this page loaded/.test(told), told);
+  check("and only one shot was left out", (await keptCount(other)) === was - 1, `${was} → ${await keptCount(other)} kept`);
+  await other.close();
+  await page.reload();
+  await page.waitForSelector("li[data-key]");
+  await page.locator("li.drop [data-toggle]").first().click();
+  await settle();
 
   // 3c. O marks a line to check as checked; a button keeps the keyboard focus when the list is drawn anew.
   const toCheck = () => page.evaluate(() => Number(document.getElementById("rev").textContent));

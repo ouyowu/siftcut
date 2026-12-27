@@ -75,7 +75,17 @@ export const EXPORT_DIR = "export";
 export type ExportFormat = "fcpxml" | "otio" | "xml";
 const WRITERS: Record<ExportFormat, (t: Timeline) => string> = { fcpxml: toFcpxml, otio: toOtio, xml: toXmeml };
 
+/** The plan on disk is not the one the export was asked for: another program wrote it meanwhile. Nothing was written. */
+export class PlanChangedError extends Error {
+  constructor() {
+    super("The cut changed while the export was being started. Nothing was exported.");
+    this.name = "PlanChangedError";
+  }
+}
+
 export interface ExportOptions {
+  /** Says whether the plan just read is the one the export is meant for. False: nothing is written, PlanChangedError. */
+  sameAs?: (plan: CutPlan) => boolean;
   /** Another plan for the same footage, exported to its own folder (export/<file name>/). Default: cut_plan.json. */
   planPath?: string;
   /** Timeline frame rate, e.g. "29.97". Default: the rate of most of the cut. */
@@ -130,6 +140,9 @@ export async function exportCutPlan(manifestPath: string, o: ExportOptions = {})
   const outDir = exportDir(manifestPath, o.planPath);
   const { report: bound, checked, writable } = await preflightCutPlan(manifestPath, o.planPath);
   if (!writable) throw new Error(bound.invalid[0]!.message);
+  // The plan is read once, here. Whoever asked for the export of a cut they were looking at says which (`sameAs`):
+  // if another program has written the file since, nothing is written, rather than a cut nobody saw exported as theirs.
+  if (checked && o.sameAs && !o.sameAs(checked.plan)) throw new PlanChangedError();
   await mkdir(outDir, { recursive: true });
   const preflightFile = await writePreflight(outDir, bound);
   if (!checked || bound.status === "invalid") throw new Error(checked ? invalidMessage(bound) : bound.invalid[0]!.message);

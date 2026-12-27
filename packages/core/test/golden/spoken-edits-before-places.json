@@ -1,0 +1,329 @@
+{
+ "d/a#s2": {
+  "schema": "siftcut.cut_plan",
+  "version": 1,
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "briefPresetId": "test",
+  "params": {
+   "pacing": "standard",
+   "maxPauseSec": 0.45,
+   "padSec": 0.12,
+   "dropRetakes": true,
+   "keepFillers": false,
+   "order": "time",
+   "targetDurationSec": null,
+   "aspect": "16:9"
+  },
+  "targetDurationSec": null,
+  "segments": [
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s1"
+    ],
+    "start": 0.88,
+    "end": 2.12,
+    "reason": "The only take of this line.",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   },
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s3"
+    ],
+    "start": 8.88,
+    "end": 11.12,
+    "reason": "The only take of this line.",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   }
+  ],
+  "dropped": [
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s2"
+    ],
+    "reason": "Left out in review."
+   }
+  ],
+  "keepPauses": [],
+  "pauses": [],
+  "totalDurationSec": 3.48
+ },
+ "d/a#s2 k/a#s2": {
+  "schema": "siftcut.cut_plan",
+  "version": 1,
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "briefPresetId": "test",
+  "params": {
+   "pacing": "standard",
+   "maxPauseSec": 0.45,
+   "padSec": 0.12,
+   "dropRetakes": true,
+   "keepFillers": false,
+   "order": "time",
+   "targetDurationSec": null,
+   "aspect": "16:9"
+  },
+  "targetDurationSec": null,
+  "segments": [
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s1"
+    ],
+    "start": 0.88,
+    "end": 2.225,
+    "reason": "The only take of this line.",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   },
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s2"
+    ],
+    "start": 2.775,
+    "end": 4.725,
+    "reason": "Brought back in review.",
+    "confidence": 1,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   },
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s2"
+    ],
+    "start": 6.275,
+    "end": 8.225,
+    "reason": "Brought back in review. (Continued after a pause.)",
+    "confidence": 1,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   },
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s3"
+    ],
+    "start": 8.775,
+    "end": 11.12,
+    "reason": "The only take of this line.",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   }
+  ],
+  "dropped": [],
+  "keepPauses": [],
+  "pauses": [
+   {
+    "clipId": "a",
+    "start": 2,
+    "end": 3,
+    "keptSec": 0.45
+   },
+   {
+    "clipId": "a",
+    "start": 4.5,
+    "end": 6.5,
+    "keptSec": 0.45
+   },
+   {
+    "clipId": "a",
+    "start": 8,
+    "end": 9,
+    "keptSec": 0.45
+   }
+  ],
+  "totalDurationSec": 7.59
+ },
+ "m/a#s2/a#s3": {
+  "schema": "siftcut.cut_plan",
+  "version": 1,
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "briefPresetId": "test",
+  "params": {
+   "pacing": "standard",
+   "maxPauseSec": 0.45,
+   "padSec": 0.12,
+   "dropRetakes": true,
+   "keepFillers": false,
+   "order": "time",
+   "targetDurationSec": null,
+   "aspect": "16:9"
+  },
+  "targetDurationSec": null,
+  "segments": [
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s1"
+    ],
+    "start": 0.88,
+    "end": 2.12,
+    "reason": "The only take of this line.",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   },
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s3"
+    ],
+    "start": 8.88,
+    "end": 11.12,
+    "reason": "The only take of this line.",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   },
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s2"
+    ],
+    "start": 2.88,
+    "end": 4.725,
+    "reason": "The only take of this line.",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   },
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s2"
+    ],
+    "start": 6.275,
+    "end": 8.12,
+    "reason": "The only take of this line. (Continued after a pause.)",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   }
+  ],
+  "dropped": [],
+  "keepPauses": [],
+  "pauses": [
+   {
+    "clipId": "a",
+    "start": 4.5,
+    "end": 6.5,
+    "keptSec": 0.45
+   }
+  ],
+  "totalDurationSec": 7.17
+ },
+ "m/a#s2/a#s3 m/a#s2/a#s1": {
+  "schema": "siftcut.cut_plan",
+  "version": 1,
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "briefPresetId": "test",
+  "params": {
+   "pacing": "standard",
+   "maxPauseSec": 0.45,
+   "padSec": 0.12,
+   "dropRetakes": true,
+   "keepFillers": false,
+   "order": "time",
+   "targetDurationSec": null,
+   "aspect": "16:9"
+  },
+  "targetDurationSec": null,
+  "segments": [
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s1"
+    ],
+    "start": 0.88,
+    "end": 2.225,
+    "reason": "The only take of this line.",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   },
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s2"
+    ],
+    "start": 2.775,
+    "end": 4.725,
+    "reason": "The only take of this line.",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   },
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s2"
+    ],
+    "start": 6.275,
+    "end": 8.225,
+    "reason": "The only take of this line. (Continued after a pause.)",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   },
+   {
+    "clipId": "a",
+    "sentenceIds": [
+     "s3"
+    ],
+    "start": 8.775,
+    "end": 11.12,
+    "reason": "The only take of this line.",
+    "confidence": 0.8,
+    "takeRank": null,
+    "alternatives": [],
+    "review": false
+   }
+  ],
+  "dropped": [],
+  "keepPauses": [],
+  "pauses": [
+   {
+    "clipId": "a",
+    "start": 2,
+    "end": 3,
+    "keptSec": 0.45
+   },
+   {
+    "clipId": "a",
+    "start": 4.5,
+    "end": 6.5,
+    "keptSec": 0.45
+   },
+   {
+    "clipId": "a",
+    "start": 8,
+    "end": 9,
+    "keptSec": 0.45
+   }
+  ],
+  "totalDurationSec": 7.59
+ }
+}

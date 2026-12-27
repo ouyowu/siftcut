@@ -1,4 +1,5 @@
 import { savePlan } from "../plan/save.ts";
+import type { DownloadEvent } from "../util/model.ts";
 import { localRecordingTime } from "../media/creation-time.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -549,6 +550,8 @@ export interface MontageOptions {
   modelsDir?: string;
   /** Told before a model is downloaded. */
   log?: (s: string) => void;
+  /** A model downloaded on first use (the one that finds each shot's subject, for another shape than the footage's). */
+  onDownload?: (e: DownloadEvent) => void;
   createdAt?: string;
 }
 
@@ -664,7 +667,7 @@ export async function createMontage(manifestPath: string, o: MontageOptions = {}
     const nearest = frames.reduce<(typeof frames)[number] | undefined>((a, f) => (!a || Math.abs(f.time - middle) < Math.abs(a.time - middle) ? f : a), undefined);
     const use = inside.length ? inside.filter((_, i) => inside.length <= MAX_FRAMES || [0, Math.floor(inside.length / 2), inside.length - 1].includes(i)) : nearest ? [nearest] : [];
     if (!use.length) continue;
-    reframer ??= await loadReframer({ modelsDir: o.modelsDir, log: o.log });
+    reframer ??= await loadReframer({ modelsDir: o.modelsDir, log: o.log, onDownload: o.onDownload });
     const placed = await reframer.place(use.map((f) => join(workDir, f.file)), width);
     if ("fit" in placed) {
       s.fit = placed.fit;

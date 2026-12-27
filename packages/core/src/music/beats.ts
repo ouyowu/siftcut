@@ -23,8 +23,10 @@ const CHUNK = 1500;
 const BORDER = 6;
 
 export const BEAT_MODEL = {
+  id: "beat",
   name: "beat model",
   size: "10 MB",
+  bytes: 10_401_066,
   file: "beat_this_small0.onnx",
   url: "https://huggingface.co/jenila-ai/beat-this-small0-onnx/resolve/a1e1e4a99a55e167f4a7dc2df254ae404c2729ec/beat_this_small0.onnx",
   sha256: "1dbbac9e2410debf083d4002f2c2b12b61a42b3cde9b0f6fb27cc9e1b61e7517",

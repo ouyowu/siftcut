@@ -21,7 +21,7 @@ import { collect, colorApplyCommand, colorBalanceCommand, colorCompareCommand, c
 const program = new Command();
 
 /** Commands that read a scan and have no wording of their own for a folder that is missing or not scanned. */
-const WORKS_ON_A_SCAN = new Set(["transcribe", "tag", "takes", "brief", "organize", "compare", "color detect", "color balance", "color apply"]);
+const WORKS_ON_A_SCAN = new Set(["transcribe", "tag", "music", "takes", "brief", "organize", "compare", "color detect", "color balance", "color apply"]);
 program.hook("preAction", (_, command) => {
   const opts = command.opts();
   for (const name of ["threads", "limit", "concurrency"]) {

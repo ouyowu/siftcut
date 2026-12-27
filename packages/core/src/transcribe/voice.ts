@@ -11,8 +11,10 @@ import { ensureModel, type EnsureModelOptions, type ModelFile } from "../util/mo
  * of 139 lines of two talking-head shoots none, and none of the lines a finished cut of a 79-clip vlog had kept.
  */
 export const VOICE_MODEL: ModelFile = {
+  id: "voice",
   name: "voice detector",
   size: "2 MB",
+  bytes: 2_204_103,
   file: "silero_vad_v6.3.onnx",
   url: "https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx",
   sha256: "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",

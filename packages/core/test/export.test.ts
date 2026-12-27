@@ -310,6 +310,19 @@ describe("subtitles follow the words", () => {
     expect(fixed).toEqual([[3.5, 8.7, "我们到了浪中岛 这个岛非常安静"], [8.7, 9.5, "太舒服了"]]);
   });
 
+  it("keeps the spaces between words written with them, also where two such phrases meet in a Chinese line", () => {
+    const shown = (phrases: string[], text: string) => {
+      const said = phrases.map((w, i) => ({ text: w, start: 2 + i * 0.4, end: 2.4 + i * 0.4 }));
+      const line = new Map([["ndf", { words: said, sentences: [{ id: "s1", text, start: 1.8, end: 8.2, speechStart: 2, speechEnd: 8, pauses: [] }] } as unknown as Transcript]]);
+      return subtitleCues({ segments: segments.slice(2) }, line, buildTimeline(planWith("16:9", segments.slice(2)), MEDIA, { name: "t", fps: parseFps("30") })).map((c) => c.text);
+    };
+    const english = "Hello, my name is Sam and this is a camera I bought";
+    expect(shown(english.split(" "), english)).toEqual(["Hello, my name is Sam and this is a camera", "I bought"]);
+    // Two prices of a real travel clip: 89, then 59, not 8959.
+    expect(shown(["原价89", "59马币相当于"], "原价89 59马币相当于")).toEqual(["原价89 59马币相当于"]);
+    expect(shown(["有没有人接我们", "summer", "bay"], "有没有人接我们 summer bay")).toEqual(["有没有人接我们summer bay"]);
+  });
+
   it("falls back to shares of the line when the words do not spell it", () => {
     const loose = new Map([["ndf", { words: [], sentences: transcripts.get("ndf")!.sentences } as unknown as Transcript]]);
     const lines = subtitleCues({ segments: segments.slice(2) }, loose, buildTimeline(planWith("16:9", segments.slice(2)), MEDIA, { name: "t", fps: parseFps("30") }));

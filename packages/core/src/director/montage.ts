@@ -7,9 +7,10 @@ import { buildContactSheet, spread } from "../media/vision.ts";
 import { doubtedTurns, montageShots } from "../montage/index.ts";
 import { probeColor } from "../color/detect.ts";
 import { CUT_PLAN_FILE, loadContext, readCutPlan, sortClips } from "../plan/index.ts";
-import type { CutPlan } from "../plan/schema.ts";
+import { CutPlanSchema, type CutPlan } from "../plan/schema.ts";
 import type { Manifest } from "../manifest/schema.ts";
-import { validateCutPlan } from "../plan/validate.ts";
+import { validateCutPlan, type PlanContext } from "../plan/validate.ts";
+import { readPlaces, settleDissolves, writePlaces } from "../review/places.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 import { resolveToolPaths, type ToolPaths } from "../tools.ts";
 
@@ -150,10 +151,26 @@ export interface ShotChange {
  */
 export async function replaceShots(manifestPath: string, changes: ShotChange[], o: { checkOnly?: boolean } = {}) {
   const original = await montagePlan(manifestPath);
-  const plan = structuredClone(original);
   const ctx = await loadContext(manifestPath);
-  const problems: { at: string; message: string }[] = await checkLessonIds("montage", changes.map((c, i) => ({ at: `changes[${i}].lessons`, ids: c.lessons ?? [] })));
+  const unknown: { at: string; message: string }[] = await checkLessonIds("montage", changes.map((c, i) => ({ at: `changes[${i}].lessons`, ids: c.lessons ?? [] })));
+  const { plan, problems, notes } = replaceInPlan(original, ctx, changes, unknown);
+  if (problems.length || !plan) return { problems, notes, saved: false };
+  if (!o.checkOnly) await savePlan(join(manifestDir(manifestPath), CUT_PLAN_FILE), plan, { editing: original });
+  return { problems: [], notes, saved: !o.checkOnly, plan };
+}
+
+/**
+ * Other footage where shots stand: the plan with the changes, or what is wrong with them. The table of places
+ * (review/places.ts) is kept in step: a slot is the same piece showing other footage, so a chapter that begins at it,
+ * and the shots review left out around it, stay where they are; a dissolve the new footage leaves no room for is
+ * held back for its piece, and one held before is given back if it fits now.
+ */
+export function replaceInPlan(original: CutPlan, ctx: PlanContext, changes: ShotChange[], problems: { at: string; message: string }[] = []): { plan?: CutPlan; problems: { at: string; message: string }[]; notes: string[] } {
+  const plan = structuredClone(original);
   const notes: string[] = [];
+  const recorded = new Map(ctx.manifest.clips.map((c, n) => [c.id, n]));
+  // Read before the shots change: its lines in the cut are the slots, in order.
+  const table = readPlaces(original, (id) => recorded.get(id) ?? Number.MAX_SAFE_INTEGER);
   changes.forEach((c, i) => {
     const seg = plan.segments[c.index];
     const clip = ctx.manifest.clips.find((x) => x.id === c.clipId);
@@ -166,23 +183,24 @@ export async function replaceShots(manifestPath: string, changes: ShotChange[], 
     if (frameX !== undefined || fit) notes.push(`shot ${c.index}: the ${plan.params.aspect} frame sits in the middle of the new shot; move it in the editor if the subject is off-centre.`);
     plan.segments[c.index] = { ...rest, clipId: c.clipId, start: r3(c.start), end: r3(c.start + d), reason: `Chosen by the director: ${c.reason.trim()}`, confidence: 0.8, ...(c.lessons?.length && { lessons: c.lessons }) };
   });
-  if (problems.length) return { problems, notes, saved: false };
-  // Dissolves the new shots have no footage for become hard cuts.
-  for (const p of validateCutPlan(plan, ctx)) {
-    const m = /^segments\[(\d+)\]\.transition$/.exec(p.at);
-    if (m && plan.segments[Number(m[1])]?.transition) {
-      delete plan.segments[Number(m[1])]!.transition;
-      notes.push(`shot ${m[1]}: no footage for the dissolve into it, so it is a hard cut now.`);
-    }
-  }
+  if (problems.length) return { problems, notes };
+  // The table follows the slots (what `dropped` remembers of shots left out and the chapters are written from it).
+  // A plan that never had one, and needs none now, is left without: 0.1.8 can still open it.
+  const before = JSON.stringify(original.places);
+  writePlaces(plan, table);
+  // Dissolves the new shots have no footage for become hard cuts, and are held for when there is.
+  for (const n of settleDissolves(plan, table, (p) => validateCutPlan(p, ctx).flatMap((q) => /^segments\[(\d+)\]\.transition$/.exec(q.at)?.[1] ?? []).map(Number)))
+    notes.push(`shot ${n}: no footage for the dissolve into it, so it is a hard cut now; it has its dissolve again when there is.`);
+  writePlaces(plan, table);
+  if (before === undefined && !table.some((l) => l.out || l.dissolve || l.chapter !== undefined)) delete plan.places;
   // Every clip is either in the cut or dropped, once.
   const inCut = new Set(plan.segments.map((s) => s.clipId));
-  plan.dropped = plan.dropped.filter((d) => !inCut.has(d.clipId));
+  // (Not the shots of it that were left out in review, `was`: those are remembered while other shots of the clip play.)
+  plan.dropped = plan.dropped.filter((d) => d.was?.length || !inCut.has(d.clipId));
   for (const c of ctx.manifest.clips)
     if (!inCut.has(c.id) && !plan.dropped.some((d) => d.clipId === c.id)) plan.dropped.push({ clipId: c.id, sentenceIds: [], reason: "Replaced by the director." });
   plan.totalDurationSec = r3(plan.segments.reduce((s, x) => s + x.end - x.start, 0));
   const left = validateCutPlan(plan, ctx).map((p) => ({ at: p.at, message: p.message }));
-  if (left.length) return { problems: left, notes, saved: false };
-  if (!o.checkOnly) await savePlan(join(manifestDir(manifestPath), CUT_PLAN_FILE), plan, { editing: original });
-  return { problems: [], notes, saved: !o.checkOnly, plan };
+  if (left.length) return { problems: left, notes };
+  return { plan: CutPlanSchema.parse(plan), problems: [], notes };
 }

@@ -34,7 +34,10 @@ Step by step, with the output of each command: [getting-started.md](getting-star
 
 ## 3. The first run seems to hang
 
-It is downloading models, and no progress is shown. Each is downloaded once; afterwards SiftCut works offline.
+It is most likely downloading a model. Since 0.1.9 each download says what it is and how big when it starts
+(`Downloading the image model (156 MB, only this once) to …`) and then how far it is (`79 of 156 MB (51%)`); in a log
+file or an AI client that line comes every ten seconds. Before 0.1.9 nothing was shown. Each model is downloaded once;
+afterwards SiftCut works offline.
 
 | For | Downloaded | Measured on disk (2026-12-27) |
 |---|---|---|
@@ -131,8 +134,8 @@ space back. Your footage is not in any of them.
 
 Unless you set a work folder, they are in a folder called `.siftcut` inside your footage folder, and the timelines and
 `preview.mp4` in `.siftcut/export/`. Finder hides names that begin with a dot: press ⌘ + Shift + . (full stop) to show
-them. `go` and `export` end by listing the files with their full paths, and `open "<that path>"` in Terminal opens the
-folder. To have everything in one place of your own choosing, set `SIFTCUT_HOME`
+them. `go` and `export` end with a line that names the folder (`Everything is in …`), and `open "<that path>"` in Terminal
+opens it. To have everything in one place of your own choosing, set `SIFTCUT_HOME`
 ([getting started, section 2](getting-started.md#2-check-the-tools-and-choose-where-files-go-doctor)); then nothing is
 written next to your footage.
 

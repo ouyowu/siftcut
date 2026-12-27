@@ -209,9 +209,16 @@ describe("review edits", () => {
     const keys = (p: CutPlan) => reviewModel(p, silent).items.filter((i) => i.clipId === "v" && i.state !== "drop").map((i) => i.key);
     const first = edit(one, silent, { op: "drop", key: keys(one)[0]! });
     expect(first.segments.map((s) => s.clipId)).toEqual(["a", "v"]);
-    expect(first.dropped.some((d) => d.clipId === "v")).toBe(false);
+    // The shot taken out is remembered (it can be kept again), but the clip is not left out whole: it still plays.
+    expect(first.dropped.filter((d) => d.clipId === "v").map((d) => d.was?.map((w) => [w.start, w.end]))).toEqual([[[0, 2]]]);
+    expect(reviewModel(first, silent).items.filter((i) => i.clipId === "v").map((i) => `${i.state} ${i.start}-${i.end}`)).toEqual(["drop 0-2", "keep 3-5"]);
     const none = edit(first, silent, { op: "drop", key: keys(first)[0]! });
     expect(none.dropped.filter((d) => d.clipId === "v")).toHaveLength(1);
+    expect(none.dropped.find((d) => d.clipId === "v")!.was!.map((w) => w.start)).toEqual([0, 3]);
+    // Each comes back as the shot it was, at its own place.
+    const backKey = reviewModel(none, silent).items.find((i) => i.clipId === "v" && i.start === 3)!.key;
+    const back = edit(none, silent, { op: "keep", key: backKey });
+    expect(back.segments.map((s) => `${s.clipId}@${s.start}`)).toEqual(["a@" + back.segments[0]!.start, "v@3"]);
   });
 
   it("moves a line, and back", () => {

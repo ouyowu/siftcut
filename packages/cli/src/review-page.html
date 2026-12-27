@@ -6,7 +6,7 @@
 <title>SiftCut review</title>
 <!-- Served by `siftcut review` (review-cmd.ts). Layout from docs/assets/review-mockup.html. No outside resources: it works offline. -->
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e2e2e2,#2a2a2a);--soft:light-dark(#f5f5f5,#181818);--red:light-dark(#e4002b,#ff4d63);--keep:light-dark(#111,#e8e8e8)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e2e2e2,#2a2a2a);--soft:light-dark(#f5f5f5,#181818);--red:light-dark(#cf0027,#ff4d63);--keep:light-dark(#111,#e8e8e8)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
@@ -20,7 +20,8 @@ h1{font-size:clamp(26px,3.6vw,38px);line-height:1.05;letter-spacing:-.02em;margi
 .tools{display:flex;gap:8px;flex-wrap:wrap}
 button{font:inherit;font-size:15px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);padding:8px 14px;min-height:40px;border-radius:6px;cursor:pointer}
 button:hover{background:var(--soft)}
-button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button:focus-visible,input:focus-visible,li:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 button.primary{background:var(--ink);color:var(--bg)}
 button:disabled{opacity:.35;cursor:default}
 .problems{border:2px solid var(--red);border-radius:6px;padding:10px 14px;margin-bottom:16px;font-size:14px}
@@ -37,10 +38,10 @@ video{width:100%;height:100%;display:block;background:#000}
 .ctrl{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
 .note{font-size:13px;color:var(--mute)}
 .strip{display:flex;height:34px;margin-top:12px;gap:2px;cursor:pointer}
-.strip i{display:block;height:100%;background:var(--keep);border-radius:2px}
+.strip button{display:block;height:100%;min-height:0;min-width:0;padding:0;border:0;background:var(--keep);border-radius:2px}
 .strip.dense{gap:0}
-.strip i.review{background:var(--red)}
-.strip i.on{outline:3px solid var(--red);outline-offset:2px}
+.strip button.review{background:repeating-linear-gradient(-45deg,var(--red),var(--red) 4px,color-mix(in srgb,var(--red) 70%,var(--bg)) 4px,color-mix(in srgb,var(--red) 70%,var(--bg)) 7px)}
+.strip button.on{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 2px var(--bg)}
 .legend{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-top:8px;flex-wrap:wrap}
 .legend em{display:inline-block;width:12px;height:12px;border-radius:2px;background:var(--keep);margin-right:6px;vertical-align:-1px}
 .legend em.r{background:var(--red)}
@@ -91,7 +92,7 @@ li.review .why b{color:var(--red)}
   <div class="figs">
     <div class="fig1"><b id="len">0:00</b><span id="target">long</span></div>
     <div class="fig1 red"><b id="rev">0</b><span>to check</span></div>
-    <div class="fig1"><b id="dropn">0</b><span>left out, all kept here</span></div>
+    <div class="fig1"><b id="dropn">0</b><span>left out, nothing deleted</span></div>
   </div>
   <div class="tools">
     <button id="undo" disabled>Undo</button>
@@ -99,30 +100,31 @@ li.review .why b{color:var(--red)}
     <button class="primary" id="exp">Export timelines</button>
   </div>
 </header>
-<div class="problems" id="problems" hidden></div>
+<div class="problems" id="problems" role="region" aria-label="Problems of the cut" hidden></div>
 
-<div class="grid">
+<main class="grid">
   <div class="left">
-    <div class="player"><video id="video" playsinline preload="auto"></video><div class="nomedia" id="nomedia" hidden>No review copy of this clip.</div></div>
+    <div class="player"><video id="video" playsinline preload="auto" aria-label="The cut" aria-describedby="capt"></video><div class="nomedia" id="nomedia" hidden>No review copy of this clip. The terminal says why; stop "siftcut review" and start it again to make one.</div></div>
     <div class="cap"><span id="capt"></span><small id="caps"></small></div>
     <div class="ctrl">
-      <button id="play">▶ Play cut</button>
+      <button id="play"><span aria-hidden="true">▶</span> Play cut</button>
       <button id="line">Play line</button>
       <span class="note" id="playing">Plays only what is kept, from the selected line.</span>
     </div>
-    <div class="strip" id="strip" aria-label="The cut, line by line"></div>
-    <div class="legend"><span><em></em>Kept</span><span><em class="r"></em>Check this</span><span>Left-out lines are not on the strip</span></div>
-    <div class="keys"><kbd>Space</kbd> play cut · <kbd>P</kbd> play line · <kbd>↑</kbd><kbd>↓</kbd> line · <kbd>D</kbd> keep or leave out · <kbd>O</kbd> checked, OK · <kbd>T</kbd> next take · <kbd>⇧↑</kbd><kbd>⇧↓</kbd> move line · <kbd>N</kbd> next to check · <kbd>⌘Z</kbd> undo</div>
+    <div class="strip" id="strip" role="group" aria-label="The cut, line by line"></div>
+    <div class="legend"><span><em aria-hidden="true"></em>Kept</span><span><em class="r" aria-hidden="true"></em>To check</span><span>Left-out lines are not on the strip</span></div>
+    <div class="keys"><kbd>Space</kbd> play cut · <kbd>P</kbd> play line · <kbd>↑</kbd><kbd>↓</kbd> select line · <kbd>D</kbd> keep or leave out · <kbd>O</kbd> mark as checked · <kbd>T</kbd> next take · <kbd>Shift+↑</kbd><kbd>Shift+↓</kbd> move line · <kbd>N</kbd> next to check · <kbd>⌘Z</kbd> or <kbd>Ctrl+Z</kbd> undo</div>
     <div class="toast" id="toast" role="status"></div>
+    <div class="sr" id="alert" role="alert"></div>
   </div>
   <div>
-    <div class="filters">
+    <div class="filters" role="group" aria-label="Which lines are shown">
       <label><input type="checkbox" id="showDrop" checked> Show left-out lines</label>
-      <label><input type="checkbox" id="onlyRev"> Only what to check</label>
+      <label><input type="checkbox" id="onlyRev"> Only lines to check</label>
     </div>
     <ol id="list"></ol>
   </div>
-</div>
+</main>
 </div>
 
 <script>
@@ -135,31 +137,79 @@ let data = null, sel = null, busy = false;
 const items = () => data?.model.items ?? [];
 const index = () => Math.max(0, items().findIndex((i) => i.key === sel));
 // An error is an alert to a screen reader; the same words twice in a row are announced twice (emptied first).
-const say = (msg, err = false) => { const t = $("toast"); t.textContent = ""; t.setAttribute("role", err ? "alert" : "status"); t.className = err ? "toast err" : "toast"; t.textContent = msg || ""; };
+// What is seen is one line; what a screen reader hears of an error comes from a second, hidden one that is always an
+// alert (a role switched back and forth may lose what is said meanwhile). Emptied first, so the same words are said again.
+const say = (msg, err = false) => {
+  const t = $("toast"), a = $("alert");
+  t.textContent = a.textContent = "";
+  t.className = err ? "toast err" : "toast";
+  if (err) { t.setAttribute("aria-hidden", "true"); a.textContent = msg || ""; } else t.removeAttribute?.("aria-hidden");
+  t.textContent = msg || "";
+};
 
 async function call(path, body, quiet = false) {
   // One change at a time. A click that comes while the last one is being saved is not dropped without a word.
   if (busy) { if (!quiet) say("Still saving the last change. Try again in a moment."); return null; }
   busy = true;
   try {
-    const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
-      .catch(() => { throw new Error("The review server is not answering. Check that `siftcut review` is still running in the terminal, then reload this page."); });
-    const out = await r.json().catch(() => { throw new Error(`The review server gave an answer this page cannot read (HTTP ${r.status}). Reload the page; if it stays, start \`siftcut review\` again.`); });
+    // Every change says which cut it is for (`rev`): the server does nothing if that is no longer the cut.
+    const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, rev: data?.rev }) })
+      .catch(() => { throw new Error('The review server is not answering. Check that "siftcut review" (or "siftcut go") is still running in the terminal, then reload this page.'); });
+    const out = await r.json().catch(() => { throw new Error(`The review server gave an answer this page cannot read (HTTP ${r.status}). Reload the page; if it happens again, stop "siftcut review" and start it again.`); });
+    // The cut changed under this page: nothing was done, and the answer carries the cut as it is now.
+    if (r.status === 409 && out.model) show(out);
     if (!r.ok) throw new Error(out.error || r.statusText);
     return out;
   } catch (e) { say(e.message, true); return null; } finally { busy = false; }
 }
+/**
+ * The one place where the cut this page shows is replaced, whatever brought the new one: a change of its own, an undo,
+ * a reload, or a change, an undo or an export that was refused because the cut is no longer the one shown (409).
+ * First what is playing stops, if it is another cut: what was queued to play was named by the old cut's keys, and a
+ * key may now be another shot's. Then the list and the selection, which is the line the list shows as selected.
+ */
+function show(out, own = false) {
+  const first = !data, unchanged = !first && out.rev === data.rev;
+  if (!first && !unchanged && (queue.length || current)) stop("Stopped: the cut has changed.");
+  const before = first ? [] : items(), had = before.find((i) => i.key === sel), was = before.indexOf(had);
+  data = out;
+  const now = items(), shown = shownKeys(now, $("showDrop").checked, $("onlyRev").checked);
+  // Which line is selected after it. Rather no line than the wrong one: D acts on the selected line.
+  //  - The page opens: the first line. This is the only time a line is selected that nobody chose.
+  //  - The same cut again (a reload): nothing changes. No line selected stays no line selected.
+  //  - This page's own change or undo: the line with the same id (its place on the table of places; the change may
+  //    have given it another key, or other words). No such line (another take is another line): the line at the
+  //    same place, if it is of the same clip; else none. Hidden by a filter, it moves on to the next line shown
+  //    ("Leave out" with left-out lines hidden).
+  //  - A change from elsewhere (another page, the AI director, siftcut plan; told by a reload or a refusal): keys
+  //    and ids may both name other footage now (a key counts the shots of its clip above it; a file saved whole
+  //    has no table, and its ids are p1, p2 … in order). The line that shows the same footage (clip, sentences, in
+  //    and out), if the old list and the new each have exactly one such; else none, and none if a filter hides it.
+  let next = null, moved = false;
+  if (first) next = now[0]?.key ?? null;
+  else if (unchanged) next = sel;
+  else if (!had) next = null;
+  else if (own) {
+    const same = had.id === undefined ? now.find((i) => i.key === had.key && i.clipId === had.clipId) : now.find((i) => i.id === had.id);
+    const there = now[Math.min(was, now.length - 1)];
+    next = (same ?? (there?.clipId === had.clipId ? there : undefined))?.key ?? null;
+  } else {
+    const footage = (i) => i.clipId === had.clipId && i.sentenceIds.join() === had.sentenceIds.join() && i.start === had.start && i.end === had.end;
+    const [old, same] = [before.filter(footage), now.filter(footage)];
+    next = old.length === 1 && same.length === 1 ? same[0].key : null;
+    moved = true;
+  }
+  if (!unchanged && next !== null && !shown.includes(next)) next = first || own ? stepKey(now.map((i) => i.key), shown, next, 1) : null;
+  sel = next;
+  render();
+  // Said, so that D doing nothing is no riddle. (A refusal says more right after, in its own words.)
+  if (moved && sel === null) say("The cut has changed elsewhere, and the line that was selected is not in it as it was. No line is selected: choose one.");
+}
 async function load(path = "/api/review", body, quiet = false) {
-  const was = data ? index() : 0;
   const out = await call(path, body, quiet);
   if (!out) return false;
-  data = out;
-  // Another take has another key: stay at the same place in the list.
-  if (!items().some((i) => i.key === sel)) sel = items()[Math.min(was, items().length - 1)]?.key ?? null;
-  // Not on a line the filters hide: on to the next one shown (after "Leave out" with left-out lines hidden, say).
-  const keys = items().map((i) => i.key), shown = shownKeys(items(), $("showDrop").checked, $("onlyRev").checked);
-  if (sel !== null && !shown.includes(sel)) sel = stepKey(keys, shown, sel, 1);
-  render();
+  // An answer to a change or an undo of this page's own (not a reload, not a refusal: those come from elsewhere).
+  show(out, path !== "/api/review");
   return true;
 }
 const edit = async (body, msg) => { if (await load("/api/edit", body)) say(msg); };
@@ -173,40 +223,52 @@ function render() {
   $("dropn").textContent = m.items.filter((i) => i.state === "drop").length;
   $("undo").disabled = !data.canUndo;
   $("problems").hidden = !data.problems.length;
-  $("problems").innerHTML = data.problems.length ? `<b>The plan has ${data.problems.length === 1 ? "a problem" : `${data.problems.length} problems`}.</b> Fix ${data.problems.length === 1 ? "it" : "them"} before exporting:<ul>${data.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : "";
+  $("problems").innerHTML = data.problems.length ? `<b>The plan has ${data.problems.length === 1 ? "a problem" : `${data.problems.length} problems`}.</b> Look at ${data.problems.length === 1 ? "it" : "them"} before exporting: some stop an export, the rest make it export as a draft.<ul>${data.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : "";
   const showDrop = $("showDrop").checked, onlyRev = $("onlyRev").checked;
   const shown = new Set(shownKeys(m.items, showDrop, onlyRev));
   const rows = m.items.map((l) => {
     if (!shown.has(l.key)) return "";
-    const label = l.state === "drop" ? `Left out${l.dropKind ? ` · ${esc(l.dropKind)}` : ""}` : l.state === "review" ? "Check" : "Keep";
+    const label = l.state === "drop" ? `Left out${l.dropKind ? ` · ${esc(l.dropKind)}` : ""}` : l.state === "review" ? "To check" : "Keep";
     const takes = l.takes.length && l.key === sel ? `<div class="takes">${l.takes.map((k, j) =>
-      `<div class="take${j === 0 ? " cur" : ""}"><span class="sc">${k.score === null ? "–" : k.score.toFixed(2)}</span><span>${esc(k.clipId)} at ${fmt(k.start)}<br><span class="r">${esc(k.why || k.text)}</span></span><span class="take-act"><button data-play="${j}">Play</button>${j === 0 ? "<span class=\"r\">In the cut</span>" : `<button data-take="${j}">Use</button>`}</span></div>`).join("")}</div>` : "";
+      `<div class="take${j === 0 ? " cur" : ""}"><span class="sc">${k.score === null ? "–" : k.score.toFixed(2)}</span><span>${esc(k.file || k.clipId)} at ${fmt(k.start)}<br><span class="r">${esc(k.why || k.text)}</span></span><span class="take-act"><button data-play="${j}" aria-label="Play take ${j + 1}: ${esc(k.file || k.clipId)} at ${fmt(k.start)}">Play</button>${j === 0 ? "<span class=\"r\">In the cut</span>" : `<button data-take="${j}" aria-label="Use take ${j + 1}: ${esc(k.file || k.clipId)} at ${fmt(k.start)}">Use</button>`}</span></div>`).join("")}</div>` : "";
     // Where words can be cut out, the selected line's phrases: a click cuts one out, or brings it back.
-    const words = l.key === sel && l.phrases.length > 1 ? `<div class="words">Click to cut words out, or bring them back:<br>${l.phrases.map((p, j) => `<button data-phrase="${j}" aria-pressed="${p.out}">${esc(p.text)}</button>`).join("")}</div>` : "";
-    return `<li data-key="${esc(l.key)}" class="${l.state}${l.key === sel ? " sel" : ""}">
-      <span class="at" title="Place in the cut">${l.cutAt === null ? "—" : fmt(l.cutAt)}</span>
+    const words = l.key === sel && l.phrases.length > 1 ? `<div class="words" role="group" aria-label="Words of this line: cut out, or put back">Click to cut words out, or bring them back:<br>${l.phrases.map((p, j) => `<button data-phrase="${j}" aria-pressed="${p.out}" aria-label="${esc(p.out ? `Put back: ${p.text}` : `Cut out: ${p.text}`)}">${esc(p.text)}</button>`).join("")}</div>` : "";
+    // Hundreds of buttons are named "Leave out": each says which line it is for, by the line's first words.
+    const about = esc(l.text.length > 40 ? `${l.text.slice(0, 40)}…` : l.text);
+    return `<li data-key="${esc(l.key)}" class="${l.state}${l.key === sel ? " sel" : ""}" aria-current="${l.key === sel}" tabindex="-1">
+      <span class="at" title="Place in the cut">${l.cutAt === null ? `<span aria-hidden="true">—</span><span class="sr">Not in the cut</span>` : fmt(l.cutAt)}</span>
       <span class="txt">${esc(l.text)}</span>
-      <span class="act">${l.state !== "drop" ? `<button data-move="-1" title="Move up (Shift+↑)" aria-label="Move up">↑</button><button data-move="1" title="Move down (Shift+↓)" aria-label="Move down">↓</button>` : ""}<button data-toggle>${l.state === "drop" ? "Keep" : "Leave out"}</button>${l.state === "review" ? "<button data-ok>OK</button>" : ""}</span>
-      <span class="why"><b>${label}.</b> ${l.takes.length ? `${l.takes.length} takes. ` : ""}${esc(l.reason)} · ${esc(l.file)} at ${fmt(l.start)}${l.shots.length ? `<br>Shots: ${l.shots.map(esc).join("; ")}` : ""}</span>
-      ${words}${takes}${l.sheet && l.key === sel ? `<figure class="sheet"><img src="/sheet/${encodeURIComponent(l.clipId)}" alt="Contact sheet of ${esc(l.file)}" data-sheet><figcaption>Click a frame to play from there.</figcaption></figure>` : ""}${l.pauses.map((p, j) => `<div class="pause">Pause ${(p.end - p.start).toFixed(2)} s, keeping <b>${p.keptSec.toFixed(2)} s</b><button data-pause="${j}" data-keep="${Math.max(0.1, p.keptSec - 0.25).toFixed(2)}"${p.keptSec <= 0.105 ? " disabled" : ""}>Shorter</button><button data-pause="${j}" data-keep="${Math.min(p.end - p.start, p.keptSec + 0.25).toFixed(2)}"${p.keptSec >= p.end - p.start - 0.005 ? " disabled" : ""}>Longer</button><button data-pause="${j}" data-keep="${(p.end - p.start).toFixed(3)}"${p.keptSec >= p.end - p.start - 0.005 ? " disabled" : ""}>Keep all</button></div>`).join("")}</li>`;
+      <span class="act">${l.state !== "drop" ? `<button data-move="-1" title="Move up (Shift+↑)" aria-label="Move up: ${about}">↑</button><button data-move="1" title="Move down (Shift+↓)" aria-label="Move down: ${about}">↓</button>` : ""}<button data-toggle aria-label="${l.state === "drop" ? "Keep" : "Leave out"}: ${about}">${l.state === "drop" ? "Keep" : "Leave out"}</button>${l.state === "review" ? `<button data-ok aria-label="Mark as checked: ${about}">OK</button>` : ""}</span>
+      <span class="why"><b>${label}.</b> ${l.takes.length ? `${l.takes.length} takes. ` : ""}${esc(l.reason)}${l.dissolveHeld ? " Its dissolve is held back: the shots beside it here have no footage left for one." : ""} · ${esc(l.file)} at ${fmt(l.start)}${l.shots.length ? `<br>Shots: ${l.shots.map(esc).join("; ")}` : ""}</span>
+      ${words}${takes}${l.sheet && l.key === sel ? `<figure class="sheet"><img src="/sheet/${encodeURIComponent(l.clipId)}" alt="Contact sheet of ${esc(l.file)}" data-sheet><figcaption>Click a frame, or one of these times, to play from there:</figcaption><div class="words" role="group" aria-label="Play ${esc(l.file)} from">${l.sheet.times.map((t) => `<button data-sheet-time="${t}" aria-label="Play from ${fmt(t)}">${fmt(t)}</button>`).join("")}</div></figure>` : ""}${l.pauses.map((p, j) => `<div class="pause">Pause ${(p.end - p.start).toFixed(2)} s, keeping <b>${p.keptSec.toFixed(2)} s</b><button data-pause="${j}" data-keep="${Math.max(0.1, p.keptSec - 0.25).toFixed(2)}" aria-label="Shorten pause ${j + 1} by a quarter of a second, now ${p.keptSec.toFixed(2)} s"${p.keptSec <= 0.105 ? " disabled" : ""}>Shorter</button><button data-pause="${j}" data-keep="${Math.min(p.end - p.start, p.keptSec + 0.25).toFixed(2)}" aria-label="Lengthen pause ${j + 1} by a quarter of a second, now ${p.keptSec.toFixed(2)} s"${p.keptSec >= p.end - p.start - 0.005 ? " disabled" : ""}>Longer</button><button data-pause="${j}" data-keep="${(p.end - p.start).toFixed(3)}" aria-label="Keep all of pause ${j + 1}, ${(p.end - p.start).toFixed(2)} s"${p.keptSec >= p.end - p.start - 0.005 ? " disabled" : ""}>Keep all</button></div>`).join("")}</li>`;
   }).join("");
   // The list is drawn anew: the button that had the keyboard focus gets it back (same line, same button).
   const had = document.activeElement?.closest?.("#list") ? document.activeElement : null;
-  const where = had && { key: had.closest("li[data-key]")?.dataset.key, data: Object.entries(had.dataset)[0] };
-  $("list").innerHTML = rows || `<li class="empty">Nothing to show with these filters.</li>`;
-  if (where?.key && where.data) [...document.querySelectorAll("#list li[data-key]")].find((l) => l.dataset.key === where.key)?.querySelector(`button[data-${where.data[0]}="${where.data[1]}"]`)?.focus();
+  const where = had && { key: had.closest("li[data-key]")?.dataset.key, data: had.tagName === "LI" ? undefined : Object.entries(had.dataset)[0] };
+  $("list").innerHTML = rows || `<li class="empty">${m.items.length ? "No lines match the current filters." : "This cut has no lines yet."}</li>`;
+  // The same button; if it is gone or cannot be pressed any more (the line was marked checked, a pause is at its
+  // limit), another of the line; if the line is gone (hidden, or another take), the selected line. Never back to <body>.
+  if (where) {
+    const row = [...document.querySelectorAll("#list li[data-key]")].find((l) => l.dataset.key === where.key) ?? document.querySelector("#list li.sel");
+    const same = where.data && had.tagName !== "LI" ? row?.querySelector(`button[data-${where.data[0].replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${where.data[1]}"]:not(:disabled)`) : null;
+    (same ?? (had.tagName === "LI" ? row : row?.querySelector("button:not(:disabled)")) ?? row)?.focus?.({ preventScroll: true });
+  }
   const kept = m.items.filter((i) => i.state !== "drop");
   const total = kept.reduce((a, l) => a + l.parts.reduce((x, p) => x + p.end - p.start, 0), 0) || 1;
   $("strip").classList.toggle("dense", kept.length > 60); // the gaps alone would be wider than the strip
-  $("strip").innerHTML = kept.map((l) => `<i data-key="${esc(l.key)}" class="${l.state}${l.key === sel ? " on" : ""}" style="flex:${(l.parts.reduce((x, p) => x + p.end - p.start, 0) / total).toFixed(4)}" title="${esc(l.text)}"></i>`).join("");
+  // Buttons, so the keyboard reaches them; one stop in the tab order (the selected line's), the arrows do the rest.
+  // The selected line may be one that is left out, and so not on the strip: the stop is then the first piece's.
+  const tabStop = kept.some((l) => l.key === sel) ? sel : kept[0]?.key;
+  $("strip").innerHTML = kept.map((l) => `<button type="button" data-key="${esc(l.key)}" class="${l.state}${l.key === sel ? " on" : ""}" tabindex="${l.key === tabStop ? 0 : -1}" aria-current="${l.key === sel}" aria-label="${esc(`${fmt(l.cutAt ?? 0)} ${l.state === "review" ? "To check: " : ""}${l.text}`)}" style="flex:${(l.parts.reduce((x, p) => x + p.end - p.start, 0) / total).toFixed(4)}" title="${esc(l.text)}"></button>`).join("");
   const s = items()[index()];
   if (!s) return;
   $("capt").textContent = s.text;
-  $("caps").textContent = `${s.file} at ${fmt(s.start)} · ${s.state === "drop" ? "left out" : s.state === "review" ? "check this" : "kept"}`;
+  $("caps").textContent = `${s.file} at ${fmt(s.start)} · ${s.state === "drop" ? "left out" : s.state === "review" ? "to check" : "kept"}`;
 }
 
 // Playback: a queue of ranges, each [clipId, start, end, key]; the video jumps between review copies.
-let queue = [], playingCut = false, current = null;
+// `turn` counts every start and every stop: what was set going in an earlier turn (a file loading) finds it has passed.
+let queue = [], playingCut = false, current = null, turn = 0;
 function cue(clipId, start, end, key) { queue.push([clipId, start, end, key]); }
 function next() {
   const r = queue.shift();
@@ -217,15 +279,21 @@ function next() {
   $("nomedia").hidden = !!src;
   if (!src) return next();
   // A pause or a jump while it starts is not a failure; anything else is said.
-  const go = () => { video.currentTime = start; video.play().catch((e) => { if (e.name !== "AbortError") say(`This line could not be played: ${e.message}`, true); }); };
+  // A file that has to load first calls `go` later. By then something else may have happened: a stop (the cut
+  // changed, a pause), or another line asked for. `go` is for this turn of this range only; late, it does nothing.
+  const mine = ++turn;
+  const go = () => { if (mine !== turn || current !== r) return; video.currentTime = start; video.play().catch((e) => { if (e.name !== "AbortError" && mine === turn) say(`This line could not be played: ${e.message}`, true); }); };
   current = r;
   if (video.getAttribute("src") !== src) { video.setAttribute("src", src); video.addEventListener("loadedmetadata", go, { once: true }); } else go();
 }
-video.addEventListener("error", () => { if (current) { const id = current[0]; stop(""); say(`The review copy of ${id} could not be played. Run \`siftcut review\` again to make it anew; if the original file has moved, run \`siftcut scan\`.`, true); } });
+video.addEventListener("error", () => { if (current) { const id = current[0]; const name = items().find((i) => i.clipId === id)?.file ?? id; stop(""); say(`The review copy of ${name} could not be played. Stop "siftcut review" and start it again to make the copy again; if the original file has moved, run "siftcut scan" first.`, true); } });
 // Checked every frame, not on timeupdate (4 times a second), so a line stops where the cut does.
 const tick = () => { if (current && !video.paused && video.currentTime >= current[2]) next(); requestAnimationFrame(tick); };
 requestAnimationFrame(tick);
-function stop(msg) { queue = []; current = null; playingCut = false; video.pause(); $("play").textContent = "▶ Play cut"; $("playing").textContent = msg || "Paused."; }
+function stop(msg) { turn++; queue = []; current = null; playingCut = false; video.pause(); $("play").innerHTML = '<span aria-hidden="true">▶</span> Play cut'; $("playing").textContent = msg || "Paused."; }
+// From a time of the contact sheet: up to where the piece in the cut ends; from a time after that, to the clip's end.
+function fromSheet(l, t, key) { stop(""); cue(l.clipId, t, t < l.end ? l.end : Infinity, key); $("playing").textContent = `Playing ${l.file} from ${fmt(t)}.`; next(); }
+video.addEventListener("ended", () => { if (current) next(); });
 function playLine(l) { stop(""); for (const p of l.parts) cue(l.clipId, p.start, p.end, l.key); $("playing").textContent = "Playing this line."; next(); }
 function playCut() {
   if (playingCut) return stop();
@@ -233,7 +301,7 @@ function playCut() {
   const all = items(), from = index();
   for (const l of all.slice(from).filter((i) => i.state !== "drop")) for (const p of l.parts) cue(l.clipId, p.start, p.end, l.key);
   playingCut = true;
-  $("play").textContent = "❚❚ Pause";
+  $("play").innerHTML = '<span aria-hidden="true">❚❚</span> Pause';
   $("playing").textContent = "Playing the cut, skipping what is left out.";
   next();
 }
@@ -255,7 +323,13 @@ function takeAfter(ids, seen) {
   if (j < 0) j = ids.indexOf(tried[0]);
   return { j: Math.max(1, j), tried };
 }
-const step = (dir) => select(items().findIndex((i) => i.key === stepKey(items().map((x) => x.key), shownKeys(items(), $("showDrop").checked, $("onlyRev").checked), sel, dir)));
+// Up and down move the selection, and the keyboard with it when it was in the list (or nowhere): Enter then presses a
+// button of the line that is selected, not of the one the keyboard was left on.
+const step = (dir) => {
+  const inList = !document.activeElement || document.activeElement === document.body || !!document.activeElement.closest?.("#list");
+  select(items().findIndex((i) => i.key === stepKey(items().map((x) => x.key), shownKeys(items(), $("showDrop").checked, $("onlyRev").checked), sel, dir)));
+  if (inList) document.querySelector("#list li.sel")?.focus?.({ preventScroll: true });
+};
 function select(i) {
   const all = items();
   if (!all.length) return;
@@ -263,7 +337,8 @@ function select(i) {
   render();
   document.querySelector("li.sel")?.scrollIntoView({ block: "nearest" });
 }
-const selected = () => items()[index()];
+// The selected line, if the filters show it: what the keys and buttons act on. (index() falls back to the first line.)
+const selected = () => { const l = items().find((i) => i.key === sel); return l && shownKeys(items(), $("showDrop").checked, $("onlyRev").checked).includes(l.key) ? l : undefined; };
 function toggle() {
   const l = selected();
   if (!l) return;
@@ -297,7 +372,7 @@ function nextTake() {
   if (!l || l.takes.length < 2) return say("This line was recorded once.");
   const { j, tried } = takeAfter(l.takes.map((t) => `${t.clipId}:${t.sentenceIds.join()}`), triedTakes);
   triedTakes = tried;
-  useTake(l, j, `Another of the ${l.takes.length} takes is in the cut now; T again goes on to the next, the others are listed to swap back.`);
+  useTake(l, j, `Another take is in the cut now (${l.takes.length} in all). T goes on to the next; the others are listed under the line.`);
 }
 
 $("list").addEventListener("click", (e) => {
@@ -313,9 +388,10 @@ $("list").addEventListener("click", (e) => {
     const col = Math.min(columns - 1, Math.floor(((e.clientX - box.left) / box.width) * columns));
     const row = Math.min(rows - 1, Math.floor(((e.clientY - box.top) / box.height) * rows));
     const t = times[Math.min(times.length - 1, row * columns + col)];
-    stop(""); cue(l.clipId, t, l.end, key); next();
+    fromSheet(l, t, key);
     return say(`Playing ${l.file} from ${fmt(t)}.`);
   }
+  if (b?.dataset.sheetTime) { const t = Number(b.dataset.sheetTime); fromSheet(l, t, key); return say(`Playing ${l.file} from ${fmt(t)}.`); }
   if (!b) { sel = key; render(); return; }
   if ("toggle" in b.dataset) { sel = key; return toggle(); }
   if ("ok" in b.dataset) return edit({ op: "ok", key }, "Checked.");
@@ -323,12 +399,12 @@ $("list").addEventListener("click", (e) => {
   if (b.dataset.pause) { const p = l.pauses[Number(b.dataset.pause)]; return edit({ op: "pause", clipId: l.clipId, time: (p.start + p.end) / 2, keepSec: Number(b.dataset.keep) }, `That pause now keeps ${Number(b.dataset.keep).toFixed(2)} s.`); }
   if (b.dataset.phrase) {
     const j = Number(b.dataset.phrase), p = l.phrases[j];
-    return edit({ op: "cut_words", key, phrases: l.phrases.flatMap((x, i) => ((i === j ? !x.out : x.out) ? [i] : [])) }, p.out ? `Back in the line: ${p.text}` : `Cut out of the line: ${p.text}. Play the line to hear it.`);
+    return edit({ op: "cut_words", key, phrases: l.phrases.flatMap((x, i) => ((i === j ? !x.out : x.out) ? [i] : [])) }, p.out ? `Back in the line: ${p.text}.` : `Cut out of the line: ${p.text}. Play the line to hear it.`);
   }
   if (b.dataset.take) return useTake(l, Number(b.dataset.take), "That take is in the cut now.");
   if (b.dataset.play) { const t = l.takes[Number(b.dataset.play)]; stop(""); cue(t.clipId, t.start, t.end, key); next(); }
 });
-$("strip").addEventListener("click", (e) => { const k = e.target.dataset?.key; if (k) select(items().findIndex((i) => i.key === k)); });
+$("strip").addEventListener("click", (e) => { const k = e.target.closest?.("button[data-key]")?.dataset.key; if (k) select(items().findIndex((i) => i.key === k)); });
 $("undo").onclick = async () => { if (await load("/api/undo", {})) say("Undone."); };
 $("next").onclick = nextReview;
 $("play").onclick = playCut;
@@ -344,14 +420,24 @@ $("exp").onclick = async () => {
 function exported(out) {
   const n = (count, what) => `${count} ${what}${count === 1 ? "" : "s"}`;
   const p = out.preflight;
-  const wrote = `Wrote ${n(out.files.length, "file")} next to the manifest, in export/.${out.warnings.length ? ` ${n(out.warnings.length, "warning")}, see decisions.md.` : ""}`;
+  // The folder itself: "next to the manifest" is the program's word, and SIFTCUT_HOME puts it where few would look.
+  const dir = out.files[0] ? out.files[0].replace(/[/\\][^/\\]+$/, "") : "the export folder";
+  const wrote = `Wrote ${n(out.files.length, "file")} to ${dir}.${out.warnings.length ? ` ${n(out.warnings.length, "warning")}, see decisions.md.` : ""}`;
   if (!p) return wrote;
   if (p.status === "pass") return `${wrote} Preflight: pass.`;
   const what = p.status === "draft" ? `This is a draft: ${n(p.gaps.length, "gap")} still open` : `The plan is invalid: ${n(p.gaps.length, "problem")}`;
-  return `${wrote} ${what}${p.gaps.length ? `, the first: ${p.gaps[0]}` : ""} All of them are listed in ${p.file} and under Preflight in decisions.md.`;
+  // A gap's own words mostly come without a full stop: the next sentence must not run on from them.
+  const first = p.gaps.length ? `, the first: ${p.gaps[0].replace(/\.?$/, ".")}` : ".";
+  return `${wrote} ${what}${first} All of them are listed in ${p.file} and under Preflight in decisions.md.`;
 }
-$("showDrop").onchange = render;
-$("onlyRev").onchange = render;
+// A filter changed: the selection moves off a line that is hidden now, so no key acts on a line that is not shown.
+function refilter() {
+  const shown = shownKeys(items(), $("showDrop").checked, $("onlyRev").checked);
+  if (sel !== null && !shown.includes(sel)) sel = shown.length ? stepKey(items().map((i) => i.key), shown, sel, 1) : null;
+  render();
+}
+$("showDrop").onchange = refilter;
+$("onlyRev").onchange = refilter;
 document.addEventListener("keydown", (e) => {
   // Typing in a field is typing. A filter checkbox keeps the focus after a click: the keys go on working, Space ticks it.
   if (e.altKey || e.target.matches("input:not([type=checkbox]),textarea,select")) return;
@@ -380,6 +466,7 @@ const first = async () => {
   $("problems").hidden = false;
   $("problems").innerHTML = `<b>${esc($("toast").textContent)}</b> <button id="retry">Try again</button>`;
   $("retry").onclick = first;
+  $("retry").focus?.();
 };
 first();
 }

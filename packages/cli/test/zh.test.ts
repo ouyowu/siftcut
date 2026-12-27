@@ -48,7 +48,7 @@ it("counts what a passed preflight checked, and says the stills were skipped, in
   expect(await exportCommand("m", { format: "all", preview: false, verifyStills: true, lang: "zh" })).toBe(0);
   const text = out.join("\n");
   expect.soft(out.filter((l) => ENGLISH.test(l))).toEqual([]);
-  expect.soft(text).toMatch(/预检通过.*3 段.*2 个文件/);
+  expect.soft(text).toMatch(/预检通过.*3 段.*2 条素材/);
   expect(text).toMatch(/静帧.*--no-preview/);
 });
 

@@ -1,6 +1,6 @@
 import { releaseLock, takeLock } from "../plan/save.ts";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, utimesSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
@@ -82,6 +82,9 @@ export async function readLessons(file = lessonsPath()): Promise<LessonsFile> {
 
 /** lessons.json is one file for every project: two programs that read, change and write it at once would lose one
  * change without a word. A short wait instead of an error, since neither did anything wrong. */
+/** Who holds the lock of a lessons file being changed in this program: asked just before the file is replaced. */
+const holders = new Map<string, () => boolean>();
+
 async function changing<T>(file: string, change: () => Promise<T>): Promise<T> {
   await mkdir(dirname(file), { recursive: true });
   const lock = `${file}.lock`;
@@ -96,10 +99,43 @@ async function changing<T>(file: string, change: () => Promise<T>): Promise<T> {
       await new Promise((r) => setTimeout(r, 50));
     }
   }
+  // This change waits on the disk, so it can outlast the 30 s after which a lock counts as left by a program that
+  // died. While this one lives it says so: the lock's time is renewed, and nobody takes it over and has an older
+  // copy written over what they saved. A program that did die stops renewing, and its lock is taken over as before.
+  // And should it lose the lock all the same (stopped for longer than that, then woken), it finds out before it
+  // writes: the lock carries its holder's name, and a writer that is no longer the holder writes nothing.
+  const me = randomUUID();
+  const owner = join(lock, "owner");
+  try {
+    writeFileSync(owner, me);
+  } catch (e) {
+    // The lock was taken a line ago: not left behind for the next thirty seconds because its name could not be written.
+    releaseLock(lock);
+    throw e;
+  }
+  const mine = () => {
+    try {
+      return readFileSync(owner, "utf8") === me;
+    } catch {
+      return false;
+    }
+  };
+  holders.set(file, mine);
+  const alive = setInterval(() => {
+    try {
+      const now = new Date();
+      utimesSync(lock, now, now);
+    } catch {
+      // gone: the change below fails or ends on its own
+    }
+  }, 5000);
   try {
     return await change();
   } finally {
-    releaseLock(lock);
+    clearInterval(alive);
+    holders.delete(file);
+    // Another's lock is not this one's to remove.
+    if (mine()) releaseLock(lock);
   }
 }
 
@@ -110,6 +146,7 @@ async function write(file: string, data: LessonsFile) {
   const tmp = `${file}.${randomUUID()}.tmp`;
   try {
     await writeFile(tmp, `${JSON.stringify(LessonsFileSchema.parse(data), null, 2)}\n`, { flag: "wx" });
+    if (holders.get(file)?.() === false) throw new Error(`This change to ${file} took so long that another SiftCut program took over. Nothing was written, so what that program saved stays. Try again.`);
     await rename(tmp, file);
   } finally {
     await rm(tmp, { force: true });

@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { progressPrinter } from "./progress.ts";
 import { join } from "node:path";
 import { CUT_PLAN_FILE, EDIT_BRIEF_FILE, color, createCutPlan, manifestDir, resolveManifestPath, transcribeManifest, type ProgressEvent } from "@siftcut/core";
 import { colorBalanceCommand, colorDetectCommand } from "./color-cmd.ts";
@@ -19,10 +20,8 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
   if (opts.music?.length) return goMontage(dir, { ...opts, music: opts.music });
   const zh = opts.lang === "zh";
   const step = (n: number, en: string, cn: string) => console.log(`\n[${n}/5] ${zh ? cn : en}`);
-  const progress = (label: string) => (e: ProgressEvent) => {
-    if (e.type === "progress") process.stderr.write(`\r  ${label} ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
-    if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
-  };
+  // Downloads (the speech model, 148 or 574 MB the first time) and the core's own lines are said, not swallowed.
+  const progress = (what: { en: string; zh: string }) => progressPrinter(what, zh ? "zh" : "en");
 
   step(1, "Scanning the footage and making fixed-rate copies where needed", "扫描素材，必要时生成固定帧率副本");
   await scanCommand(dir, { fixVfr: true, lang: opts.lang });
@@ -46,7 +45,7 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
 
   const language = opts.language ?? "en";
   step(3, `Transcribing (spoken language ${language}, change with --language)`, `转写台词（台词语言 ${language}，可用 --language 更改）`);
-  const t = await transcribeManifest(manifest, { model: opts.model, language: opts.language, onProgress: progress(zh ? "转写" : "transcribing") });
+  const t = await transcribeManifest(manifest, { model: opts.model, language: opts.language, onProgress: progress({ en: "transcribing clip", zh: "转写素材" }) });
   console.log(zh ? `  新转写 ${t.transcribed} 条素材，复用 ${t.reused} 条，跳过 ${t.skipped.length} 条（未入选、无音轨或大部分静音）。`
     : `  ${t.transcribed} transcribed, ${t.reused} reused, ${t.skipped.length} skipped (excluded, no audio or mostly silent).`);
 

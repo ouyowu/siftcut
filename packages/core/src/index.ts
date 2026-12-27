@@ -1,11 +1,12 @@
 export * as time from "./time/rational.ts";
 export type { Rational } from "./time/rational.ts";
 export * from "./events.ts";
+export type { DownloadEvent } from "./util/model.ts";
 export * from "./tools.ts";
 export { run, mapLimit, ExecError } from "./util/exec.ts";
 export type { ExecResult } from "./util/exec.ts";
 
-export const VERSION = "0.1.8";
+export const VERSION = "0.1.9";
 
 export * from "./manifest/schema.ts";
 export { scanFolder, readManifest, manifestDir, DEFAULT_SCAN_SETTINGS } from "./scan.ts";

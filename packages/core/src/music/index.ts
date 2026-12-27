@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import type { DownloadEvent } from "../util/model.ts";
 import { rejectLinkedOutput } from "../paths.ts";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
@@ -85,9 +86,9 @@ export function tempoOf(beats: number[], estimate: number): number {
 }
 
 /** Decodes a song (any format ffmpeg reads) and finds its beats. */
-export async function analyzeMusic(file: string, o: { tmpDir: string; tools?: Partial<ToolPaths>; modelsDir?: string; log?: (s: string) => void }): Promise<Music> {
+export async function analyzeMusic(file: string, o: { tmpDir: string; tools?: Partial<ToolPaths>; modelsDir?: string; log?: (s: string) => void; onDownload?: (e: DownloadEvent) => void }): Promise<Music> {
   const tools = resolveToolPaths(o.tools);
-  const model = await ensureBeatModel({ modelsDir: o.modelsDir, log: o.log });
+  const model = await ensureBeatModel({ modelsDir: o.modelsDir, log: o.log, onDownload: o.onDownload });
   const dir = await mkdtemp(join(o.tmpDir, "music-"));
   try {
     // The mean of the channels, as Beat This! was trained (ffmpeg's own downmix keeps the power, √2 louder).
@@ -121,7 +122,7 @@ export const PlaylistSchema = z.object({ schema: z.literal("siftcut.playlist"), 
 export type Playlist = z.infer<typeof PlaylistSchema>;
 
 /** Analyses the songs, in the order given, for a footage folder and saves music.json in its work folder. */
-export async function setMusic(manifestPath: string, files: string | string[], o: { tools?: Partial<ToolPaths>; modelsDir?: string; log?: (s: string) => void } = {}): Promise<{ music: Music; songs: Music[]; path: string }> {
+export async function setMusic(manifestPath: string, files: string | string[], o: { tools?: Partial<ToolPaths>; modelsDir?: string; log?: (s: string) => void; onDownload?: (e: DownloadEvent) => void; onSong?: (done: number, total: number, file: string) => void } = {}): Promise<{ music: Music; songs: Music[]; path: string }> {
   const workDir = manifestDir(manifestPath);
   const path = join(workDir, MUSIC_FILE);
   rejectLinkedOutput(path);
@@ -131,7 +132,12 @@ export async function setMusic(manifestPath: string, files: string | string[], o
   // Before the beat model is fetched or anything is written: is there a scan to add music to, and is every song there?
   if (!existsSync(workDir)) throw new Error(`No ${workDir}: this footage has not been scanned. Nothing was written. Run siftcut scan <footage-folder> first.`);
   for (const file of list) if (!existsSync(file)) throw new Error(`There is no song ${file}. Check the spelling. Nothing was written.`);
-  for (const file of new Set(list)) known.set(file, await analyzeMusic(file, { tmpDir: workDir, tools: o.tools, modelsDir: o.modelsDir, log: o.log }));
+  const each = [...new Set(list)];
+  for (const [n, file] of each.entries()) {
+    o.onSong?.(n, each.length, file);
+    known.set(file, await analyzeMusic(file, { tmpDir: workDir, tools: o.tools, modelsDir: o.modelsDir, log: o.log, onDownload: o.onDownload }));
+  }
+  o.onSong?.(each.length, each.length, "");
   const songs = list.map((f) => known.get(f)!);
   await writeFile(path, `${JSON.stringify(PlaylistSchema.parse({ schema: "siftcut.playlist", version: 1, songs }))}\n`);
   return { music: songs[0]!, songs, path };

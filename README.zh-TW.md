@@ -20,7 +20,7 @@ whisper.cpp 只有處理語音時才需要）：
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.8/siftcut-0.1.8.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.9/siftcut-0.1.9.tgz
 siftcut doctor
 ```
 
@@ -56,7 +56,7 @@ whisper.cpp：`./scripts/install-whisper.sh` 會從原始碼編譯它。執行�
 siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
 ```
 
-第一次執行會下載模型（約 250 MB），而且不顯示進度，看起來可能像卡住幾分鐘。要放好幾首歌，就接在同一個 `--music` 後面：`--music one.mp3 two.mp3`。
+第一次執行會下載模型（約 250 MB，只下載一次）：每個模型開始時會說明大小，下載中會顯示進度。要放好幾首歌，就接在同一個 `--music` 後面：`--music one.mp3 two.mp3`。
 
 素材不夠填滿你要的長度時，`go` 還是會把能剪的剪出來，時間軸和 `preview.mp4` 照樣寫好，最後以結束代碼 2 收尾：畫面上會有
 `preflight: draft (exit code 2)` 和一行以 `[short_of_target]` 開頭的說明（附上實際剪到幾秒），用 `pnpm siftcut` 執行時還會多一行
@@ -76,7 +76,7 @@ siftcut go ~/Footage/tripod-video -l zh
 
 - **檔案在哪裡：**沒有另外設定時，結果在素材資料夾裡的 `.siftcut/export/`，Finder 預設不顯示（按 ⌘ + Shift + . 顯示）。
   想集中放在別處就設 `SIFTCUT_HOME`，見[快速上手第 2 節](docs/getting-started.zh-TW.md#2-檢查工具決定檔案放哪裡doctor)。
-- **中文語音的模型比較大：**加 `-l zh` 時，第一次會多下載約 575 MB（混剪的約 250 MB 之外），同樣不顯示進度。
+- **中文語音的模型比較大：**加 `-l zh` 時，第一次會多下載約 575 MB（混剪的約 250 MB 之外）。
 - **再跑一次不會重剪：**已經有的 `cut_plan.json` 可能有你的修改，`go` 會留著它，分析結果也會重複利用。
 - **在 Mac 的 DaVinci Resolve 裡打開：**用 Workspace → Scripts → **SiftCut import …**，一次帶進時間軸、標記和 HDR／Log 素材
   需要的 LUT；直接手動匯入 `timeline.fcpxml` 的話，Resolve 不會讀標記。Final Cut Pro：File → Import → XML。
@@ -89,7 +89,7 @@ siftcut go ~/Footage/tripod-video -l zh
 
 ## 目前狀態
 
-還在早期。每個步驟都能跑，也都有用產生的測試素材做的自動測試；下表是在真實素材上試到什麼程度：
+還在早期。每個步驟都能跑，也都有用產生的測試素材做的自動測試；下表是在真實素材上試到什麼程度（完整紀錄和速度數字見 [docs/tested.md](docs/tested.md)，英文）：
 
 | | 試過的素材 | 結果 |
 |---|---|---|
@@ -101,7 +101,7 @@ siftcut go ~/Footage/tripod-video -l zh
 | 剪之前先把一趟旅行分成幾集、幾個段落（`catalog`、[series](docs/series.md)）：**Experimental** | 一趟海島旅行：238 段、289 分鐘 | 不到 10 分鐘做完目錄，由 AI 工具分成 4 集；其中三集照大綱剪了。只在這一批素材上試過 |
 | 活潑的綜藝風格（推近、反應字卡、字卡音效）：**Experimental** | 同一趟旅行的幾支粗剪 | 推近的關鍵影格和標題可以匯入 Final Cut Pro 和 Resolve，匯入後仍可編輯；用它做過一條 9 分半的粗剪，還沒有人在剪輯軟體裡把它做完 |
 | Final Cut Pro 13 | 一支 3 分鐘混剪（139 段的海島旅行）、一支 10 分鐘的談話影片、整理好的事件（`organize`）；一支 60 秒、27 個鏡頭的混剪，從匯入做到匯出 | 匯入時沒看到警告；片段、疊化、標記、關鍵影格、關鍵字和它再匯出的 XML 逐項相符。靜音的鏡頭曾經播出現場音；現在寫成 −96 dB，那條 60 秒混剪匯出的影片在歌曲底下沒有現場音（經量測，沒有人實際聽過）。畫面和 SiftCut 的預覽一致（每個鏡頭比對一格）。iPhone 的 HDR（HLG）片段曾經過曝；現在有 HDR 的粗剪會寫成 FCPXML 1.11，看起來正常（一條 9 分半的粗剪裡用了 12 處）。Log 素材的顏色沒有檢查 |
-| Premiere Pro、CDL | | **還沒有匯入過**（Premiere 用的 XML 和 OTIO 可以匯入 Resolve）。含中文、空格、`&`、`%`、`<>`、`#`、`'` 的路徑在每種格式裡都寫得正確（檢查過檔案，沒有匯入） |
+| Premiere Pro、CDL | | **還沒有匯入過**（Premiere 用的 XML 和 OTIO 可以匯入 Resolve）。含中文、空格、`&`、`"`、`#`、`%`、`<>`、`'` 的路徑，每種格式寫出後都能讀回（有自動測試；沒有用真實素材試過這樣的路徑，也沒有匯入） |
 | 標記（每一段入選的原因） | 日本混剪，Resolve 21 | Resolve 不讀 FCPXML 裡的標記；用匯入腳本（Mac）或 `timeline-markers.edl` 可以全部帶進去，含顏色和備註 |
 
 語音：英文和中文（whisper 的其他語言沒試過）。主要平台是 macOS。
@@ -119,7 +119,7 @@ Claude Code、Codex CLI、Gemini CLI 的註冊指令見
 
 ## 文件
 
-[快速上手](docs/getting-started.zh-TW.md) · [新手最常問的問題](docs/faq.zh-TW.md) · 英文文件：[拍攝](docs/shooting.md) · [分集](docs/series.md) ·
+[快速上手](docs/getting-started.zh-TW.md) · [新手最常問的問題](docs/faq.zh-TW.md) · 英文文件：[配樂混剪逐步說明](docs/montage.md) · [哪些試過、哪些還沒](docs/tested.md) · [拍攝](docs/shooting.md) · [分集](docs/series.md) ·
 [剪輯配方](docs/presets.md) · [AI 導演](docs/mcp.md) · [預覽確認頁](docs/review.md) · [匯出](docs/export.md) ·
 [和成品對照](docs/compare.md) · [調色](docs/color.md)。簡體中文版在 [`docs/zh/`](docs/zh/)。
 

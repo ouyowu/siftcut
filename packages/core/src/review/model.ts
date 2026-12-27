@@ -1,4 +1,5 @@
 import { shotText } from "../director/report.ts";
+import { outLines, readPlaces, spokenLine, type Place } from "./places.ts";
 import type { ClipSummary } from "../director/schema.ts";
 import { DROP_KINDS, dropClassifier } from "../export/review.ts";
 import type { CutPlan } from "../plan/schema.ts";
@@ -15,6 +16,8 @@ import type { Take } from "../takes/schema.ts";
 
 export interface ReviewTake {
   clipId: string;
+  /** The clip's file as the list shows it, so a take is named the way its line is. */
+  file: string;
   sentenceIds: string[];
   text: string;
   /** Seconds in the clip, to play it. */
@@ -40,6 +43,10 @@ export interface ReviewItem {
   end: number;
   /** Where it starts in the cut; null when left out. */
   cutAt: number | null;
+  /** Its dissolve is held back: here the pieces beside it have no footage left for one. It has it again when they do. */
+  dissolveHeld?: true;
+  /** Its line on the plan's table of places (places.ts), for a piece no sentence names: which one this is, also where two show the very same stretch. */
+  id?: string;
   /** What plays, in seconds of the clip: the segments in the cut (pauses shortened), or all of a left-out line. */
   parts: Array<{ start: number; end: number }>;
   /** The take in the cut first, then the others; empty when the line was recorded once. */
@@ -104,7 +111,7 @@ export function reviewModel(plan: CutPlan, context: PlanContext, clipShots: Read
     if (all.length) return `Whole clip (${seconds} s): ${all[0]!.text}${all.length > 1 ? " …" : ""}`;
     return ctx.transcripts.has(clipId) ? `No speech (${seconds} s)` : `Whole clip, not transcribed (${seconds} s)`;
   };
-  const rangeOf = (clipId: string, ids: string[]) => {
+  const wholeRange = (clipId: string, ids: string[]) => {
     const duration = clips.get(clipId)?.clip.durationSec ?? 0;
     const own = spans.get(clipId) ?? [];
     if (!ids.length || !own.length) return { start: 0, end: duration };
@@ -122,6 +129,9 @@ export function reviewModel(plan: CutPlan, context: PlanContext, clipShots: Read
   };
 
   let at = 0;
+  // The plan's table of places, as an edit would read it: the lines of the pieces in the cut, and of those left out.
+  const table = readPlaces(plan, (id) => clips.get(id)?.order ?? Number.MAX_SAFE_INTEGER);
+  const lines = table.filter((p) => !p.out);
   const kept = planUnits(plan).map((u): ReviewItem => {
     const segs = plan.segments.slice(u.first, u.last + 1);
     const s = segs[0]!;
@@ -130,8 +140,8 @@ export function reviewModel(plan: CutPlan, context: PlanContext, clipShots: Read
     const current = takeOf(s.clipId, s.sentenceIds);
     const takesList: ReviewTake[] = s.alternatives.length
       ? [
-          { clipId: s.clipId, sentenceIds: s.sentenceIds, text: textOf(s.clipId, s.sentenceIds), start: s.start, end: segs.at(-1)!.end, score: current?.total ?? null, why: current?.reason ?? "" },
-          ...s.alternatives.map((a) => ({ clipId: a.clipId, sentenceIds: a.sentenceIds, text: textOf(a.clipId, a.sentenceIds), start: a.start, end: a.end, score: a.score, why: takeOf(a.clipId, a.sentenceIds)?.reason ?? "" })),
+          { clipId: s.clipId, file: fileOf(s.clipId), sentenceIds: s.sentenceIds, text: textOf(s.clipId, s.sentenceIds), start: s.start, end: segs.at(-1)!.end, score: current?.total ?? null, why: current?.reason ?? "" },
+          ...s.alternatives.map((a) => ({ clipId: a.clipId, file: fileOf(a.clipId), sentenceIds: a.sentenceIds, text: textOf(a.clipId, a.sentenceIds), start: a.start, end: a.end, score: a.score, why: takeOf(a.clipId, a.sentenceIds)?.reason ?? "" })),
         ]
       : [];
     return {
@@ -143,6 +153,8 @@ export function reviewModel(plan: CutPlan, context: PlanContext, clipShots: Read
       state: segs.some((x) => x.review) ? "review" : "keep",
       dropKind: null,
       reason: s.reason,
+      ...(lines[u.first]?.dissolve && { dissolveHeld: true as const }),
+      ...(lines[u.first] && { id: lines[u.first]!.id }),
       start: s.start,
       end: segs.at(-1)!.end,
       cutAt,
@@ -161,7 +173,14 @@ export function reviewModel(plan: CutPlan, context: PlanContext, clipShots: Read
   const kind = dropClassifier(ctx);
   const dropped = plan.dropped
     .filter((d) => !d.sentenceIds.length || !d.sentenceIds.every((id) => offered.has(`${d.clipId} ${id}`)))
-    .map((d): ReviewItem & { order: number } => {
+    // A shot left out in review is a line of its own, with the range it had: that is what comes back, and what is played.
+    .flatMap((d): { d: CutPlan["dropped"][number]; shot?: { start: number; end: number }; line?: Place }[] => {
+      if (!d.was?.length) return [{ d, line: spokenLine(table, d) }];
+      const mine = outLines(table, d);
+      return d.was.map((shot, n) => ({ d: { ...d, reason: mine[n]?.out?.reason ?? d.reason }, shot, line: mine[n] }));
+    })
+    .map(({ d, shot, line }): ReviewItem & { order: number } => {
+      const rangeOf = (clipId: string, ids: string[]) => (shot ? { start: shot.start, end: shot.end } : wholeRange(clipId, ids));
       const entry = clips.get(d.clipId);
       const sentence = ctx.transcripts.get(d.clipId)?.sentences.find((s) => s.id === d.sentenceIds[0]) ?? null;
       return {
@@ -171,6 +190,7 @@ export function reviewModel(plan: CutPlan, context: PlanContext, clipShots: Read
         sentenceIds: d.sentenceIds,
         text: textOf(d.clipId, d.sentenceIds),
         state: "drop",
+        ...(line && { id: line.id }),
         dropKind: entry ? DROP_KINDS[kind(entry.clip, d.sentenceIds.length ? sentence : null, d)].label : null,
         reason: d.reason,
         ...rangeOf(d.clipId, d.sentenceIds),

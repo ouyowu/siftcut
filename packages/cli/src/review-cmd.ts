@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { generatedFile } from "./generated-file.ts";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
@@ -29,8 +30,11 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
   const page = await readFile(new URL("./review-page.html", import.meta.url), "utf8");
   let state = await loadReview(manifestPath);
   const undo: CutPlan[] = [];
+  /** Which cut a page has in front of it: sent with what it shows, and sent back with every change it asks for. */
+  const revOf = (plan: CutPlan) => createHash("sha256").update(JSON.stringify(plan)).digest("hex").slice(0, 16);
   const payload = async () => ({
     name,
+    rev: revOf(state.plan),
     model: reviewModel(state.plan, state.context, await clipShots(state.context, state.workDir)),
     problems: state.problems.map((p) => `${p.at}: ${p.message}`),
     media: Object.fromEntries([...files.keys()].map((id) => [id, `/media/${encodeURIComponent(id)}`])),
@@ -58,7 +62,17 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
       const post = req.method === "POST";
       if (post && req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json")
         return json(res, 403, { error: "Not allowed." });
-      const body = post ? JSON.parse((await readBody(req)) || "{}") : null;
+      const { rev: seen, ...body } = (post ? JSON.parse((await readBody(req)) || "{}") : {}) as { rev?: unknown } & Record<string, unknown>;
+      // A request without `rev` (not this page: a script, an older page) is at least held to this: the line its key
+      // names when the request arrives is the line it names when its turn comes. Two pages that leave out "the first
+      // shot" at once must not take out the first two: after the first change the key is another shot's.
+      const meant = (key: unknown) => {
+        const line = typeof key === "string" ? reviewModel(state.plan, state.context)?.items?.find((i) => i.key === key) : undefined;
+        return line ? [line.clipId, line.start, line.end, line.sentenceIds.join(), line.state].join("|") : "";
+      };
+      // The same for the line a move names as the one to go after.
+      const lines = () => `${meant(body.key)} > ${meant(body.after)}`;
+      const arrived = lines();
       if (post || url.pathname === "/api/review") {
         const previous = pending;
         pending = new Promise<void>((done) => { release = done; });
@@ -82,10 +96,22 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
         const file = files.get(decodeURIComponent(url.pathname.slice("/media/".length)));
         return file ? await media(req, res, await generatedFile(state.workDir, "review", file, ".mp4")) : json(res, 404, { error: "No review copy of that clip." });
       }
+      if (post && ["/api/edit", "/api/undo", "/api/export"].includes(url.pathname)) {
+        // A change, an undo or an export is for the cut the page shows. If that is no longer the cut (another page
+        // changed it, or the AI director or `siftcut plan` wrote a new one), nothing is done: a line's key may by now
+        // mean another shot, and "pass" would be said of a cut the page never showed.
+        const fresh = await loadReview(manifestPath);
+        const outside = revOf(fresh.plan) !== revOf(state.plan);
+        if (outside || (typeof seen === "string" ? seen !== revOf(state.plan) : arrived !== lines())) {
+          if (outside) undo.length = 0;
+          state = fresh;
+          return json(res, 409, { error: "The cut has changed since this page loaded it (another page, the AI director, or siftcut plan). Nothing was done. The list now shows the cut as it is: look again, then repeat what you wanted.", ...(await payload()) });
+        }
+      }
       if (post) {
         if (url.pathname === "/api/edit") {
           const original = state.plan;
-          const next = await editPlan(original, state.context, state.workDir, body as ReviewEdit | WordsRequest);
+          const next = await editPlan(original, state.context, state.workDir, body as unknown as ReviewEdit | WordsRequest);
           await change(next, original);
           undo.push(original);
           return json(res, 200, await payload());
@@ -99,7 +125,16 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
           return json(res, 200, await payload());
         }
         if (url.pathname === "/api/export") {
-          const r = await exportCutPlan(manifestPath, { preview: false, resolve: resolveFolders() });
+          // The export reads the file itself, a moment after the check above: another program (a second review
+          // page, the AI director) may write between the two. It is told which cut is meant, and writes nothing else.
+          const meant = revOf(state.plan);
+          const r = await exportCutPlan(manifestPath, { preview: false, resolve: resolveFolders(), sameAs: (plan) => revOf(plan) === meant }).catch(async (e: Error) => {
+            if (e.name !== "PlanChangedError") throw e;
+            undo.length = 0;
+            state = await loadReview(manifestPath);
+            return null;
+          });
+          if (!r) return json(res, 409, { error: "The cut has changed since this page loaded it (another page, the AI director, or siftcut plan). Nothing was done. The list now shows the cut as it is: look again, then repeat what you wanted.", ...(await payload()) });
           // What the command line says with its exit code (0 pass, 2 draft) the page has to say in words.
           const file = r.files.find((f) => basename(f) === "preflight.json") ?? join(dirname(r.files[0] ?? manifestPath), "preflight.json");
           const preflight = { status: r.preflight.status, exitCode: r.preflight.exitCode, file, gaps: [...r.preflight.invalid, ...r.preflight.gaps].map((g) => `${g.at}: ${g.message}`) };
