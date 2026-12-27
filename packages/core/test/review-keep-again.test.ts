@@ -56,3 +56,10 @@ it("Keep after reordering handles a dissolve with no available tail", () => {
   const back = change(moved,"keep","c#*");
   expect(ids(back)).toEqual(["b@2","a@8","c@3"]);
 });
+it("SC-37: a field of params that SiftCut does not know stays in the cut through an edit and a save", () => {
+  const p = CutPlanSchema.parse({ ...cut("abc"), params: { ...cut("abc").params, colorist: { note: "warm" } } });
+  const back = change(change(p, "drop", "b#*"), "keep", "b#*");
+  expect(back.params).toEqual({ ...cut("abc").params, colorist: { note: "warm" } });
+  // What it does know is still checked.
+  expect(CutPlanSchema.safeParse({ ...p, params: { ...p.params, maxPauseSec: -1 } }).success).toBe(false);
+});

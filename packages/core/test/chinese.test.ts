@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { assignPauses } from "../src/transcribe/align.ts";
 import { defaultModel } from "../src/transcribe/index.ts";
 import { findRestarts, isRestartCue } from "../src/transcribe/restarts.ts";
+import { subtitleLines } from "../src/export/titles.ts";
 import { dropKnownHallucinations, groupSentences, joinText, parseWhisperWords, whisperArgs, type Word } from "../src/transcribe/whisper.ts";
 
 // Real whisper.cpp output (large-v3-turbo, -l zh -ml 1, no -sow) on four spontaneous Mandarin recordings
@@ -29,6 +30,36 @@ describe("Chinese whisper output", () => {
   it("splits sentences on Chinese full stops as well", () => {
     const w = (text: string, start: number): Word => ({ text, start, end: start + 0.2 });
     expect(groupSentences([w("好", 0), w("了。", 0.2), w("走", 0.4), w("吧！", 0.6)]).map((s) => s.text)).toEqual(["好了。", "走吧！"]);
+  });
+
+  it("SC-37: keeps a dotted name or a decimal that whisper timed in pieces in one sentence, and still ends English sentences", () => {
+    const said = (...segments: string[]) =>
+      groupSentences(parseWhisperWords({ transcription: segments.map((text, i) => ({ text, offsets: { from: i * 900, to: i * 900 + 800 } })) })).map((s) => s.text);
+    expect.soft(said("我们用Node.", "js写的")).toEqual(["我们用Node.js写的"]);
+    expect.soft(said("打开www.", "example.", "com看看")).toEqual(["打开www.example.com看看"]);
+    expect.soft(said("这个西瓜3.", "5公斤")).toEqual(["这个西瓜3.5公斤"]);
+    expect.soft(said(" I", " like", " it.", " then", " we", " left.")).toEqual(["I like it.", "then we left."]);
+    expect.soft(said("他说OK.", " let's go")).toEqual(["他说OK.", "let's go"]);
+    expect.soft(said("我说OK.", "我们走")).toEqual(["我说OK.", "我们走"]);
+    // A transcript made before 0.1.10 does not say whether a space was there: it ends where it always did.
+    const w = (text: string, start: number): Word => ({ text, start, end: start + 0.2 });
+    expect.soft(groupSentences([w("I", 0), w("left.", 0.2), w("then", 0.4)]).map((s) => s.text)).toEqual(["I left.", "then"]);
+  });
+
+  it("SC-37: a long subtitle line does not break inside 1,000 or Node.js", () => {
+    for (const [text, whole] of [
+      ["我们这次旅行住的酒店一个晚上要1,000元真的很贵", "1,000"],
+      ["昨天晚上我们几个人吃饭加起来一共花了12,345,678元", "12,345,678"],
+      ["这个网站的后台我们最后决定用Node.js来写比较快", "Node.js"],
+      ["这一个大西瓜称出来的重量居然有13.5公斤那么重", "13.5"],
+      ["资料都放在我们的网站上面请打开example.com看看", "example.com"],
+      // The same with the end of whisper's phrase inside it.
+      ["我们这次旅行住的酒店一个晚上要1,\u200b000元真的很贵", "1,000"],
+    ] as const) {
+      const lines = subtitleLines(text);
+      expect.soft(lines.join(""), text).toBe(text.replaceAll("\u200b", ""));
+      expect.soft(lines.some((l) => l.includes(whole)), `${whole}: ${lines.join(" | ")}`).toBe(true);
+    }
   });
 });
 

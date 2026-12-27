@@ -165,7 +165,9 @@ export function groupSentences(
     cur.push(w);
     const next = words[i + 1];
     const pause = next && (next.start - w.end > maxGap || opts.splitAfter?.(i));
-    if (FINISHED.test(w.text) || pause) flush();
+    // "Node." and "js", "3." and "5公斤": whisper timed one name or number in pieces, its dot ends no sentence.
+    const dotInside = next && /[A-Za-z\d]\.$/.test(w.text) && /^[a-z\d]/.test(next.text) && oneWritten(w.text, next);
+    if ((FINISHED.test(w.text) && !dotInside) || pause) flush();
   });
   flush();
   return out;

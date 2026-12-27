@@ -178,7 +178,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
 <section id="install" class="two">
  <div><h2>三行安裝，一行開剪。</h2><p>目前沒有 Mac App：把三行指令貼進終端機就好。第一行需要先裝 <a href="https://brew.sh">Homebrew</a>；whisper-cpp 只有要處理說話內容時才用得到。沒用過終端機？<a href="https://github.com/ouyowu/siftcut/blob/main/docs/getting-started.zh-TW.md#1-安裝只做一次">從零上手</a>從打開視窗開始教。這個套件目前只在 macOS 上裝過。想從原始碼執行，請看 <a href="https://github.com/ouyowu/siftcut/blob/main/README.zh-TW.md#安裝">README</a>。</p><p>等 <code>siftcut doctor</code> 把每個工具都列成 <code>ok</code>，就把第四行裡的資料夾和歌換成你自己的再執行：從 Finder 把資料夾或歌拖進終端機視窗，路徑會自動打好。第一次執行會下載大約 250 MB 的模型（只下載一次），並顯示每個模型下載到哪裡。要剪對著鏡頭說話的影片，就不要加歌：<code>siftcut go ~/Footage/trip</code>（影片裡講中文時加上 <code>-l zh</code>）。跑完會列出產生的檔案。沒有另外設工作資料夾的話，它們在素材資料夾裡的 <code>.siftcut/export/</code>，Finder 預設不顯示，按 ⌘ + Shift + .（句點）才看得到。先看 <code>preview.mp4</code>，再開時間軸：Mac 上的 Resolve 點 Workspace → Scripts → SiftCut import；Final Cut Pro 點 File → Import → XML。</p></div>
  <div><pre id="cmd"><button class="copy" id="copy">複製</button><b>brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.11/siftcut-0.1.11.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.12/siftcut-0.1.12.tgz
 siftcut doctor</b></pre>
  <pre style="margin-top:8px"><b>siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</b></pre></div>
 </section>

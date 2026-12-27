@@ -17,10 +17,11 @@ English: [getting-started.md](getting-started.md)
 1. **安裝。** 一次貼一行。SiftCut 約佔 490 MB。
    ```sh
    brew install node ffmpeg whisper-cpp
-   npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.11/siftcut-0.1.11.tgz
+   npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.12/siftcut-0.1.12.tgz
    ```
 2. **檢查：**`siftcut doctor`。每個工具前面都是 `ok` 就行；少了哪個，就再跑一次第 1 步的第一行。
-3. **剪。** 第一次還會下載需要的模型，並顯示下載到哪裡。
+3. **剪。** 第一次還會下載需要的模型，並顯示下載到哪裡。模型留在
+   `~/.cache/siftcut/models`，只下載這一次。中途停了，先看它最後印出的幾行，再查[常見錯誤](#9-常見錯誤)。
    - 旅行素材配一首歌（模型約 250 MB）：`siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60`
    - 說話的影片：`siftcut go ~/Footage/talk -l zh`（英文不用加 `-l zh`）。它會先問幾個問題，再打開預覽確認頁；
      在那一頁按 **Export timelines**。
@@ -46,7 +47,7 @@ SiftCut 目前還沒有安裝檔，要在 Mac 內建的「終端機」裡安裝�
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.11/siftcut-0.1.11.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.12/siftcut-0.1.12.tgz
 siftcut doctor
 ```
 

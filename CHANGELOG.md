@@ -3,6 +3,18 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.12 (2026-12-27)
+
+Chinese subtitles that broke inside a number, and a field that got lost.
+
+- **Chinese subtitles:** a line no longer ends inside a number, a decimal or a dotted name. "1,000元" near the end of a
+  line came out as "1" and "000元", without its comma; "Node.js" and "example.com" could come apart the same way.
+- **Transcripts:** where whisper times "Node." and "js", or "3." and "5公斤", in two pieces, the dot no longer ends the
+  sentence. Footage you transcribed before keeps its old sentences until you transcribe it again.
+- **Cut plan:** a field inside `params` that SiftCut does not know is kept through edits. Listed under "Known" in the
+  notes of 0.1.10 and 0.1.11.
+- **Getting started:** where the models are kept, and what to look at first when a command fails.
+
 ## 0.1.11 (2026-12-27)
 
 What a first run says, and one hole in the rejects timeline.

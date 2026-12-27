@@ -69,7 +69,9 @@ export function subtitleLines(text: string, names: ReadonlySet<string> = new Set
   // speaker's phrase ended (PHRASE_EDGE, from the transcript): turbo writes spoken Mandarin without any punctuation,
   // and lines evened out by length alone broke inside phrases ("他們因為人 / 太多了").
   const parts = text
-    .split(/(?<=[，。！？；、,.!?;\u200b])|(?<=[：:])(?!\d)|(?<=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]\s+)(?=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])/)
+    .replaceAll(EDGE_IN_ONE, "")
+    // Not at the comma of 1,000 or the dot of 3.5, Node.js and example.com: cut there, the end of a line lost it ("1 | 000元").
+    .split(/(?<=[，。！？；、!?;\u200b])|(?<=,)(?!(?<=\d,)\d)|(?<=\.)(?!(?<=[A-Za-z\d]\.)[a-z\d])|(?<=[：:])(?!\d)|(?<=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]\s+)(?=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])/)
     .map((part) => part.replaceAll(PHRASE_EDGE, ""))
     // A space after punctuation ("OK, let's go") begins the next stretch, where it would be trimmed: it ends this one.
     .reduce<string[]>((all, part) => (all.length && /^\s/.test(part) ? [...all.slice(0, -1), `${all.at(-1)!.trimEnd()} `, part.trimStart()] : [...all, part]), [])
@@ -133,6 +135,8 @@ export function splitNames(texts: readonly string[]): Set<string> {
 
 /** Marks where a phrase of the speaker ended, in text handed to subtitleLines; never shown. */
 export const PHRASE_EDGE = "\u200b";
+/** The end of a phrase inside a number or a dotted name ("1,\u200b000", "Node.\u200bjs"): no place to end a line. */
+const EDGE_IN_ONE = /(?<=\d,|[A-Za-z\d]\.)\u200b(?=\d)|(?<=[A-Za-z\d]\.)\u200b(?=[a-z])/g;
 /** Chinese, Japanese and Thai, and full-width punctuation: written without spaces. */
 const UNSPACED = /[\u3000-\u9fff\uff00-\uffef\p{Script=Thai}]/u;
 /**

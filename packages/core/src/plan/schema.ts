@@ -222,8 +222,8 @@ export const CutPlanSchema = z.strictObject({
   version: z.literal(1),
   createdAt: z.string(),
   briefPresetId: z.string(),
-  /** The brief's parameters when the plan was made. */
-  params: EditParamsSchema,
+  /** The brief's parameters when the plan was made; a field SiftCut does not know is kept as it is. */
+  params: EditParamsSchema.passthrough(),
   targetDurationSec: z.number().positive().nullable(),
   segments: z.array(CutSegmentSchema),
   dropped: z.array(CutDroppedSchema),
