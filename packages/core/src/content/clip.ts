@@ -4,7 +4,7 @@ import { checkSiftcutHome, defaultModelsDir } from "../paths.ts";
 
 /**
  * CLIP (OpenAI, ViT-B/32), as converted to ONNX for transformers.js (Xenova/clip-vit-base-patch32, 8-bit). Runs on this
- * computer; downloaded once (~150 MB) into the models folder, next to the whisper models.
+ * computer; downloaded once (~156 MB) into the models folder, next to the whisper models.
  */
 export const CLIP_MODEL = "Xenova/clip-vit-base-patch32";
 /** CLIP's trained temperature (exp(logit_scale) ≈ 100): what the zero-shot pipeline uses for its softmax. */

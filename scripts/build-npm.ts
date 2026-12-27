@@ -62,7 +62,7 @@ await writeFile(
     {
       name: "siftcut",
       version: VERSION,
-      description: "Local-first AI rough cuts of talking-head videos and vlogs, as timelines for DaVinci Resolve, Final Cut Pro and Premiere Pro",
+      description: "Local-first AI rough cuts of talking-head videos and vlogs, as timelines for DaVinci Resolve and Final Cut Pro (a Premiere Pro XML is written, not yet opened in Premiere)",
       type: "module",
       bin: { siftcut: "siftcut.mjs" },
       dependencies: RUNTIME_DEPENDENCIES,

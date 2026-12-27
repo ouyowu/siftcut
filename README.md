@@ -1,7 +1,8 @@
 # SiftCut
 
 A local-first AI rough-cut assistant for **travel and daily vlogs**, and for talking-head videos. Point it at a folder
-of clips, hundreds of them, and get an editable timeline for **DaVinci Resolve, Premiere Pro or Final Cut Pro**: the
+of clips, hundreds of them, and get an editable timeline for **DaVinci Resolve or Final Cut Pro** (an XML for Premiere Pro is written too; nobody has
+opened one in Premiere yet): the
 usable shots picked and cut on the beat of your song, in the order of the trip, or the best take of every line with
 the flubs and dead air out. Every decision is explained, nothing you shot is deleted or re-encoded, and your footage
 never leaves your computer.
@@ -22,7 +23,7 @@ siftcut doctor
 This installs a built package from the release page (SiftCut is not on the npm registry). From then on the command is
 `siftcut` in any folder: no `pnpm`, no alias. To update, run the second line again with the new version number in both
 places of the address. So far this has only been installed on macOS (Node 22: under ten seconds, about 490 MB on disk
-with its dependencies).
+with its dependencies). It was also installed with the Node that Homebrew gave on 2026-12-27 (Node 26), and a montage of generated clips was cut to music with it; real footage, speech, the review page and the first download of the models were not run on Node 26.
 
 **From source,** to follow the newest changes or to change the code:
 
@@ -112,7 +113,7 @@ Early. Every step runs and is covered by tests on generated footage; how far eac
 | Montage cut to music (`go --music`) | a Japan trip: 200 clips, 84 min, 45 GB | imported into DaVinci Resolve 21: cuts on the beat, dissolves and song in place |
 | Talking vlog with B-roll, teaser and music bed (AI director) | two 10-minute episodes of the same trip | imported into Resolve: clips, B-roll, titles, fades |
 | Shot search and tags (`tag`, `find`): **Beta** | 50 frames sampled from the Japan trip, judged by eye | top tag fits 35 of 50: food, rooms, streets, night, animals right; arcades, toys, expo booths, signs fall back to the nearest tag. The "unusable" score (**Experimental**) flagged 10 of them, none really unusable, so it only lowers a shot's chances |
-| Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback works in a real browser (seven changes of clip in a row); its sound and phone-width layout have not been checked |
+| Review page (`review`) | the first 10-minute episode: 225 lines, 74 clips | keep, leave out, move, swap take, pauses, undo and export from the page all write `cut_plan.json`; the 540p browser copies took 11 minutes and 221 MB. Playback works in a real browser (seven changes of clip in a row); its sound has not been checked, and its phone-width layout only at 390 px in headless Chrome, not on a phone |
 | Talking-head takes and retakes: **Experimental** | 25 lines said twice in the Japan trip (no deliberate retakes) | a line repeated in one breath ("咖啡咖啡") ranks above the clean one in 5 of 25; untested on real retakes |
 | A trip sorted into episodes and sections before cutting (`catalog`, [series](docs/series.md)): **Experimental** | one island trip: 238 clips, 289 min | catalogued in under 10 minutes and sorted into 4 episodes by an AI client; three of them cut by their outlines. Tried on this one shoot only |
 | A lively, variety-show style cut (zooms, reaction titles, title sounds): **Experimental** | cuts from the same trip | zoom keyframes and titles come into Final Cut Pro and Resolve and stay editable there; one 9½-minute cut made with it, not yet finished by hand in an editor |
@@ -126,7 +127,8 @@ Speech: English and Mandarin (other whisper languages untested). macOS is the ma
 installed), but with the five transcription tests and the one test of the real tagging model skipped, because
 whisper.cpp and that model are not on the runner. So scanning, planning, montage and export are exercised on Linux by
 the tests; **speech transcription, the real tagging model and a whole cut of real footage have not been run on Linux.**
-Not tried at all: Linux on ARM, Node versions other than 20 in the tests, Windows.
+Not tried at all: the three install lines on a clean Mac, from nothing; Linux on ARM; Node versions other than 20 in the
+tests; Windows.
 
 ## Models, files and privacy
 
@@ -137,15 +139,15 @@ Not tried at all: Linux on ARM, Node versions other than 20 in the tests, Window
 
 
 **Models.** Each is downloaded once, on first use, from huggingface.co (Silero VAD from GitHub) into the models folder; no account is needed, and
-afterwards SiftCut works offline. A landscape montage needs about 250 MB of them (252 MB on disk when measured), a vertical or square one about 41 MB more. No progress is shown, so a slow connection can
+afterwards SiftCut works offline. A landscape montage needs about 250 MB of them (247 MB of files when measured), a vertical or square one about 43 MB more. No progress is shown, so a slow connection can
 look like a stop:
 
 | Model | For | Size |
 |---|---|---|
 | whisper `base.en` / `large-v3-turbo-q5_0` | English / Mandarin speech (`transcribe`) | 148 MB / 574 MB |
 | Silero VAD (MIT) | where a voice is heard (`transcribe`, `catalog`) | 2 MB |
-| CLIP ViT-B/32, 8-bit | what each shot shows, unusable stretches (`tag`) | ~150 MB |
-| deep-image-orientation-detection (MIT) | shots on their side or upside down (`tag`) | 80 MB |
+| CLIP ViT-B/32, 8-bit | what each shot shows, unusable stretches (`tag`) | ~156 MB |
+| deep-image-orientation-detection (MIT) | shots on their side or upside down (`tag`) | 81 MB |
 | DETR ResNet-50, 8-bit | the subject, for vertical cuts of landscape footage | ~43 MB |
 | Beat This! small | the beats of a song (`music`) | 10 MB |
 
@@ -189,13 +191,13 @@ constant-frame-rate copies so cuts land exactly. Running it again only re-reads 
 siftcut tag ~/Footage/tripod-video        # --lang zh for Chinese
 ```
 
-A small image model (CLIP, downloaded once, ~150 MB) runs on your computer and tags every scene frame: landscape,
+A small image model (CLIP, downloaded once, ~156 MB) runs on your computer and tags every scene frame: landscape,
 street, food, people, performance… It also marks stretches that look unusable: the camera carried or set down, out of
 focus, too dark. Each frame also gets a shot size (wide, medium, close-up). Marked only, nothing is removed; the AI director gets them
 as hints. On real travel footage most of these marks were wrong, so the montage only prefers other shots to them, never
 holds them back.
 
-A second model (80 MB, downloaded once) looks at which way up each frame is: a camera worn on the body or hung somewhere
+A second model (81 MB, downloaded once) looks at which way up each frame is: a camera worn on the body or hung somewhere
 keeps the rotation it had when recording began, so half a clip can be upside down. The montage holds such stretches back
 as it does nearly black ones: used only when nothing else fits. It can be wrong under water, straight down, in the dark
 and on pictures of pictures. SiftCut does not turn them; do that in your editor. Tagging takes longer with it: about 0.2 s

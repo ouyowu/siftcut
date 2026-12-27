@@ -9,7 +9,7 @@ import { ensureModel } from "../util/model.ts";
  */
 export const UPRIGHT_MODEL = {
   name: "picture orientation model",
-  size: "80 MB",
+  size: "81 MB",
   file: "orientation_model_v2.onnx",
   url: "https://huggingface.co/DuarteBarbosa/deep-image-orientation-detection/resolve/9bc7687b9fd5152e220084ca23e13e7fa1daec38/orientation_model_v2_0.9882.onnx",
   sha256: "cffe911c1dff47fbfbbd90110aaab9c07134645c460d35b3ae8832079bea91ba",

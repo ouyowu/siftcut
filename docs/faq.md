@@ -38,8 +38,8 @@ It is downloading models, and no progress is shown. Each is downloaded once; aft
 
 | For | Downloaded | Measured on disk (2026-12-27) |
 |---|---|---|
-| a landscape montage | CLIP, the model that tells which way up a picture is, the beat model | 252 MB |
-| a vertical or square montage | the model that finds each shot's subject | 41 MB more |
+| a landscape montage | CLIP, the model that tells which way up a picture is, the beat model | 247 MB |
+| a vertical or square montage | the model that finds each shot's subject | 43 MB more |
 | Mandarin speech | whisper `large-v3-turbo-q5_0` and the voice detector | about 575 MB more |
 | English speech | whisper `base.en` (148 MB by the README's table) | not downloaded for this page |
 

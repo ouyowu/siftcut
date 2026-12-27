@@ -32,7 +32,7 @@ siftcut doctor
 
 That is all: `siftcut` now works in every Terminal window, so skip steps 3 and 4 and go on to section 2. To update
 later, paste the second line again with the new version number in both places of the address. So far this has only
-been installed on macOS (under ten seconds, about 490 MB on disk).
+been installed on macOS, with Node 22 (under ten seconds, about 490 MB on disk). It was also installed with the Node that Homebrew gave on 2026-12-27 (Node 26), and a montage of generated clips was cut to music with it; real footage, speech, the review page and the first download of the models were not run on Node 26.
 
 **Or from source** (steps 3 and 4), to follow the newest changes or to change the code:
 
@@ -187,8 +187,8 @@ On a slow connection that silence can last minutes; it is not stuck. What arrive
 
 | When | Downloaded | Size on disk |
 |---|---|---|
-| a landscape montage (`go --music`) | CLIP (what a shot shows, 162 MB), the model that tells which way up a picture is (81 MB), the beat model (10 MB) | 252 MB in all |
-| a vertical or square montage (`--aspect 9:16`) | the model that finds each shot's subject; the message says "~43 MB, once" | 41 MB more |
+| a landscape montage (`go --music`) | CLIP (what a shot shows, 156 MB), the model that tells which way up a picture is (81 MB), the beat model (10 MB) | 247 MB in all |
+| a vertical or square montage (`--aspect 9:16`) | the model that finds each shot's subject; the message says "~43 MB, once" | 43 MB more |
 | Mandarin speech (`-l zh` / `--language zh`) | whisper `large-v3-turbo-q5_0` (574 MB; tools that count in 1,024s show 547) and the voice detector (2 MB) | about 575 MB more |
 
 English speech (`base.en`) was not downloaded for this page. Afterwards SiftCut runs offline.
@@ -517,7 +517,7 @@ code 0.
 
 | Command | Time | What it wrote or printed |
 |---|---|---|
-| `siftcut montage ~/Footage/trip --length 30 --aspect 9:16 --force` | 17 s (with the 41 MB download) | `11 shots from 8 clips (of 60 usable shots), 30.0 s`; the previous cut saved as `cut_plan.backup.json` |
+| `siftcut montage ~/Footage/trip --length 30 --aspect 9:16 --force` | 17 s (with the 43 MB download) | `11 shots from 8 clips (of 60 usable shots), 30.0 s`; the previous cut saved as `cut_plan.backup.json` |
 | `siftcut export ~/Footage/trip` (that vertical cut) | 15 s | a 2160x3840 timeline, `preflight: pass`, the same set of files as in section 3, a 720x1280 `preview.mp4` |
 | `siftcut find ~/Footage/trip "food on a table"` | 2 s | ten moments, best first, as `score  clip  time` (for example `0.297  DJI_20250301145421_0065_D  1:02.0`) |
 | `siftcut find ~/Footage/trip 美食` (a tag's Chinese name) | 1 s | the same kind of list |

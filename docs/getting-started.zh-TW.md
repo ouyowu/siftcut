@@ -28,7 +28,7 @@ siftcut doctor
 ```
 
 這樣就裝好了：之後在任何終端機視窗都能直接打 `siftcut`，第 3、4 步可以跳過，直接看第 2 節。以後要更新，把第二行網址裡
-兩處版本號換成新的，再貼一次。目前只在 macOS 上這樣裝過（不到十秒，約佔 490 MB）。
+兩處版本號換成新的，再貼一次。目前只在 macOS 上、用 Node 22 這樣裝過（不到十秒，約佔 490 MB）。2026-12-27 也用 Homebrew 當時給的 Node（Node 26）裝過，並用產生的測試素材跑過一次配樂混剪；真實素材、說話內容的轉錄、預覽確認頁、第一次下載模型，都還沒在 Node 26 上跑過。
 
 **或者從原始碼安裝**（第 3、4 步；想跟上最新修改，或想自己改程式）：
 
@@ -170,8 +170,8 @@ Downloading the beat model (10 MB) to ~/siftcut-home/models ...
 
 | 什麼時候 | 下載了什麼 | 磁碟上的大小 |
 |---|---|---|
-| 橫式混剪（`go --music`） | CLIP（鏡頭拍的是什麼，162 MB）、判斷畫面有沒有擺正的模型（81 MB）、節拍模型（10 MB） | 共 252 MB |
-| 直式或方形混剪（`--aspect 9:16`） | 找出每個鏡頭主體的模型；訊息寫「~43 MB, once」 | 再多 41 MB |
+| 橫式混剪（`go --music`） | CLIP（鏡頭拍的是什麼，156 MB）、判斷畫面有沒有擺正的模型（81 MB）、節拍模型（10 MB） | 共 247 MB |
+| 直式或方形混剪（`--aspect 9:16`） | 找出每個鏡頭主體的模型；訊息寫「~43 MB, once」 | 再多 43 MB |
 | 中文語音（`-l zh` / `--language zh`） | whisper `large-v3-turbo-q5_0`（574 MB；以 1,024 為單位計算的工具會顯示 547）和人聲偵測模型（2 MB） | 再多約 575 MB |
 
 英文語音（`base.en`）本頁沒有下載。下載完之後，SiftCut 可以離線執行。
@@ -489,7 +489,7 @@ gemini mcp add --scope user siftcut <repo>/node_modules/.bin/tsx <repo>/packages
 
 | 指令 | 耗時 | 產生的檔案和畫面上顯示的內容 |
 |---|---|---|
-| `siftcut montage ~/Footage/trip --length 30 --aspect 9:16 --force` | 17 秒（含下載 41 MB） | `11 shots from 8 clips (of 60 usable shots), 30.0 s`；原本的剪輯表另存成 `cut_plan.backup.json` |
+| `siftcut montage ~/Footage/trip --length 30 --aspect 9:16 --force` | 17 秒（含下載 43 MB） | `11 shots from 8 clips (of 60 usable shots), 30.0 s`；原本的剪輯表另存成 `cut_plan.backup.json` |
 | `siftcut export ~/Footage/trip`（上面那條直式） | 15 秒 | 2160x3840 的時間軸、`preflight: pass`、和第 3 節同一組檔案、720x1280 的 `preview.mp4` |
 | `siftcut find ~/Footage/trip "food on a table"` | 2 秒 | 十個時間點，最符合的排最前，格式是「分數　素材　時間」（例如 `0.297  DJI_20250301145421_0065_D  1:02.0`） |
 | `siftcut find ~/Footage/trip 美食`（標籤的中文名稱） | 1 秒 | 同樣格式的清單 |
