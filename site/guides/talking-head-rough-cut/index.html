@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Make a talking-head rough cut on your own computer | SiftCut</title>
+<meta name="description" content="Start with a folder of talking-head takes, run one command, review each line, and open the rough cut in DaVinci Resolve.">
+<link rel="canonical" href="https://www.siftcut.app/guides/talking-head-rough-cut/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Make a talking-head rough cut on your own computer">
+<meta property="og:description" content="Start with a folder of talking-head takes, run one command, review each line, and open the rough cut in DaVinci Resolve.">
+<meta property="og:url" content="https://www.siftcut.app/guides/talking-head-rough-cut/">
+<meta property="og:image" content="https://www.siftcut.app/assets/og-en.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#232527">
+<style>
+:root{--bg:#232527;--well:#191b1c;--line:#3d4145;--ink:#f1f2f2;--mid:#b9bdc0;--dim:#9a9fa3;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}html{background:var(--bg);color:var(--ink);font:17px/1.55 var(--sans);-webkit-font-smoothing:antialiased}a{color:inherit;text-underline-offset:3px}:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+header{display:flex;justify-content:space-between;align-items:center;padding:0 24px;height:56px}.logo{font-weight:700;font-size:19px;text-decoration:none}header nav a{color:var(--mid);font-size:15px;text-decoration:none;padding:10px 0}header nav a:hover{color:var(--ink)}
+main{padding:28px 24px 0}h1{font-size:clamp(34px,4vw,56px);line-height:1.04;letter-spacing:-.035em;font-weight:680;max-width:24ch;text-wrap:balance}.lede{margin-top:20px;color:var(--mid);max-width:66ch}h2{font-size:clamp(26px,2.6vw,36px);line-height:1.1;letter-spacing:-.025em;font-weight:660;margin:88px 0 18px;max-width:26ch;text-wrap:balance}p{max-width:68ch}p+p{margin-top:14px}main>p,main>ul{margin-top:14px}ul{padding-left:20px;max-width:68ch}li{margin-top:10px;color:var(--mid)}li b{color:var(--ink);font-weight:600}pre{background:var(--well);padding:18px 20px;font-size:14px;line-height:1.65;overflow-x:auto;color:var(--ink);max-width:780px;margin-top:14px}code{font-size:.92em}.more{margin-top:10px}.more a{color:var(--mid)}footer{display:flex;flex-wrap:wrap;gap:8px 28px;color:var(--dim);padding:96px 24px 36px;font-size:15px}@media(max-width:700px){header,main{padding-inline:16px}footer{padding-inline:16px}}
+</style>
+</head>
+<body>
+<header><a class="logo" href="/">SiftCut</a><nav><a href="/">Back to SiftCut</a> &nbsp; <a href="/compare/">Compare</a></nav></header>
+<main>
+<h1>Make a talking-head rough cut, one line at a time.</h1>
+<p class="lede">If you record yourself explaining a place, product or idea, the folder can hold several starts, restarts and complete takes. SiftCut makes a first pass from the spoken lines, then gives you a local review page to decide what stays before you finish the timeline in DaVinci Resolve or Final Cut Pro.</p>
+
+<h2>Install it.</h2>
+<pre>brew install node ffmpeg whisper-cpp
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.13/siftcut-0.1.13.tgz
+siftcut doctor</pre>
+<p>That installs a built package from the release page; SiftCut is not on the npm registry. It needs a terminal, and so far the package has only been installed on macOS. Running from source is in the <a href="https://github.com/ouyowu/siftcut#install">README</a>.</p>
+
+<h2>Start with the folder.</h2>
+<p>Put the camera files for one piece in a folder. Keep the originals where they are; SiftCut reads them and stores its analysis beside the footage by default. If you prefer another working folder, SiftCut also supports <code>SIFTCUT_HOME</code>.</p>
+<p>There is no desktop app. You will use Terminal, but the first pass is one command:</p>
+<pre>siftcut go ~/Footage/my-talk</pre>
+<p>For Mandarin, add <code>--language zh</code>. Replace the example path with your folder. You can drag the folder from Finder into Terminal to enter its path. SiftCut scans the clips, asks for an edit brief if you have not made one, transcribes the speech, creates a rules-based rough cut, and opens the review page.</p>
+
+<h2>Answer the brief, then let it make a first pass.</h2>
+<p>The brief asks what kind of edit you want and for the details needed by that preset. You can leave the defaults where they fit. If you run the command outside an interactive Terminal, the questions cannot be answered there; SiftCut saves the scan and tells you to fill in the brief before running <code>siftcut go</code> again.</p>
+<p>The first run may download the speech model. The command reports its steps as it scans, transcribes and builds the cut. The result is a draft: recognition can miss words, mix up lines around pauses or merge a line said twice, so do not approve a take from its transcript alone.</p>
+
+<h2>Open the review page.</h2>
+<p>The page lists spoken lines in rough-cut order. Select a line to play it; use <b>Play cut</b> to hear the kept parts from that point. Lines marked for checking have a red wavy underline; <b>Next to check</b> takes you through them. You can use <b>Keep</b> to restore a line, leave a line out, or move it with the up and down buttons. Changes are saved to <code>cut_plan.json</code> as you make them.</p>
+<p>When a line has other recognized takes, the page lists them with a score and reason. Press <b>Play</b> to listen and <b>Use</b> to switch. The replaced take remains available, so you can switch back. Nothing that was left out is lost: it stays on the page and on a separate rejects timeline.</p>
+
+<h2>What gets cut, and what needs your eye.</h2>
+<ul>
+<li><b>Clear speech and long pauses.</b> SiftCut makes a line-by-line rough cut and can shorten pauses. The review page shows the recorded and kept pause; choose <b>Shorter</b>, <b>Longer</b> or <b>Keep all</b>.</li>
+<li><b>A line you stumbled on.</b> Say "sorry" or "let me try that again" and say the line again. The unfinished line and that phrase are both taken out.</li>
+<li><b>Retakes.</b> When SiftCut recognises the same line said more than once, it keeps the take it scores highest and lists the others beside it. Two neighbouring lines that only look alike are both kept and marked for you to check. It will not find every restart or always pick the right performance. Speech recognition may merge two deliveries or leave out a filler word, so play the video and compare the full take.</li>
+<li><b>What the camera shows.</b> You decide whether the expression, gesture, focus and framing work. The transcript cannot judge whether the shot looks right or whether a sentence feels natural in context.</li>
+</ul>
+<p>For each line, check the beginning and ending, the words around pauses, and the moment after a restart. Keep a line when you are unsure, and click <b>OK</b> on a marked line once it is right.</p>
+
+<h2>Export and finish in Resolve.</h2>
+<p>When the cut reads well, click <b>Export timelines</b>. The page writes the Resolve and Final Cut timeline files, a Premiere timeline, rejects, marker EDLs and <code>decisions.md</code>. It does not render another <code>preview.mp4</code> from the page.</p>
+<p>On a Mac with DaVinci Resolve installed, the export can add a SiftCut import entry under Workspace → Scripts. Otherwise, in Resolve choose File → Import → Timeline and open <code>timeline.fcpxml</code>. Set the project frame rate to the rate printed by the export. Resolve does not read the markers from FCPXML, so import <code>timeline-markers.edl</code> separately when you need them. Then make the final timing, sound, colour and title decisions in Resolve.</p>
+
+<h2>What has and has not been tried.</h2>
+<ul>
+<li><b>Take ranking:</b> Experimental. The available check used 25 lines said twice in a Japan trip, without deliberate retakes; it has not been tested on real retakes.</li>
+<li><b>English talking-head footage:</b> no real English talking-head footage has been validated for this workflow.</li>
+<li><b>DaVinci Resolve:</b> talking cuts have been imported in documented projects; check the current limits in <a href="https://github.com/ouyowu/siftcut/blob/main/docs/tested.md">the tested record</a>.</li>
+<li><b>Premiere Pro:</b> the timeline is written, but Premiere import has not been tried.</li>
+<li><b>No app:</b> SiftCut is a command-line tool. You need Terminal to start the process.</li>
+</ul>
+
+<h2>More.</h2>
+<p class="more"><a href="/guides/travel-footage-to-music/">Travel footage to music</a> · <a href="/guides/resolve-fcpxml-ai-rough-cut/">Resolve with an AI client</a> · <a href="/compare/gling-eddie-ai-alternative/">Gling and Eddie AI</a> · <a href="/compare/">How SiftCut compares with eleven other tools</a> · <a href="/">Home</a></p>
+<p>Written by SiftCut, 28 December 2026.</p>
+</main>
+<footer><span>SiftCut, AGPL-3.0-or-later</span><a href="/">Home</a><a href="/compare/">How it compares</a><a href="https://github.com/ouyowu/siftcut#readme">Documentation</a></footer>
+</body></html>

@@ -122,6 +122,6 @@ for f in os.listdir(A+'v'): shutil.copy(A+'v/'+f,C+'sea/v/'+f)
 for f in os.listdir(A+'left'): shutil.copy(A+'left/'+f,C+'left/'+f)
 os.makedirs(OUT+'compare',exist_ok=True); shutil.copy(A+'compare.html',OUT+'compare/index.html')
 os.makedirs(OUT+'zh-tw/compare',exist_ok=True); shutil.copy(A+'compare.zh-tw.html',OUT+'zh-tw/compare/index.html')
-for f,p in (('article-gling-eddie-ai.html','compare/gling-eddie-ai-alternative'),('article-travel-footage-to-music.html','guides/travel-footage-to-music'),('article-resolve-ai-rough-cut.html','guides/resolve-fcpxml-ai-rough-cut')):  # English articles
+for f,p in (('article-gling-eddie-ai.html','compare/gling-eddie-ai-alternative'),('article-travel-footage-to-music.html','guides/travel-footage-to-music'),('article-resolve-ai-rough-cut.html','guides/resolve-fcpxml-ai-rough-cut'),('article-talking-head-rough-cut.html','guides/talking-head-rough-cut')):  # English articles
     os.makedirs(OUT+p,exist_ok=True); shutil.copy(A+f,OUT+p+'/index.html')
 print('ok',len(en),len(zh))
