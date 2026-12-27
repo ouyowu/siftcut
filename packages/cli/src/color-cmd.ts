@@ -42,11 +42,11 @@ export async function colorDetectCommand(manifest: string, opts: { look?: string
   const { plan, path } = await color.detectColor(manifest, { look: opts.look, cameraRules: pairs(opts.camera, "--camera"), clipRules: pairs(opts.clip, "--clip"), officialLuts, onProgress });
   const label: Record<string, string> =
     lang === "zh"
-      ? { "clip-rule": "手动指定", metadata: "文件元数据", "camera-rule": "按机型规则", default: "看起来是普通画面（Rec.709）", unknown: "不确定" }
+      ? { "clip-rule": "手动指定", metadata: "文件元数据", "camera-rule": "按机型规则", default: "按画面推断", unknown: "不确定" }
       : { "clip-rule": "your clip rule", metadata: "file metadata", "camera-rule": "camera rule", default: "looks standard", unknown: "unknown" };
   for (const c of plan.clips) {
     const name = c.profile ? color.getProfile(c.profile).name[lang] : lang === "zh" ? "？需要你指定" : "? needs your choice";
-    console.log(`  ${c.relPath.padEnd(28)} ${(c.camera ?? "-").padEnd(16)} ${name}  (${label[c.source]})`);
+    console.log(lang === "zh" ? `  ${c.relPath.padEnd(28)} ${(c.camera ?? "-").padEnd(16)} ${name}（${label[c.source]}）` : `  ${c.relPath.padEnd(28)} ${(c.camera ?? "-").padEnd(16)} ${name}  (${label[c.source]})`);
   }
   const unknown = plan.clips.filter((c) => !c.profile);
   if (unknown.length) {
@@ -57,8 +57,9 @@ export async function colorDetectCommand(manifest: string, opts: { look?: string
     console.log(lang === "zh" ? "  所有可选值：siftcut color profiles --lang zh" : "  All profiles: siftcut color profiles");
   }
   const look = color.getLook(plan.look);
-  console.log(`\n${lang === "zh" ? "风格" : "Look"}: ${look.name[lang]}   (--look ${color.LOOKS.map((l) => l.id).join(" | ")})`);
-  console.log(`${lang === "zh" ? "已保存" : "Saved"}: ${path}`);
+  const looks = color.LOOKS.map((l) => l.id).join(" | ");
+  console.log(lang === "zh" ? `\n风格：${look.name.zh}（可用 --look ${looks} 更换）` : `\nLook: ${look.name.en}   (--look ${looks})`);
+  console.log(lang === "zh" ? `已保存：${path}` : `Saved: ${path}`);
   if (opts.next !== false) console.log(lang === "zh" ? "下一步：siftcut color apply --lang zh（生成 LUT 和前后对比图）" : "Next: siftcut color apply (LUTs and before/after previews)");
 }
 
@@ -105,13 +106,26 @@ export async function colorCompareCommand(a: string, b: string) {
   console.log("Under ~1% mean is hard to see; above ~3% compare the previews by eye.");
 }
 
+/** What was done to a shot and why (balance.ts writes it in English, parts joined by ", "), in Chinese. */
+export function whyZh(why: string): string {
+  const said: Record<string, string> = {
+    "night: not brightened": "夜景：没有提亮",
+    "sunset: colour kept": "日落：颜色保持原样",
+    warmer: "调暖",
+    cooler: "调冷",
+    "colour not judged: too little near grey": "没有判断颜色：画面里接近灰色的部分太少",
+    "already close": "已经接近，没有调整",
+  };
+  return why.split(", ").map((part) => said[part] ?? part.replace(/^([+-]?\d+(?:\.\d+)?) stop$/, "曝光 $1 档")).join("，");
+}
+
 export async function colorBalanceCommand(manifest: string, opts: { lang?: string }) {
   const zh = parseLang(opts.lang) === "zh";
   const { balance, path, luts } = await color.balanceColor(manifest, { onProgress });
   process.stderr.write("\n");
   const t = balance.target;
   console.log(zh ? `全片中位数：亮度 ${t.luminance}，红/绿 ${t.red}，蓝/绿 ${t.blue}。每条素材向这组数值靠近一部分：` : `Film medians: luminance ${t.luminance}, red/green ${t.red}, blue/green ${t.blue}. Each shot moves part of the way there:`);
-  for (const c of balance.clips) console.log(`  ${c.clipId.padEnd(34)} R ${c.gains[0].toFixed(2)} G ${c.gains[1].toFixed(2)} B ${c.gains[2].toFixed(2)}  ${c.why}`);
+  for (const c of balance.clips) console.log(`  ${c.clipId.padEnd(34)} R ${c.gains[0].toFixed(2)} G ${c.gains[1].toFixed(2)} B ${c.gains[2].toFixed(2)}  ${zh ? whyZh(c.why) : c.why}`);
   console.log(
     zh
       ? `\n${path}\n预览和审片页会自动用上。给剪辑软件（如达芬奇）用的每条素材的 LUT（转换 + 平衡 + 风格）在：${luts[0] ? resolve(luts[0], "..") : "—"}`

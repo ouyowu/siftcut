@@ -160,6 +160,46 @@ describe("review edits", () => {
     expect(order(back)).toEqual(order(plan));
   });
 
+  it("brings a shot back as the shot it was, not as its whole clip", () => {
+    // A montage's piece is part of a clip without speech (2 s of a longer clip here). Left out and kept again in the
+    // review page, it came back as the whole clip: on real footage a 124 s montage became 270 s, every cut off the beat.
+    const silent = setup({ a: { sentences: [A] }, v: { sentences: [] } });
+    const one = { ...buildCutPlan(silent).plan };
+    const shot = { ...one.segments[0]!, clipId: "v", sentenceIds: [], start: 3, end: 5, alternatives: [], asShot: true as const };
+    one.segments = [one.segments[0]!, shot];
+    one.dropped = one.dropped.filter((d) => d.clipId !== "v");
+    const key = (p: CutPlan) => reviewModel(p, silent).items.find((i) => i.clipId === "v")!.key;
+    const out = applyEdit(one, silent, { op: "drop", key: key(one) });
+    const back = applyEdit(out, silent, { op: "keep", key: key(out) });
+    const again = back.segments.find((s) => s.clipId === "v")!;
+    expect([again.start, again.end]).toEqual([3, 5]);
+    // All of it as it was: the same pieces in the same order, the same length, nothing left listed as dropped for it.
+    expect(back.segments).toEqual(one.segments);
+    expect(back.totalDurationSec).toBeCloseTo(out.totalDurationSec + 2, 3); // the shot's two seconds, not its clip's
+    expect(back.dropped.some((d) => d.clipId === "v")).toBe(false);
+  });
+
+  it("keeps a montage's chapters on the shots they began at, through an edit", () => {
+    const silent = setup({ a: { sentences: [A] }, v: { sentences: [] }, w: { sentences: [] } });
+    const one = { ...buildCutPlan(silent).plan };
+    const shot = (clipId: string, start: number) => ({ ...one.segments[0]!, clipId, sentenceIds: [], start, end: start + 2, alternatives: [], asShot: true as const });
+    one.segments = [one.segments[0]!, shot("v", 0), shot("w", 0), shot("v", 3), shot("w", 3)];
+    one.dropped = one.dropped.filter((d) => d.clipId !== "v" && d.clipId !== "w");
+    one.chapters = [{ segment: 1, title: "day 1" }, { segment: 3, title: "day 2" }];
+    const keys = reviewModel(one, silent).items.filter((i) => i.state !== "drop").map((i) => i.key);
+    // A shot before "day 2" goes: "day 2" still begins at the same shot, now one place earlier.
+    const fewer = applyEdit(one, silent, { op: "drop", key: keys[2]! });
+    expect(fewer.segments.map((s) => `${s.clipId}@${s.start}`).slice(1)).toEqual(["v@0", "v@3", "w@3"]);
+    expect(fewer.chapters).toEqual([{ segment: 1, title: "day 1" }, { segment: 2, title: "day 2" }]);
+    // The shot a chapter began at goes: the chapter begins at the next one.
+    const gone = applyEdit(one, silent, { op: "drop", key: keys[3]! });
+    expect(gone.chapters).toEqual([{ segment: 1, title: "day 1" }, { segment: 3, title: "day 2" }]);
+    expect(gone.segments[3]).toMatchObject({ clipId: "w", start: 3 });
+    // The first shot of all goes, and with it the shot "day 1" began at: both chapters move up; none is lost or doubled.
+    const first = applyEdit(fewer, silent, { op: "drop", key: reviewModel(fewer, silent).items.filter((i) => i.state !== "drop")[1]!.key });
+    expect(first.chapters).toEqual([{ segment: 1, title: "day 2" }]);
+  });
+
   it("takes out one of several places a clip without speech plays, and lists it as left out with the last", () => {
     const silent = setup({ a: { sentences: [A] }, v: { sentences: [] } });
     const one = { ...buildCutPlan(silent).plan };

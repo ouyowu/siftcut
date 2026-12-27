@@ -249,6 +249,8 @@ it("says why the save failed and what could not be put back, when the rollback f
     expect.soft(error.message).toMatch(/could not be moved back/);
     expect.soft(error.message).toMatch(/\.series-save/);
     // The old plan is still in the backups, under a name that says what it is.
+    await fsp.utimes(join(out, ".series-save"), 1, 1);
+    await expect(save("a", "b")).rejects.toThrow(/check the backups/);
     expect((await readdir(join(out, ".series-save"))).some((n) => n.endsWith("series_plan.json"))).toBe(true);
   } finally {
     stuck.mockRestore();
@@ -287,6 +289,59 @@ it("rolls back both episodes and the plan if the final summary cannot be written
     }
     expect(await readdir(summary)).toEqual([]);
   } finally {
+    vi.unstubAllEnvs();
+    await rm(trip, { recursive: true });
+  }
+});
+
+it("rolls back if a clip disappears after linking but before the episode scan", async () => {
+  const trip = await mkdtemp(join(tmpdir(), "series-missing-"));
+  const fsp = await import("node:fs/promises");
+  const real = fsp.symlink;
+  const link = vi.spyOn(fsp, "symlink");
+  try {
+    vi.stubEnv("SIFTCUT_HOME", trip);
+    const out = seriesDir(trip);
+    await mkdir(out, { recursive: true });
+    const file = join(trip, "a.mp4");
+    await writeFile(file, "a");
+    await writeFile(join(out, "catalog.json"), JSON.stringify({ ...CATALOG, footageDir: trip, clips: [{ ...clip("a"), file }] }));
+    link.mockImplementationOnce(async (target, path) => {
+      await real(target, path);
+      await rename(file, file + ".moved");
+    });
+    await expect(saveSeries(trip, { episodes: [episode("subject", section("A", ["a"]))] })).rejects.toThrow(/a\.mp4.*ep01/);
+    expect(await readdir(out)).toEqual(["catalog.json"]);
+  } finally {
+    link.mockRestore();
+    vi.unstubAllEnvs();
+    await rm(trip, { recursive: true });
+  }
+});
+
+it("reports failed cleanup after rollback and lets a later series save proceed", async () => {
+  const trip = await mkdtemp(join(tmpdir(), "series-cleanup-"));
+  const fsp = await import("node:fs/promises");
+  const real = fsp.rm;
+  const cleanup = vi.spyOn(fsp, "rm").mockImplementation(async (path, options) => {
+    if (String(path).includes(".series-save")) throw new Error("EBUSY removing lock");
+    await real(path, options);
+  });
+  try {
+    vi.stubEnv("SIFTCUT_HOME", trip);
+    const out = seriesDir(trip);
+    await mkdir(out, { recursive: true });
+    const file = join(trip, "a.mp4");
+    await writeFile(file, "a");
+    await writeFile(join(out, "catalog.json"), JSON.stringify({ ...CATALOG, footageDir: trip, clips: [{ ...clip("a"), file }] }));
+    const save = () => saveSeries(trip, { episodes: [episode("subject", section("A", ["a"]))] });
+    await mkdir(join(out, "series.md"));
+    await expect(save()).rejects.toThrow(/series\.md.*\.series-save.*EBUSY/);
+    cleanup.mockRestore();
+    await rm(join(out, "series.md"), { recursive: true });
+    expect((await save()).episodes).toHaveLength(1);
+  } finally {
+    cleanup.mockRestore();
     vi.unstubAllEnvs();
     await rm(trip, { recursive: true });
   }

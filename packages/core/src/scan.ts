@@ -1,6 +1,7 @@
 import { checkSiftcutHome, defaultWorkDir, rejectLinkedOutput } from "./paths.ts";
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { cpus } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { noopProgress, type ProgressHandler } from "./events.ts";
@@ -173,12 +174,14 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
   if (!manifest.clips.length) throw new Error(`No readable clips in ${dir}. ${warnings[0]?.message ?? "Check the video files and run siftcut doctor."}`);
   // Beside the old one, then renamed over it: a scan that stops while writing must not leave half a manifest
   // (the old one holds the links to transcripts).
-  const staged = `${manifestPath}.${process.pid}.tmp`;
+  const staged = `${manifestPath}.${randomUUID()}.tmp`;
+  const file = await open(staged, "wx");
   try {
-    await writeFile(staged, `${JSON.stringify(manifest, null, 2)}\n`);
+    try { await file.writeFile(`${JSON.stringify(manifest, null, 2)}\n`); } finally { await file.close(); }
     await rename(staged, manifestPath);
-  } finally {
-    await rm(staged, { force: true });
+  } catch (error) {
+    await rm(staged, { force: true }).catch(() => {});
+    throw error;
   }
   emit({ type: "stage", stage: "done", message: manifestPath });
   return { manifest, manifestPath, reused };

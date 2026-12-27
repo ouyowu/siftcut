@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { constants, copyFileSync, linkSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { constants, copyFileSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { CutPlanSchema, type CutPlan } from "./schema.ts";
 
 /** What the lock guards is synchronous and takes milliseconds, so a lock this old was left by a save that was killed
  * while it held it. Without this every later save would be refused until someone removed the folder by hand. */
 const LOCK_STALE_MS = 30_000;
 
-/** Takes the lock, or says why not. A stale lock is moved aside first: a rename is atomic, so of two programs that
- * find the same stale lock only one takes it over. */
+/** Takes the lock, or says why not. */
 export function takeLock(lock: string) {
   // The lock is a folder (`rm` alone does not remove one), and its age tells a save in progress from a dead one.
   const busy = (age?: number) => new Error(`Another save may be in progress. No changes written. Reload the cut and retry.${age === undefined ? "" : ` The lock folder ${lock} is ${Math.round(age / 1000)} s old; after ${LOCK_STALE_MS / 1000} s it is taken over by itself.`}`);
@@ -17,20 +16,39 @@ export function takeLock(lock: string) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   }
-  let age: number;
+  const checkStale = () => {
+    let age: number;
+    try {
+      age = Date.now() - statSync(lock).mtimeMs;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") throw busy();
+      throw error;
+    }
+    if (age < LOCK_STALE_MS) throw busy(age);
+  };
+  checkStale();
+  // Serialize stale takers, then check again: the first may already have installed a fresh lock.
+  // A crash during takeover leaves a guard subject to the same expiry rule.
+  const guard = lock + ".takeover";
+  takeLock(guard);
   try {
-    age = Date.now() - statSync(lock).mtimeMs;
-  } catch {
-    throw busy(); // released or taken over between the two calls: the caller reloads and retries
-  }
-  if (age < LOCK_STALE_MS) throw busy(age);
-  const aside = `${lock}.${randomUUID()}.stale`;
-  try {
-    renameSync(lock, aside);
-    rmdirSync(aside);
-    mkdirSync(lock);
-  } catch {
-    throw busy(age);
+    checkStale();
+    const aside = `${lock}.${randomUUID()}.stale`;
+    try {
+      renameSync(lock, aside);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") throw busy();
+      throw error;
+    }
+    rmSync(aside, { recursive: true, force: true });
+    try {
+      mkdirSync(lock);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") throw busy();
+      throw error;
+    }
+  } finally {
+    releaseLock(guard);
   }
 }
 
@@ -64,12 +82,12 @@ export async function savePlan(path: string, plan: CutPlan, mode: { backup: stri
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === "EEXIST") throw exists();
-        if (code !== "EXDEV" && code !== "EPERM" && code !== "ENOTSUP" && code !== "ENOSYS") throw error;
+        if (code !== "EXDEV" && code !== "EPERM" && code !== "ENOTSUP" && code !== "EOPNOTSUPP" && code !== "ENOSYS") throw error;
         try { // disks without hard links (exFAT, some network shares)
           copyFileSync(tmp, path, constants.COPYFILE_EXCL);
         } catch (copyError) {
           if ((copyError as NodeJS.ErrnoException).code === "EEXIST") throw exists();
-          rmSync(path, { force: true });
+          // A failed exclusive copy does not give us ownership of the destination.
           throw copyError;
         }
       }
@@ -97,7 +115,11 @@ export async function savePlan(path: string, plan: CutPlan, mode: { backup: stri
     }
     renameSync(tmp, path);
   } finally {
-    if (locked) releaseLock(lock);
-    await rm(tmp, { force: true });
+    // A newly linked plan must have only one name when the next writer sees it.
+    try {
+      rmSync(tmp, { force: true });
+    } finally {
+      if (locked) releaseLock(lock);
+    }
   }
 }

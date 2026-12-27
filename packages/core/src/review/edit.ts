@@ -110,6 +110,8 @@ export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit
     return hits.length === 1 ? hits[0]! : -1;
   };
   const placed: Placed[] = plan.segments.map((segment) => ({ index: indexOf(segment), segment }));
+  /** The segments as they were, in order: a chapter is told by the shot it began at, not by its number. */
+  const before = plan.segments.slice();
   const fresh = new Set<Placed>();
   /** Segments that play `ids` of a clip, one per spoken part; the whole clip when `ids` is empty and it has no speech. */
   const segmentsFor = (clipId: string, ids: string[], reason: string): Placed[] => {
@@ -214,19 +216,23 @@ export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit
 
   if (edit.op === "drop") {
     if (!unit) throw new Error("That line is already left out.");
+    // Pieces no sentence names are remembered as they played: there is nothing else to make them from again.
+    const was = item!.sentenceIds.length ? undefined : placed.slice(unit.first, unit.last + 1).map((p) => structuredClone(p.segment));
     splice(unit.first, unit.last - unit.first + 1, []);
     // Without sentences it would leave out the whole clip, which may still play elsewhere in the cut.
     if (item!.sentenceIds.length || !placed.some((p) => p.segment.clipId === item!.clipId))
-      plan.dropped.push({ clipId: item!.clipId, sentenceIds: item!.sentenceIds, reason: edit.reason ?? "Left out in review." });
+      plan.dropped.push({ clipId: item!.clipId, sentenceIds: item!.sentenceIds, reason: edit.reason ?? "Left out in review.", ...(was && { was }) });
   } else if (edit.op === "keep") {
     if (item!.state !== "drop") throw new Error("That line is already in the cut.");
     const index = plan.dropped.findIndex((d) => d.clipId === item!.clipId && d.sentenceIds.join() === item!.sentenceIds.join() && d.reason === item!.reason);
-    plan.dropped.splice(index, 1);
+    const [back] = plan.dropped.splice(index, 1);
     // After the kept line it is listed under, so it plays where it was recorded.
     const previous = items.slice(0, items.findIndex((i) => i.key === item!.key)).filter((i) => i.state !== "drop").at(-1);
     const units = planUnits(plan);
     const at = previous ? units[items.filter((i) => i.state !== "drop").indexOf(previous)]!.last + 1 : 0;
-    splice(at, 0, segmentsFor(item!.clipId, item!.sentenceIds, edit.reason ?? "Brought back in review."));
+    // A shot left out in review comes back as the shot it was (its in and out, its length on the beat), where the list
+    // shows it; anything else is made from its sentences, or is the whole clip.
+    splice(at, 0, back?.was?.length ? back.was.map((segment) => ({ index: -1, segment })) : segmentsFor(item!.clipId, item!.sentenceIds, edit.reason ?? "Brought back in review."));
   } else if (edit.op === "move") {
     if (!unit) throw new Error("Only a line in the cut can be moved.");
     const target = edit.after === null ? null : find(edit.after);
@@ -297,6 +303,18 @@ export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit
   if (!next.titles) delete next.titles;
   if (edit.op === "words") next.cutaways = moments(next.cutaways);
   if (!next.cutaways) delete next.cutaways;
+  // A chapter begins at the shot it began at, wherever that is now; if that shot is gone, at the next one that stays.
+  // Two chapters that would begin at one shot: the later one (the day the shot is from).
+  if (next.chapters) {
+    const now = new Map(placed.map((p, i) => [p.segment, i]));
+    const moved = new Map<number, string>();
+    for (const c of next.chapters) {
+      const at = before.slice(c.segment).map((s) => now.get(s)).find((i) => i !== undefined);
+      if (at !== undefined) moved.set(at, c.title);
+    }
+    next.chapters = [...moved].sort((a, b) => a[0] - b[0]).map(([segment, title]) => ({ segment, title }));
+    if (!next.chapters.length) delete next.chapters;
+  }
   // A line that now comes first has nothing to dissolve from.
   delete next.segments[0]?.transition;
   relayMusic(next);

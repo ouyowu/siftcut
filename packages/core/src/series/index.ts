@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, readFile, readdir, readlink, rename, rm, rmdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -212,8 +213,16 @@ export async function saveSeries(footageDir: string, raw: SeriesInput, o: { chec
     const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
     if (failures.length)
       throw new AggregateError([error, ...failures], `Series save failed: ${said(error)} Putting the old files back failed too: ${failures.map(said).join("; ")}. The old files that are not back are in ${lock}, each under a number and its own name. Move them back before retrying.`);
-    // What matters is why the save failed, not that the empty lock folder stayed.
-    await rm(lock, { recursive: true, force: true }).catch(() => {});
+    // Only a completed rollback can retire the lock. A slow save or stranded backups must never age out.
+    const retired = `${lock}.${randomUUID()}.rolled-back`;
+    let remaining = lock;
+    try {
+      await rename(lock, retired);
+      remaining = retired;
+      await rm(retired, { recursive: true, force: true });
+    } catch (cleanup) {
+      throw new AggregateError([error, cleanup], `Series save failed: ${said(error)} The old files are back, but ${remaining} could not be removed (${said(cleanup)}). Check and remove that folder.`);
+    }
     throw error;
   }
   // Everything is written: a lock that cannot be removed is a warning, not a failed save.
@@ -291,8 +300,12 @@ async function writeEpisodes(footageDir: string, catalog: Catalog, plan: SeriesP
     // The ids scan will give them: it lists the folder in natural order.
     const listed = (await discoverMedia(folder)).map((f) => f.relPath);
     const scanned = makeClipIds(listed);
-    const idOf = new Map(mine.map((c, i) => [c.id, scanned[listed.indexOf(links[i]!)]!]));
-    const outline: Episode = { ...e, sections: e.sections.map((s) => ({ ...s, clips: s.clips.map((id) => idOf.get(id)!) })) };
+    const idOf = new Map(mine.map((c, i) => {
+      const id = scanned[listed.indexOf(links[i]!)];
+      if (!id) throw new Error(`${c.file} disappeared while saving ${e.id}. Restore it and retry.`);
+      return [c.id, id];
+    }));
+    const outline = EpisodeSchema.parse({ ...e, sections: e.sections.map((s) => ({ ...s, clips: s.clips.map((id) => idOf.get(id)) })) });
     await write(join(folder, OUTLINE_FILE), `${JSON.stringify(outline, null, 2)}\n`);
     episodes.push({ id: e.id, title: e.title, folder, clips: mine.length, minutes: Math.round(mine.reduce((s, c) => s + c.durationSec, 0) / 6) / 10 });
   }

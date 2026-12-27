@@ -40,7 +40,7 @@ export const CONTENT_LABELS: readonly ContentLabel[] = [
 
 /** Shots nobody meant to take, or that cannot be used. Their summed probability is a frame's `unusable` score. */
 export const UNUSABLE_LABELS: readonly ContentLabel[] = [
-  L("accident", "a photo taken by accident", "taken by accident", "误拍"),
+  L("accident", "a photo taken by accident", "taken by accident", "误触"),
   L("blurry", "a blurry out-of-focus photo", "blurry", "模糊失焦"),
   L("back", "a close-up of someone's back", "someone's back", "别人的背影"),
   L("ground", "the ground or floor", "the ground", "地面"),

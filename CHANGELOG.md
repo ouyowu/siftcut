@@ -3,6 +3,35 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.8 (2026-12-27)
+
+A shot brought back in the review page comes back as it was; chapters follow their shot; locks that two programs
+reach for at once.
+
+- **Review page, montage:** a shot left out with D and brought back with D came back as the whole clip, not the
+  stretch it had been. On a 30-second cut of real footage the first shot went from 2.5 s to 5.3 s, the cut to 32.8 s,
+  and eleven cuts left the beat. A shot brought back now returns with the same in and out points. Brought back straight
+  away it is in its old place; after other edits it goes after the kept shots listed before it. Shots left out before
+  this version still come back whole. Undo was never affected.
+- **Chapters** were kept by the number of the shot they began on, so leaving a shot out or moving one put them on
+  another shot, in `chapters.txt` and in the timeline's markers. A chapter follows its shot now, or the next one
+  still in the cut.
+- **Saving a cut:** a lock left behind with a file in it (Finder's `.DS_Store`) could not be taken over; two
+  programs taking over the same old lock at the same instant could both go on; a first save left the plan under two
+  names for a moment; on a disk that cannot link, a failed copy could remove a plan that was already there; a real
+  disk error was reported as "another save in progress". Each has a test that fails without the fix.
+- **Series:** when the clean-up after a rolled-back save fails, both errors are reported and the next save can
+  still run.
+- **`--lang zh`:** 误触 for one thing throughout, full-width punctuation, the colour adjustments ("曝光 +0.15 档，调暖")
+  in Chinese.
+- The model sizes the program prints match the files (81 MB, about 156 MB).
+
+Known: three ways to tell a subtitle credit from a sentence about subtitles were compared (`chinese.test.ts`); the
+rule in use is unchanged until one is chosen on real transcripts.
+
+Not tried: the chapters fix on real footage; a shot brought back after other shots took its place, on real footage;
+an import into an editor.
+
 ## 0.1.7 (2026-12-27)
 
 An edit in the review page no longer turns a draft into a pass; one Chinese word for one thing; four fixes from a

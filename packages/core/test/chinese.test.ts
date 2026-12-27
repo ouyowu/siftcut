@@ -143,3 +143,80 @@ describe("pauses on whisper's whole-second Chinese times", () => {
     expect(at.map(([gap]) => gap)).toEqual([1]);
   });
 });
+
+// Comparison only. Keep production's other filters (including volunteer credits) unchanged.
+describe("subtitle credit alternatives on labelled words", () => {
+  type Rule = "current" | "known" | "shape" | "sentence";
+  function filter(words: Word[], rule: Rule) {
+    if (rule === "current") return dropKnownHallucinations(words);
+    return groupSentences(words).flatMap(({ words: line }) => {
+      const text = (part: Word[]) => part.map((w) => w.text).join("").replace(/\s/g, "");
+      if (!/(?:中文)?字幕[:：]/.test(text(line))) return dropKnownHallucinations(line);
+      const name = rule === "known" ? /^(?:CM(?:李宗盛)?|王宏|李宗盛)$/ : /^(?:[A-Z]{2,5})?\p{Script=Han}{2,4}$|^[A-Z]{2,5}$/u;
+      const keep: Word[] = [];
+      for (let i = 0; i < line.length;) {
+        // Accept complete words only. A split credit must reach the end of the sentence.
+        const ends = rule === "sentence" ? (i === 0 ? [line.length] : []) : [i + 1, line.length];
+        const end = ends.find((j) => {
+          const credit = /^(?:中文)?字幕[:：](.+)$/.exec(text(line.slice(i, j)));
+          return credit && name.test(credit[1]!);
+        });
+        if (end) i = end;
+        else keep.push(line[i++]!);
+      }
+      return keep;
+    });
+  }
+
+  // Each row gives the words to keep before, the credit to remove, and the words to keep after.
+  type Row = [string[], string[], string[]?];
+  const existing: Row[] = [
+    [["今天教大家做中文字幕：第一步打开达芬奇"], []],
+    [["这一期的字幕: 我自己打的"], []],
+    [["今天教大家做中文字幕：第一步"], []],
+    [[], ["中文字幕:CM 李宗盛"]], [[], ["字幕:CM"]], [[], ["中文字幕：王宏"]], [[], ["字幕: 李宗盛"]],
+    [["我们到了。"], ["中文字幕:CM 李宗盛"]], [["OK"], ["字幕:CM"]], [["It is 5"], ["字幕:CM"]],
+    [["好吃"], ["中文字幕:CM 李宗盛"]], [[], ["中文字幕:CM 李宗盛"], ["好吃"]], [["这个"], ["中文字幕:王宏"]],
+    [["芝", "士", "糖"], ["中", "文", "字幕", "志愿", "者", "杨", "栋", "梁"], ["这", "杯"]],
+  ];
+  const extra: Row[] = [
+    [["做", "中文", "字幕", "：", "第一步"], []],
+    [["做", "中文", "字幕：", "第一步"], []],
+    [["字幕：", "第一步"], []],
+    [["今天教大家做", "中文字幕：第一步"], []],
+    [["打开", "字幕:", "我自己打的"], []],
+    [[], ["中文", "字幕", ":", "王", "宏"]],
+    [[], ["字幕：", "李", "宗盛"]],
+    [[], ["字幕志愿者 杨栋梁"]],
+    [[], ["字幕：陈晓"]],
+    [["好的"], ["中文字幕:", "王宏"], ["走吧"]],
+  ];
+
+  function counts(rows: Row[], rule: Rule) {
+    let lost = 0, leaked = 0;
+    for (const [before, credit, after = []] of rows) {
+      const words = [...before, ...credit, ...after].map((text, i) => ({ text, start: i, end: i + 0.5 }));
+      const kept = filter(words, rule);
+      const made = words.slice(before.length, before.length + credit.length);
+      if (words.some((w) => !made.includes(w) && !kept.includes(w))) lost++;
+      if (made.some((w) => kept.includes(w))) leaked++;
+    }
+    return [lost, leaked];
+  }
+
+  const data = (file: string) => JSON.parse(readFileSync(join(import.meta.dirname, "data", file), "utf8"));
+  const real = [parseWhisperWords(tokens), parseWhisperWords(data("zh_minds14_long.whisper-turbo.json")),
+    data("talk_ng.whisper-tiny.en.json") as Word[]];
+  const expected = {
+    current: [[0, 0], [5, 3]],
+    known: [[0, 0], [0, 2]],
+    shape: [[0, 0], [5, 0]],
+    sentence: [[0, 5], [1, 1]],
+  };
+  for (const rule of Object.keys(expected) as Rule[]) {
+    it(rule, () => {
+      for (const words of real) expect(filter(words, rule)).toEqual(words);
+      expect([counts(existing, rule), counts(extra, rule)]).toEqual(expected[rule]);
+    });
+  }
+});

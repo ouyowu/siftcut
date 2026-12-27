@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { savePlan } from "../src/plan/save.ts";
+import { savePlan, takeLock } from "../src/plan/save.ts";
 import type { CutPlan } from "../src/plan/schema.ts";
 vi.mock("node:fs/promises", async (original) => ({ ...await original<typeof import("node:fs/promises")>() }));
 vi.mock("node:fs", async (original) => ({ ...await original<typeof import("node:fs")>() }));
@@ -146,6 +146,118 @@ it("still says why a save was refused when its lock cannot be removed, and leave
     expect(await readFile(file, "utf8")).toBe("mine");
   } finally {
     release.mockRestore();
+    await rm(dir, { recursive: true });
+  }
+});
+
+it("reclaims a stale lock containing Finder metadata without leaving a stale folder", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "save-stale-"));
+  const file = join(dir, "cut_plan.json");
+  const lock = file + ".lock";
+  try {
+    await mkdir(lock);
+    await writeFile(join(lock, ".DS_Store"), "");
+    await utimes(lock, 1, 1);
+    await savePlan(file, {} as CutPlan, { backup: null });
+    expect(await fs.readdir(dir)).toEqual(["cut_plan.json"]);
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+it("reports disk errors during stale lock takeover", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "save-stale-"));
+  const file = join(dir, "cut_plan.json");
+  const sync = await import("node:fs");
+  const rename = vi.spyOn(sync, "renameSync").mockImplementationOnce(() => {
+    throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+  });
+  try {
+    await mkdir(file + ".lock");
+    await utimes(file + ".lock", 1, 1);
+    await expect(savePlan(file, {} as CutPlan, { backup: null })).rejects.toThrow("EACCES");
+  } finally {
+    rename.mockRestore();
+    await rm(dir, { recursive: true });
+  }
+});
+
+it.each(["EOPNOTSUPP", "ENOTSUP"])("falls back on %s and never unlinks a destination it failed to copy to", async (code) => {
+  const dir = await mkdtemp(join(tmpdir(), "save-copy-"));
+  const file = join(dir, "cut_plan.json");
+  const sync = await import("node:fs");
+  const link = vi.spyOn(sync, "linkSync").mockImplementation(() => {
+    throw Object.assign(new Error("unsupported"), { code });
+  });
+  const copy = vi.spyOn(sync, "copyFileSync");
+  try {
+    await savePlan(file, {} as CutPlan, { backup: null });
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({});
+    await writeFile(file, "mine");
+    copy.mockImplementationOnce(() => { throw Object.assign(new Error("EROFS"), { code: "EROFS" }); });
+    await expect(savePlan(file, {} as CutPlan, { backup: null })).rejects.toThrow("EROFS");
+    expect(await readFile(file, "utf8")).toBe("mine");
+  } finally {
+    copy.mockRestore();
+    link.mockRestore();
+    await rm(dir, { recursive: true });
+  }
+});
+
+it("has only one name for a first cut at the instant the lock is released", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "save-links-"));
+  const file = join(dir, "cut_plan.json");
+  const sync = await import("node:fs");
+  const real = sync.rmSync;
+  let links: number | undefined;
+  const release = vi.spyOn(sync, "rmSync").mockImplementation((path, options) => {
+    real(path, options);
+    if (path === file + ".lock") links = sync.statSync(file).nlink;
+  });
+  try {
+    await savePlan(file, {} as CutPlan, { backup: null });
+    expect(links).toBe(1);
+  } finally {
+    release.mockRestore();
+    await rm(dir, { recursive: true });
+  }
+});
+
+it("leaves the winner's lock in place when a second taker saw the same stale lock", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "save-takers-"));
+  const lock = join(dir, "cut_plan.json.lock");
+  const sync = await import("node:fs");
+  const marker = join(lock, "winner");
+  await mkdir(lock);
+  await utimes(lock, 1, 1);
+  // The slow taker has read the old timestamp. Let the other take over before it can act.
+  const stale = sync.statSync(lock);
+  const read = vi.spyOn(sync, "statSync").mockImplementationOnce(() => {
+    takeLock(lock);
+    sync.writeFileSync(marker, "held");
+    return stale;
+  });
+  try {
+    expect(() => takeLock(lock)).toThrow(/Another save/);
+    expect(await readFile(marker, "utf8")).toBe("held");
+    expect(await fs.readdir(dir)).toEqual(["cut_plan.json.lock"]);
+  } finally {
+    read.mockRestore();
+    await rm(dir, { recursive: true });
+  }
+});
+
+it("recovers when the previous taker died with the takeover guard held", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "save-guard-"));
+  const lock = join(dir, "cut_plan.json.lock");
+  try {
+    for (const path of [lock, lock + ".takeover"]) {
+      await mkdir(path);
+      await utimes(path, 1, 1);
+    }
+    takeLock(lock);
+    expect(await fs.readdir(dir)).toEqual(["cut_plan.json.lock"]);
+  } finally {
     await rm(dir, { recursive: true });
   }
 });

@@ -19,9 +19,9 @@ export async function tagCommand(manifest: string, opts: { lang?: string }) {
     for (const f of c.frames) for (const t of f.tags.slice(0, 1)) tags.set(t.id, (tags.get(t.id) ?? 0) + 1);
     const sizes = new Map<string, number>();
     for (const f of c.frames) sizes.set(f.framing.id, (sizes.get(f.framing.id) ?? 0) + 1);
-    const main = [...tags, ...sizes].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id]) => labelName(id, lang)).join(", ");
+    const main = [...tags, ...sizes].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id]) => labelName(id, lang)).join(lang === "zh" ? "、" : ", ");
     const turned = (c.turned ?? []).map((t) => `${clock(t.start)}–${clock(t.end)} ${lang === "zh" ? `画面没有摆正（需顺时针旋转 ${t.turn}°）` : `not upright (turn ${t.turn}° clockwise)`}`);
-    const bad = [...c.unusable.map((u) => `${clock(u.start)}–${clock(u.end)} ${labelName(u.why, lang)}`), ...turned].join("; ");
+    const bad = [...c.unusable.map((u) => `${clock(u.start)}–${clock(u.end)} ${labelName(u.why, lang)}`), ...turned].join(lang === "zh" ? "；" : "; ");
     stretches += c.unusable.length + turned.length;
     console.log(`${c.clipId.padEnd(34)} ${main}${bad ? `   ⚠ ${bad}` : ""}`);
   }

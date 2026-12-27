@@ -2,7 +2,7 @@
  * Drives the review page in headless Chrome against a real `siftcut review` server. Not part of the test suite.
  *
  *   node --import tsx scripts/review-browser-check.setup.ts <empty-work-folder>     # once: a small project with a cut
- *   PLAYWRIGHT_CORE=<folder holding node_modules/playwright-core> \
+ *   PLAYWRIGHT_CORE=<folder holding node_modules/playwright-core> [SIFTCUT_BIN=<an installed siftcut>] [SIFTCUT_WAIT_SEC=900] \
  *     node scripts/review-browser-check.mjs <work-folder>/manifest.json [screenshot-folder]
  *
  * Uses the Chrome installed on this computer (channel "chrome"); playwright-core is not a dependency of SiftCut.
@@ -18,15 +18,23 @@ if (!manifest) { console.error("usage: review-browser-check.mjs <manifest.json> 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { chromium } = createRequire(join(process.env.PLAYWRIGHT_CORE ?? root, "x.js"))("playwright-core");
 
-const server = spawn(process.execPath, ["--import", "tsx", join(root, "packages/cli/src/index.ts"), "review", manifest, "--no-open", "--port", "0"], { cwd: root, env: { ...process.env, SIFTCUT_RESOLVE: "off" } });
+// SIFTCUT_BIN: an installed siftcut (the release package) instead of this repository's source.
+const env = { ...process.env, SIFTCUT_RESOLVE: "off" };
+const server = process.env.SIFTCUT_BIN
+  ? spawn(process.env.SIFTCUT_BIN, ["review", manifest, "--no-open", "--port", "0"], { env })
+  : spawn(process.execPath, ["--import", "tsx", join(root, "packages/cli/src/index.ts"), "review", manifest, "--no-open", "--port", "0"], { cwd: root, env });
+let waiting;
 const url = await new Promise((resolve, reject) => {
   let text = "";
   const read = (d) => { text += d; const m = /http:\/\/127\.0\.0\.1:\d+\//.exec(text); if (m) resolve(m[0]); };
   server.stdout.on("data", read); server.stderr.on("data", read);
   server.on("exit", (c) => reject(new Error(`siftcut review stopped (${c}): ${text}`)));
-  setTimeout(() => reject(new Error(`no address after 120 s: ${text}`)), 120_000);
+  // The first time, the review copies of every clip are made: minutes on a folder of 4K footage.
+  const wait = Number(process.env.SIFTCUT_WAIT_SEC ?? 900);
+  waiting = setTimeout(() => reject(new Error(`no address after ${wait} s: ${text}`)), wait * 1000);
 });
 
+clearTimeout(waiting);
 let failed = 0;
 const check = (name, ok, detail = "") => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`); };
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -112,7 +120,7 @@ try {
     const inCut = new Set([await current()]);
     for (let i = 0; i < withTakes[1] + 1; i++) { await press("t"); inCut.add(await current()); }
     check(`T reaches all ${withTakes[1]} takes`, inCut.size === withTakes[1], `${inCut.size} different takes were in the cut`);
-  } else check("T reaches all takes", false, "the project has no line with takes");
+  } else console.log("SKIP  T reaches all takes  (the project has no line with takes: a montage has none)");
 
   // 5. Export says pass or draft.
   await page.locator("#exp").click();
@@ -126,7 +134,7 @@ try {
   // The widest row there is: the one with takes open (its key changed with each take).
   await page.evaluate(() => [...document.querySelectorAll("li[data-key]")].find((l) => / takes\./.test(l.querySelector(".why").textContent))?.querySelector(".txt").click());
   await page.waitForTimeout(200);
-  check("the takes are open for the phone-width check", (await page.locator("li.sel .take").count()) >= 2);
+  if (withTakes?.[1] >= 2) check("the takes are open for the phone-width check", (await page.locator("li.sel .take").count()) >= 2);
   const wide = await page.evaluate(() => {
     const w = document.documentElement.clientWidth;
     return { w, scroll: document.documentElement.scrollWidth, over: [...document.querySelectorAll("body *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > w + 0.5 || r.left < -0.5); }).map((e) => `${e.tagName.toLowerCase()}.${e.className} ${Math.round(e.getBoundingClientRect().right)}`).slice(0, 8) };

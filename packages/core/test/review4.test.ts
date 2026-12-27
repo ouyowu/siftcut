@@ -1,12 +1,14 @@
 import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { preflightCutPlan } from "../src/export/preflight.ts";
 import { retireLessons } from "../src/lessons/index.ts";
-import { scanFolder } from "../src/scan.ts";
+import { readManifest, scanFolder } from "../src/scan.ts";
 import { dropKnownHallucinations, type Word } from "../src/transcribe/whisper.ts";
 import { FOOTAGE_DIR } from "../../../scripts/gen-fixtures.ts";
+
+vi.mock("node:fs/promises", async (original) => ({ ...await original<typeof import("node:fs/promises")>() }));
 
 // From a fourth read-only review of the save, scan, export and transcript code. Everything is written under one
 // temporary folder, which is also SiftCut's home for these tests.
@@ -62,6 +64,41 @@ describe("fourth review", () => {
     await writeFile(join(out, "luts"), "a file where the luts folder should be");
     await expect(scanFolder(src, { workDir: out })).rejects.toThrow(/luts/);
   }, 120_000);
+
+  it("stages overlapping scans separately and leaves a pre-existing PID link alone", async () => {
+    const fs = await import("node:fs/promises");
+    const src = join(dir, "scan-trip");
+    const workDir = join(dir, "scan-out");
+    await mkdir(src);
+    await copyFile(join(FOOTAGE_DIR, "clip1_2398.mp4"), join(src, "sdr.mp4"));
+    const { manifestPath } = await scanFolder(src, { workDir });
+    const other = join(dir, "other");
+    await writeFile(other, "mine");
+    await fs.symlink(other, manifestPath + "." + process.pid + ".tmp");
+    await scanFolder(src, { workDir });
+    expect.soft(await fs.readFile(other, "utf8")).toBe("mine");
+    const real = fs.rename;
+    // Start the second cached scan just before the first publishes its manifest.
+    const rename = vi.spyOn(fs, "rename").mockImplementationOnce(async (from, to) => {
+      await scanFolder(src, { workDir });
+      await real(from, to);
+    });
+    try {
+      await scanFolder(src, { workDir });
+      expect(rename).toHaveBeenCalledTimes(2);
+      expect(await fs.readFile(other, "utf8")).toBe("mine");
+      expect((await readManifest(manifestPath)).clips).toHaveLength(1);
+      rename.mockRejectedValueOnce(new Error("publish failed"));
+      const cleanup = vi.spyOn(fs, "rm").mockRejectedValueOnce(new Error("cleanup failed"));
+      try {
+        await expect(scanFolder(src, { workDir })).rejects.toThrow("publish failed");
+      } finally {
+        cleanup.mockRestore();
+      }
+    } finally {
+      rename.mockRestore();
+    }
+  });
 
   // Guards: "writable" means there is a project to write an answer into. A folder given where the manifest should
   // be is not one, even when a cut_plan.json happens to lie next to it.

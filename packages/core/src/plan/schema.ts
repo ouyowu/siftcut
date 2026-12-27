@@ -87,6 +87,11 @@ export const CutDroppedSchema = z.strictObject({
   reason: Reason,
   /** The picture is unusable (a misfire, lost focus): said by whoever dropped it, so it is not taken for a retake. */
   badFootage: z.boolean().optional(),
+  /**
+   * The pieces as they played when a human left them out in review, for a clip no sentence names (a montage's shot is
+   * two seconds of a longer clip): brought back, it is these again, not the whole clip.
+   */
+  was: z.array(CutSegmentSchema).optional(),
 });
 
 /** Marks a pause to keep, whatever `params.maxPauseSec` says. */

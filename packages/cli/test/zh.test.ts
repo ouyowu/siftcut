@@ -131,3 +131,22 @@ it("says a draft that is short has not reached its length, not that it is 60 sec
   expect(out.join("\n")).not.toMatch(/短于目标 60 秒/);
 });
 
+it("says what a colour balance did to each shot in Chinese", async () => {
+  const { whyZh } = await import("../src/color-cmd.ts");
+  expect.soft(whyZh("+0.15 stop, warmer")).toBe("曝光 +0.15 档，调暖");
+  expect.soft(whyZh("-0.27 stop, cooler")).toBe("曝光 -0.27 档，调冷");
+  expect.soft(whyZh("night: not brightened, sunset: colour kept")).toBe("夜景：没有提亮，日落：颜色保持原样");
+  expect.soft(whyZh("colour not judged: too little near grey")).toBe("没有判断颜色：画面里接近灰色的部分太少");
+  expect.soft(whyZh("already close")).toBe("已经接近，没有调整");
+  // Every reason balance.ts can give is known here: none comes out in English.
+  const source = await (await import("node:fs/promises")).readFile(new URL("../../core/src/color/balance.ts", import.meta.url), "utf8");
+  const reasons = [...source.matchAll(/why\.push\((?:[^"`]*\? )?"([^"]+)"(?: : "([^"]+)")?\)/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean) as string[];
+  expect(reasons.length).toBeGreaterThanOrEqual(5);
+  expect(reasons.map(whyZh).filter((t) => ENGLISH.test(t) || /^[a-z ]+$/.test(t))).toEqual([]);
+});
+
+it("calls a shot taken by accident 误触 everywhere", async () => {
+  const { labelName } = await import("@siftcut/core");
+  expect(labelName("accident", "zh")).toBe("误触");
+});
+
