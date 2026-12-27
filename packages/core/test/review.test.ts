@@ -38,6 +38,16 @@ describe("review page model", () => {
   const ctx = input();
   const plan = buildCutPlan(ctx).plan;
 
+  it("keeps the length the cut was asked to be through an edit, so a draft stays a draft", () => {
+    // A montage made with --length carries its length on the plan, not in the brief's params (null here).
+    const asked: CutPlan = { ...plan, kind: "montage", targetDurationSec: 600 };
+    expect(asked.params.targetDurationSec).toBeNull();
+    const line = reviewModel(asked, ctx).items.find((i) => i.state !== "drop")!;
+    const next = applyEdit(asked, ctx, { op: "drop", key: line.key });
+    // Before: back to the params' null, and the export of a cut far too short said "pass".
+    expect(next.targetDurationSec).toBe(600);
+  });
+
   it("lists every line once, in the order of the cut, left-out lines after the line recorded before them", () => {
     // The best take of the line said in both clips is b's, played where a's attempts were.
     expect(order(plan)).toEqual(["a:s1", "b:s1", "a:s7", "b:s2", "b:s2"]);

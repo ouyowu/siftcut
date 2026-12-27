@@ -90,7 +90,9 @@ async function changing<T>(file: string, change: () => Promise<T>): Promise<T> {
       takeLock(lock);
       break;
     } catch (e) {
-      if (tries >= 100 || !/Another save may be in progress/.test((e as Error).message)) throw new Error(`${file} is being changed by another SiftCut program. Nothing was written. Try again in a moment.`, { cause: e });
+      // Anything else (no permission, a read-only disk) is said as it is: nobody is waiting to be waited for.
+      if (!/Another save may be in progress/.test((e as Error).message)) throw e;
+      if (tries >= 100) throw new Error(`${file} is being changed by another SiftCut program. Nothing was written. Try again in a moment.`, { cause: e });
       await new Promise((r) => setTimeout(r, 50));
     }
   }

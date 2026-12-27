@@ -3,6 +3,42 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.7 (2026-12-27)
+
+An edit in the review page no longer turns a draft into a pass; one Chinese word for one thing; four fixes from a
+fourth read of the code.
+
+- **A draft stayed a draft only until the first edit.** A cut asked to be a length (`montage --length`, `go --music
+  --length`) lost that length at the first edit in the review page. The gap "shorter than asked" went with it, so the
+  next export of the same short cut said `pass` instead of `draft`. An edit keeps the length now. (Found with a cut
+  plan changed by hand; the run through the real steps is being repeated.)
+- **`--lang zh`:** one word for one thing, 55 wordings in all. What a preflight leaves open is a 缺口, no longer
+  待核对 like the lines to check; a montage draft is a 粗剪, not a 成片; "没有达到目标时长 60 秒" for what read
+  as "60 seconds short"; an unknown colour profile is no longer "which Log". 达芬奇, 项目, 素材, 转写 throughout.
+  Resolve's menu names stay in English as its window shows them, with the Chinese beside them:
+  `File（文件）→ Import（导入）→ Timeline（时间线）`. The Chinese in brackets was not compared with the program's
+  Chinese interface. The stills check, the labels of warnings and gaps and the brief's summaries are Chinese now; the
+  text after a label still comes from the core, in English.
+- **A folder that is not there, or was never scanned,** is said the same way, in words, by transcribe, tag, brief,
+  takes, organize, compare, color detect / balance / apply and catalog. They said `ENOENT`. export, check, review,
+  plan, montage, find and music keep their own wording.
+- **Review page:** an edit no longer leaves the selection on a hidden line; a first load that failed offers "Try
+  again"; a button keeps the keyboard focus when the list is drawn again; the plan's problems are listed one by one.
+  O marks a line to check as OK; Export cannot be clicked twice.
+- **Transcripts:** a subtitle credit whisper made up ("中文字幕:CM 李宗盛") stayed when it followed a sentence that
+  ended in punctuation, or Latin text. It is taken out now.
+- **Lessons:** a lessons folder that cannot be written was reported as "being changed by another SiftCut program".
+  Only a lock that is held is reported so; anything else is said as it is.
+- **Scan:** when the LUT that HDR clips are measured with could not be made, for a reason other than a full disk or a
+  link, the scan finished with every HDR clip left out and a warning each. It stops now.
+- **Export:** a folder given where the manifest should be no longer counts as a project to write into.
+
+Known: when whisper gives the words one by one, a sentence that talks about subtitles ("今天教大家做中文字幕：第一步")
+loses "中文字幕：" as if it were a credit. The words alone do not tell the two apart; the rule is not settled.
+
+Not tried: the Chinese menu names in Resolve and Final Cut Pro; the Chinese by a native reader; a real phone. The
+subtitle-credit fix on real whisper output, only on word lists written for the test.
+
 ## 0.1.6 (2026-12-27)
 
 The review page's keys, phone width and errors; a command with nothing to work on writes nothing.

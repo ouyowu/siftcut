@@ -24,6 +24,9 @@ button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 button.primary{background:var(--ink);color:var(--bg)}
 button:disabled{opacity:.35;cursor:default}
 .problems{border:2px solid var(--red);border-radius:6px;padding:10px 14px;margin-bottom:16px;font-size:14px}
+.problems ul{margin:6px 0 0;padding-left:20px;border:0;list-style:disc}
+.problems li{display:list-item;padding:2px 0;border:0;cursor:auto}
+.problems li:hover{background:none}
 .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
 @media(min-width:900px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}.left{position:sticky;top:12px;align-self:start}}
 .player{background:#000;aspect-ratio:16/9;border-radius:8px;overflow:hidden;position:relative}
@@ -109,7 +112,7 @@ li.review .why b{color:var(--red)}
     </div>
     <div class="strip" id="strip" aria-label="The cut, line by line"></div>
     <div class="legend"><span><em></em>Kept</span><span><em class="r"></em>Check this</span><span>Left-out lines are not on the strip</span></div>
-    <div class="keys"><kbd>Space</kbd> play cut · <kbd>P</kbd> play line · <kbd>↑</kbd><kbd>↓</kbd> line · <kbd>D</kbd> keep or leave out · <kbd>T</kbd> next take · <kbd>⇧↑</kbd><kbd>⇧↓</kbd> move line · <kbd>N</kbd> next to check · <kbd>⌘Z</kbd> undo</div>
+    <div class="keys"><kbd>Space</kbd> play cut · <kbd>P</kbd> play line · <kbd>↑</kbd><kbd>↓</kbd> line · <kbd>D</kbd> keep or leave out · <kbd>O</kbd> checked, OK · <kbd>T</kbd> next take · <kbd>⇧↑</kbd><kbd>⇧↓</kbd> move line · <kbd>N</kbd> next to check · <kbd>⌘Z</kbd> undo</div>
     <div class="toast" id="toast" role="status"></div>
   </div>
   <div>
@@ -131,7 +134,8 @@ const video = $("video");
 let data = null, sel = null, busy = false;
 const items = () => data?.model.items ?? [];
 const index = () => Math.max(0, items().findIndex((i) => i.key === sel));
-const say = (msg, err = false) => { $("toast").textContent = msg || ""; $("toast").className = err ? "toast err" : "toast"; };
+// An error is an alert to a screen reader; the same words twice in a row are announced twice (emptied first).
+const say = (msg, err = false) => { const t = $("toast"); t.textContent = ""; t.setAttribute("role", err ? "alert" : "status"); t.className = err ? "toast err" : "toast"; t.textContent = msg || ""; };
 
 async function call(path, body, quiet = false) {
   // One change at a time. A click that comes while the last one is being saved is not dropped without a word.
@@ -152,6 +156,9 @@ async function load(path = "/api/review", body, quiet = false) {
   data = out;
   // Another take has another key: stay at the same place in the list.
   if (!items().some((i) => i.key === sel)) sel = items()[Math.min(was, items().length - 1)]?.key ?? null;
+  // Not on a line the filters hide: on to the next one shown (after "Leave out" with left-out lines hidden, say).
+  const keys = items().map((i) => i.key), shown = shownKeys(items(), $("showDrop").checked, $("onlyRev").checked);
+  if (sel !== null && !shown.includes(sel)) sel = stepKey(keys, shown, sel, 1);
   render();
   return true;
 }
@@ -166,7 +173,7 @@ function render() {
   $("dropn").textContent = m.items.filter((i) => i.state === "drop").length;
   $("undo").disabled = !data.canUndo;
   $("problems").hidden = !data.problems.length;
-  $("problems").innerHTML = data.problems.length ? `<b>The plan has problems:</b> ${data.problems.map(esc).join("; ")}` : "";
+  $("problems").innerHTML = data.problems.length ? `<b>The plan has ${data.problems.length === 1 ? "a problem" : `${data.problems.length} problems`}.</b> Fix ${data.problems.length === 1 ? "it" : "them"} before exporting:<ul>${data.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : "";
   const showDrop = $("showDrop").checked, onlyRev = $("onlyRev").checked;
   const shown = new Set(shownKeys(m.items, showDrop, onlyRev));
   const rows = m.items.map((l) => {
@@ -183,7 +190,11 @@ function render() {
       <span class="why"><b>${label}.</b> ${l.takes.length ? `${l.takes.length} takes. ` : ""}${esc(l.reason)} · ${esc(l.file)} at ${fmt(l.start)}${l.shots.length ? `<br>Shots: ${l.shots.map(esc).join("; ")}` : ""}</span>
       ${words}${takes}${l.sheet && l.key === sel ? `<figure class="sheet"><img src="/sheet/${encodeURIComponent(l.clipId)}" alt="Contact sheet of ${esc(l.file)}" data-sheet><figcaption>Click a frame to play from there.</figcaption></figure>` : ""}${l.pauses.map((p, j) => `<div class="pause">Pause ${(p.end - p.start).toFixed(2)} s, keeping <b>${p.keptSec.toFixed(2)} s</b><button data-pause="${j}" data-keep="${Math.max(0.1, p.keptSec - 0.25).toFixed(2)}"${p.keptSec <= 0.105 ? " disabled" : ""}>Shorter</button><button data-pause="${j}" data-keep="${Math.min(p.end - p.start, p.keptSec + 0.25).toFixed(2)}"${p.keptSec >= p.end - p.start - 0.005 ? " disabled" : ""}>Longer</button><button data-pause="${j}" data-keep="${(p.end - p.start).toFixed(3)}"${p.keptSec >= p.end - p.start - 0.005 ? " disabled" : ""}>Keep all</button></div>`).join("")}</li>`;
   }).join("");
+  // The list is drawn anew: the button that had the keyboard focus gets it back (same line, same button).
+  const had = document.activeElement?.closest?.("#list") ? document.activeElement : null;
+  const where = had && { key: had.closest("li[data-key]")?.dataset.key, data: Object.entries(had.dataset)[0] };
   $("list").innerHTML = rows || `<li class="empty">Nothing to show with these filters.</li>`;
+  if (where?.key && where.data) [...document.querySelectorAll("#list li[data-key]")].find((l) => l.dataset.key === where.key)?.querySelector(`button[data-${where.data[0]}="${where.data[1]}"]`)?.focus();
   const kept = m.items.filter((i) => i.state !== "drop");
   const total = kept.reduce((a, l) => a + l.parts.reduce((x, p) => x + p.end - p.start, 0), 0) || 1;
   $("strip").classList.toggle("dense", kept.length > 60); // the gaps alone would be wider than the strip
@@ -324,7 +335,9 @@ $("play").onclick = playCut;
 $("line").onclick = () => selected() && playLine(selected());
 $("exp").onclick = async () => {
   say("Exporting…");
+  $("exp").disabled = true;
   const out = await call("/api/export", {});
+  $("exp").disabled = false;
   if (out) say(exported(out));
 };
 // The line after an export: what was written, and whether the cut passed its preflight or is a draft (and why).
@@ -353,13 +366,22 @@ document.addEventListener("keydown", (e) => {
   if (k === "arrowup") { e.preventDefault(); return step(-1); }
   if (k === "p") return selected() && playLine(selected());
   if (k === "d") return toggle();
+  if (k === "o") { const l = selected(); return l?.state === "review" ? edit({ op: "ok", key: l.key }, "Checked.") : say("Only a line marked to check can be marked OK."); }
   if (k === "t") return nextTake();
   if (k === "n") return nextReview();
 });
 // Changes made elsewhere (the AI director, plan --force) show up when you come back to the page.
 window.addEventListener("focus", () => load(undefined, undefined, true));
 $("list").addEventListener("error", (e) => { if (e.target.matches?.("img[data-sheet]")) e.target.closest("figure").querySelector("figcaption").textContent = "The contact sheet could not be loaded."; }, true);
-load().then((ok) => { if (!ok) $("title").textContent = "The cut could not be loaded"; });
+// A first load that failed: say so where the title is, and offer to try again (nothing is shown as if it were the cut).
+const first = async () => {
+  if (await load()) return;
+  $("title").textContent = "The cut could not be loaded";
+  $("problems").hidden = false;
+  $("problems").innerHTML = `<b>${esc($("toast").textContent)}</b> <button id="retry">Try again</button>`;
+  $("retry").onclick = first;
+};
+first();
 }
 </script>
 </body>

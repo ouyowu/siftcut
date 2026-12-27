@@ -42,7 +42,7 @@ export async function colorDetectCommand(manifest: string, opts: { look?: string
   const { plan, path } = await color.detectColor(manifest, { look: opts.look, cameraRules: pairs(opts.camera, "--camera"), clipRules: pairs(opts.clip, "--clip"), officialLuts, onProgress });
   const label: Record<string, string> =
     lang === "zh"
-      ? { "clip-rule": "你指定的", metadata: "文件元数据", "camera-rule": "按机型规则", default: "看起来是普通画面", unknown: "不确定" }
+      ? { "clip-rule": "手动指定", metadata: "文件元数据", "camera-rule": "按机型规则", default: "看起来是普通画面（Rec.709）", unknown: "不确定" }
       : { "clip-rule": "your clip rule", metadata: "file metadata", "camera-rule": "camera rule", default: "looks standard", unknown: "unknown" };
   for (const c of plan.clips) {
     const name = c.profile ? color.getProfile(c.profile).name[lang] : lang === "zh" ? "？需要你指定" : "? needs your choice";
@@ -59,7 +59,7 @@ export async function colorDetectCommand(manifest: string, opts: { look?: string
   const look = color.getLook(plan.look);
   console.log(`\n${lang === "zh" ? "风格" : "Look"}: ${look.name[lang]}   (--look ${color.LOOKS.map((l) => l.id).join(" | ")})`);
   console.log(`${lang === "zh" ? "已保存" : "Saved"}: ${path}`);
-  if (opts.next !== false) console.log(lang === "zh" ? "下一步：siftcut color apply（生成 LUT 和前后对比图）" : "Next: siftcut color apply (LUTs and before/after previews)");
+  if (opts.next !== false) console.log(lang === "zh" ? "下一步：siftcut color apply --lang zh（生成 LUT 和前后对比图）" : "Next: siftcut color apply (LUTs and before/after previews)");
 }
 
 export async function colorApplyCommand(manifest: string, opts: { preview: boolean; size?: string; lang?: string }) {
@@ -72,16 +72,16 @@ export async function colorApplyCommand(manifest: string, opts: { preview: boole
   }
   for (const s of r.skipped) {
     if (lang !== "zh") console.log(`skipped ${s.clip}: ${s.reason}`);
-    else if (s.code === "unknown-profile") console.log(`跳过 ${s.clip}：不知道是哪种 Log，请用 color detect --camera 或 --clip 指定`);
+    else if (s.code === "unknown-profile") console.log(`跳过 ${s.clip}：不知道是哪种色彩配置，请用 siftcut color detect --camera 或 --clip 指定`);
     else {
       const p = color.getProfile(s.profile!);
-      console.log(`跳过 ${s.clip}：${p.name.zh} 没有公开公式，需要厂商的 LUT（${p.officialLutHint?.zh ?? ""}），下载后用 --official-lut "${p.id}=文件路径" 指定`);
+      console.log(`跳过 ${s.clip}：${p.name.zh} 没有公开公式，需要厂商的官方 LUT（${p.officialLutHint?.zh ?? ""}），下载后在 siftcut color detect 里用 --official-lut "${p.id}=文件路径" 指定`);
     }
   }
   if (r.previews) console.log(`\n${lang === "zh" ? "前后对比图（左原片，右调色后）" : "Before | after previews"}: ${resolve(dir, "color", "preview")}`);
   console.log(
     lang === "zh"
-      ? "\n在达芬奇里：把上面每个 LUT 拷进 LUT 文件夹（项目设置 → 色彩管理 → 打开 LUT 文件夹，然后刷新），\n在调色页选中列在它下面的素材，右键 → LUT → 选它。原片不会被改动。"
+      ? "\n在达芬奇里：把上面每个 LUT 拷进 LUT 文件夹（Project Settings（项目设置）→ Color Management（色彩管理）→ Open LUT Folder（打开 LUT 文件夹），然后点 Update Lists（更新列表）），\n在调色页选中列在它下面的素材，右键 → LUT → 选它。原片不会被改动。"
       : "\nIn DaVinci Resolve: copy each LUT above into the LUT folder (Project Settings → Color Management → Open LUT Folder, then Update Lists),\nselect the clips listed under it on the Color page, right-click → LUT → pick it. Your original files are never changed.",
   );
 }
@@ -110,11 +110,11 @@ export async function colorBalanceCommand(manifest: string, opts: { lang?: strin
   const { balance, path, luts } = await color.balanceColor(manifest, { onProgress });
   process.stderr.write("\n");
   const t = balance.target;
-  console.log(zh ? `全片中位：亮度 ${t.luminance}，红/绿 ${t.red}，蓝/绿 ${t.blue}。每个镜头往这里靠一部分：` : `Film medians: luminance ${t.luminance}, red/green ${t.red}, blue/green ${t.blue}. Each shot moves part of the way there:`);
+  console.log(zh ? `全片中位数：亮度 ${t.luminance}，红/绿 ${t.red}，蓝/绿 ${t.blue}。每条素材向这组数值靠近一部分：` : `Film medians: luminance ${t.luminance}, red/green ${t.red}, blue/green ${t.blue}. Each shot moves part of the way there:`);
   for (const c of balance.clips) console.log(`  ${c.clipId.padEnd(34)} R ${c.gains[0].toFixed(2)} G ${c.gains[1].toFixed(2)} B ${c.gains[2].toFixed(2)}  ${c.why}`);
   console.log(
     zh
-      ? `\n${path}\n预览和审片页会自动用上。给达芬奇的每个镜头 LUT（转换 + 平衡 + 风格）在 ${luts[0] ? resolve(luts[0], "..") : "—"}`
+      ? `\n${path}\n预览和审片页会自动用上。给剪辑软件（如达芬奇）用的每条素材的 LUT（转换 + 平衡 + 风格）在：${luts[0] ? resolve(luts[0], "..") : "—"}`
       : `\n${path}\nThe preview and review page use it. One LUT per shot for your editor (conversion + balance + look) in ${luts[0] ? resolve(luts[0], "..") : "—"}`,
   );
 }

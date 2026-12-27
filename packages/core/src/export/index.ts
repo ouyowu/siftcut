@@ -66,7 +66,7 @@ export type { PreviewWarning, RenderPreviewOptions } from "./preview.ts";
 export { PREFLIGHT_FILE, LANDING_SEC, beatLandings, preflight, preflightCutPlan, writePreflight, PreflightSchema } from "./preflight.ts";
 export type { PreflightItem, PreflightReport, PreflightResult } from "./preflight.ts";
 export { LONG_HOLD_SEC, SAME_RUN, framingFinder, selfCheck, selfCheckSection, type SelfCheck } from "./selfcheck.ts";
-export { VERIFY_FILE, VERIFY_NOTE, layoutOf, verifyLines, verifyPreview, verifyTiles, type CutLayout, type VerifyResult, type VerifyTile } from "./verify.ts";
+export { VERIFY_FILE, VERIFY_NOTE, VERIFY_NOTE_ZH, layoutOf, verifyLines, verifyPreview, verifyTiles, type CutLayout, type VerifyResult, type VerifyTile } from "./verify.ts";
 
 export { lutsLua, resolveFolders, type ResolveFolders, type ResolveScripts } from "./resolve-scripts.ts";
 

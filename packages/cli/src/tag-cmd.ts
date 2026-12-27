@@ -7,7 +7,7 @@ export async function tagCommand(manifest: string, opts: { lang?: string }) {
   const onProgress = (e: ProgressEvent) => {
     if (e.type === "progress") process.stderr.write(`\r  ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
   };
-  console.log(lang === "zh" ? "画面标签为 Beta，质量标记为 Experimental。请核对画面，标记不会删除原片。"
+  console.log(lang === "zh" ? "画面标签为 Beta，质量标记为 Experimental。丢弃镜头前请先核对画面；标记不会删除原片。"
     : "Shot tags are Beta. Quality flags are Experimental. Check the picture before discarding a shot.");
   const first = !existsSync(join(defaultModelsDir(), "transformers", CLIP_MODEL)) || !existsSync(join(defaultModelsDir(), UPRIGHT_MODEL.file));
   process.stderr.write(lang === "zh" ? `本地识别画面内容${first ? "（先下载模型，约 250 MB，只下载一次，没有进度条）" : ""}…\n` : `Tagging what each shot shows, on this computer${first ? " (first downloading models, about 250 MB, once; no progress is shown)" : ""}…\n`);
@@ -20,14 +20,14 @@ export async function tagCommand(manifest: string, opts: { lang?: string }) {
     const sizes = new Map<string, number>();
     for (const f of c.frames) sizes.set(f.framing.id, (sizes.get(f.framing.id) ?? 0) + 1);
     const main = [...tags, ...sizes].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id]) => labelName(id, lang)).join(", ");
-    const turned = (c.turned ?? []).map((t) => `${clock(t.start)}–${clock(t.end)} ${lang === "zh" ? `画面没正过来（要顺时针转 ${t.turn}°）` : `not upright (turn ${t.turn}° clockwise)`}`);
+    const turned = (c.turned ?? []).map((t) => `${clock(t.start)}–${clock(t.end)} ${lang === "zh" ? `画面没有摆正（需顺时针旋转 ${t.turn}°）` : `not upright (turn ${t.turn}° clockwise)`}`);
     const bad = [...c.unusable.map((u) => `${clock(u.start)}–${clock(u.end)} ${labelName(u.why, lang)}`), ...turned].join("; ");
     stretches += c.unusable.length + turned.length;
     console.log(`${c.clipId.padEnd(34)} ${main}${bad ? `   ⚠ ${bad}` : ""}`);
   }
   console.log(
     lang === "zh"
-      ? `\n${content.clips.length} 个片段，${stretches} 段可能不能用（误拍、失焦、太暗、横躺或倒着……）只做了标记，没有删除。${path}`
+      ? `\n${content.clips.length} 条素材，标出 ${stretches} 段可能不能用的画面（误触、失焦、过暗、画面没有摆正等），只做了标记，没有删除原片。\n${path}`
       : `\n${content.clips.length} clips; ${stretches} stretches look unusable (misfire, out of focus, too dark, not upright…): marked only, nothing removed. ${path}`,
   );
 }

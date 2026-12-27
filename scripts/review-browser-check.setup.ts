@@ -1,8 +1,9 @@
 /**
  * Builds a small project with a cut (the generated talking clip that has retakes) for scripts/review-browser-check.mjs.
- *   node --import tsx scripts/review-browser-check.setup.ts <empty-work-folder>   → prints the manifest path
+ *   node --import tsx scripts/review-browser-check.setup.ts <empty-work-folder> [draft]   → prints the manifest path
  * Needs fixtures/generated (pnpm fixtures). Nothing here is part of the product.
  */
+import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createCutPlan } from "../packages/core/src/plan/index.ts";
@@ -32,4 +33,11 @@ const brief = createEditBrief("selects", { purpose: "edit" });
 await writeEditBrief(scanned.manifestPath, { ...brief, params: { ...brief.params, pacing: "standard", ...PACING_TABLE.standard } });
 await findTakes(scanned.manifestPath);
 await createCutPlan(scanned.manifestPath);
+// "draft": the plan is marked as a montage that was asked to be an hour long, which this footage cannot fill, so its
+// export is a draft with one gap (short_of_target). Only for looking at what the page says about a draft.
+if (process.argv[3] === "draft") {
+  const planPath = join(workDir, "cut_plan.json");
+  const plan = JSON.parse(readFileSync(planPath, "utf8"));
+  await writeFile(planPath, JSON.stringify({ ...plan, kind: "montage", targetDurationSec: 3600 }));
+}
 console.log(scanned.manifestPath);

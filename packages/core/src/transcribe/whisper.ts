@@ -120,14 +120,17 @@ export function dropKnownHallucinations(words: Word[]): Word[] {
   let text = "";
   words.forEach((w, i) => {
     const t = joinText(text, w.text);
-    for (let k = text.length; k < t.length; k++) at.push(i);
+    // The space joinText puts between two pieces belongs to neither: counted with the next word, a credit that
+    // begins that word would read as the middle of a phrase.
+    for (let k = text.length; k < t.length - w.text.length; k++) at.push(-1);
+    for (let k = 0; k < w.text.length; k++) at.push(i);
     text = t;
   });
   const drop = new Set<number>();
   for (const re of KNOWN_HALLUCINATIONS)
     for (const m of text.matchAll(new RegExp(re.source, `${re.flags.replace("g", "")}g`))) {
       if (re === SUBTITLE_CREDIT && m.index > 0 && at[m.index - 1] === at[m.index]) continue;
-      for (let k = m.index; k < m.index + m[0].length; k++) drop.add(at[k]!);
+      for (let k = m.index; k < m.index + m[0].length; k++) if (at[k]! >= 0) drop.add(at[k]!);
     }
   return drop.size ? words.filter((_, i) => !drop.has(i)) : words;
 }

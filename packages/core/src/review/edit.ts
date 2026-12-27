@@ -279,7 +279,8 @@ export function applyEdit(input: CutPlan, context: PlanContext, edit: ReviewEdit
   const assembled = assemblePlan({ placed, spans, brief, dropped: plan.dropped, keepPauses: plan.keepPauses, createdAt: plan.createdAt, changed: fresh, warnings: [] });
   // The director's B-roll suggestions stay; one over a line that is left out now is listed as such at export.
   // What an edit does not make again stays: the B-roll, the episode's clips, the music (laid again over the new length).
-  const next: CutPlan = { ...plan, ...assembled };
+  // The length it was asked to be stays too: assemblePlan takes the brief's, and a montage's own (--length) is not there.
+  const next: CutPlan = { ...plan, ...assembled, targetDurationSec: plan.targetDurationSec };
   // A caption on a moment of a shot goes when the cut no longer shows it (refused for it, such a line could not be left
   // out), and so does B-roll that was to begin on words that are cut out. One put just ahead of words that stay moves to them.
   const shows = (p: CutPlan, clipId: string, at: number) => p.segments.some((s) => s.clipId === clipId && s.start <= at && at < s.end);

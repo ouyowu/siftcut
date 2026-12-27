@@ -158,3 +158,31 @@ describe("a command that has nothing to work on writes nothing", () => {
   }, 60_000);
 });
 
+// The commands that work on a scanned folder say in words that the folder is not there, or not scanned: one check for all.
+describe("a footage folder that is not there, or not scanned, is said in words", () => {
+  const commands: string[][] = [["transcribe", "@"], ["tag", "@"], ["brief", "@"], ["takes", "@"], ["organize", "@"], ["compare", "@", "final.fcpxml"], ["color", "detect", "@"], ["catalog", "@"]];
+  it.each(commands)("%s %s %s", (...command) => {
+    const dir = mkdtempSync(join(tmpdir(), "words-"));
+    cliHome = mkdtempSync(join(tmpdir(), "words-home-"));
+    try {
+      const run = (target: string, ...more: string[]) => cliIn(dir, ...command.filter(Boolean).map((a) => (a === "@" ? target : a)), ...more);
+      const missing = run("tripp");
+      expect.soft(missing.stderr).toMatch(/There is no folder .*tripp\. Check the spelling.*Nothing was written\./);
+      expect.soft(missing.stderr).not.toMatch(/ENOENT/);
+      mkdirSync(join(dir, "shoot"));
+      const unscanned = run("shoot");
+      expect.soft(unscanned.stderr).not.toMatch(/ENOENT/);
+      if (command[0] !== "catalog") expect.soft(unscanned.stderr).toMatch(/has not been scanned.*siftcut scan .*shoot.*Nothing was written\./);
+      // In Chinese where the command takes --lang.
+      if (["tag", "brief", "organize", "color"].includes(command[0]!)) {
+        expect.soft(run("tripp", "--lang", "zh").stderr).toMatch(/没有这个文件夹：.*tripp。请检查拼写.*没有写入任何文件。/);
+        expect.soft(run("shoot", "--lang", "zh").stderr).toMatch(/还没有扫描过.*siftcut scan .*shoot.* --lang zh.*没有写入任何文件。/);
+      }
+    } finally {
+      rmSync(dir, { recursive: true });
+      rmSync(cliHome!, { recursive: true });
+      cliHome = undefined;
+    }
+  }, 60_000);
+});
+

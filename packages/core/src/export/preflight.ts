@@ -12,7 +12,7 @@
  * code-driven edit pipelines (lemo-opuscar's checks by script, video-use's render → look → fix loop); the rules are
  * SiftCut's own.
  */
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { z } from "zod";
@@ -177,7 +177,8 @@ export async function preflightCutPlan(manifestPath: string, planPath?: string):
   try {
     checked = await checkCutPlan(manifestPath, planPath);
   } catch (e) {
-    return { report: unreadable(planName, e), writable: existsSync(manifestPath) && existsSync(planPath ?? join(workDir, CUT_PLAN_FILE)) };
+    const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+    return { report: unreadable(planName, e), writable: isFile(manifestPath) && isFile(planPath ?? join(workDir, CUT_PLAN_FILE)) };
   }
   const musicPath = join(workDir, MUSIC_FILE);
   const playlist = checked.plan.music?.length && existsSync(musicPath) ? await readPlaylist(musicPath) : [];

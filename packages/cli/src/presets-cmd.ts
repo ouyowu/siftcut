@@ -31,7 +31,7 @@ export function rhythmLine(r: FilmRhythm, zh: boolean): string {
   const beats = r.beats;
   const pct = (x: number) => `${Math.round(100 * x)}%`;
   return zh
-    ? `${r.shots} 个镜头，一半在 ${p25}–${p75} 秒之间，中位数 ${median} 秒；叠化至少 ${r.dissolves} 处${beats ? `；${pct(beats.onBeat)} 的切点踩在拍子上（随机也有 ${pct(beats.chance)}）${beats.cutToMusic ? `，是跟着音乐剪的，每个镜头约 ${beats.perShot} 拍` : "，看不出是跟着音乐剪的"}` : ""}`
+    ? `${r.shots} 个镜头，一半镜头的时长在 ${p25}–${p75} 秒之间，中位数 ${median} 秒；叠化至少 ${r.dissolves} 处${beats ? `；${pct(beats.onBeat)} 的切点踩在拍点上（随机也会有 ${pct(beats.chance)}）${beats.cutToMusic ? `，是卡拍剪的，每个镜头约 ${beats.perShot} 拍` : "，看不出是卡拍剪的"}` : ""}`
     : `${r.shots} shots, half of them ${p25}–${p75} s, median ${median} s; at least ${r.dissolves} dissolves${beats ? `; ${pct(beats.onBeat)} of the cuts on a beat (chance: ${pct(beats.chance)})${beats.cutToMusic ? `, so it is cut to its music, about ${beats.perShot} beats a shot` : ", so not clearly cut to its music"}` : ""}`;
 }
 
@@ -54,7 +54,7 @@ const T = {
   saved: { en: "Saved", zh: "已保存" },
   vocabulary: {
     en: "If whisper gets these names wrong, transcribe with",
-    zh: "如果转录把这些名字写错了，可以这样转录",
+    zh: "如果转写把这些名字写错了，可以带上词表重新转写",
   },
   multiline: { en: "one per line, empty line to finish", zh: "一行一条，空行结束" },
   defaultIs: { en: "default", zh: "默认" },
@@ -83,7 +83,7 @@ export function presetsCommand(id: string | undefined, opts: { lang?: string }) 
   console.log(`${p.name[lang]}  (${p.id})\n${p.summary[lang]}\n`);
   console.log(`${p.goodFor[lang]}`);
   if (p.availabilityNote) console.log(`\n[${T.partial[lang]}] ${p.availabilityNote[lang]}`);
-  console.log(`\n${T.fields[lang]}:`);
+  console.log(`\n${T.fields[lang]}${lang === "zh" ? "：" : ":"}`);
   for (const f of p.fields) {
     const req = f.required ? T.required[lang] : T.optional[lang];
     const opts = f.options ? `: ${f.options.map((o) => (o.value === f.default ? `${o.value}*` : o.value)).join(" | ")}` : "";
@@ -199,10 +199,13 @@ export async function briefCommand(manifestPath: string, opts: { preset?: string
   const answers = parseSets(opts.set);
   let like: FilmPacing | undefined;
   if (opts.like) {
-    console.log(lang === "zh" ? `测量成片的节奏：${opts.like}` : `Measuring the pacing of ${opts.like}`);
+    console.log(lang === "zh" ? `正在测量参考成片的节奏：${opts.like}` : `Measuring the pacing of ${opts.like}`);
     like = await measureFilmPacing(resolve(opts.like), { tmpDir: manifestDir(manifestPath), log: (l) => console.error(l) });
-    const pause = like.pauses ? `pauses ${like.pauses.medianSec}s typical, up to ${like.pauses.p90Sec}s (${like.pauses.count} measured)` : "pauses: not measurable";
-    const shot = like.shots ? `picture changes every ${like.shots.medianSec}s` : "shots: not measurable";
+    const zh = lang === "zh";
+    const pause = like.pauses
+      ? zh ? `停顿一般 ${like.pauses.medianSec} 秒，最长约 ${like.pauses.p90Sec} 秒（量了 ${like.pauses.count} 处）` : `pauses ${like.pauses.medianSec}s typical, up to ${like.pauses.p90Sec}s (${like.pauses.count} measured)`
+      : zh ? "停顿：量不出" : "pauses: not measurable";
+    const shot = like.shots ? (zh ? `画面每 ${like.shots.medianSec} 秒换一次` : `picture changes every ${like.shots.medianSec}s`) : zh ? "镜头：量不出" : "shots: not measurable";
     console.log(`  ${pause} · ${shot}`);
     if (like.rhythm) console.log(`  ${rhythmLine(like.rhythm, lang === "zh")}`);
     for (const n of like.notes) console.log(`  ${n}`);
@@ -216,17 +219,19 @@ export async function briefCommand(manifestPath: string, opts: { preset?: string
     if (!presetId) {
       const { signals, ranked, notes } = suggestPresets(footageSignals(manifest, await loadTranscripts(manifestPath, manifest.clips)));
       const pct = (x: number) => `${Math.round(x * 100)}%`;
-      console.log(`${T.footage[lang]}: ${signals.clips} clips, ${(signals.totalSec / 60).toFixed(1)} min, speech ${pct(signals.speechRatio)}${signals.portrait ? ", vertical" : ""}`);
+      console.log(lang === "zh"
+        ? `${T.footage.zh}：${signals.clips} 条素材，${(signals.totalSec / 60).toFixed(1)} 分钟，有人说话的部分占 ${pct(signals.speechRatio)}${signals.portrait ? "，竖屏" : ""}`
+        : `${T.footage.en}: ${signals.clips} clips, ${(signals.totalSec / 60).toFixed(1)} min, speech ${pct(signals.speechRatio)}${signals.portrait ? ", vertical" : ""}`);
       console.log(`\n${T.suggested[lang]}:`);
       ranked.forEach((r, i) => {
         const p = getPreset(r.presetId);
-        const why = r.reasons.length ? ` — ${r.reasons.map((x) => x[lang]).join(", ")}` : "";
+        const why = r.reasons.length ? ` — ${r.reasons.map((x) => x[lang]).join(lang === "zh" ? "、" : ", ")}` : "";
         console.log(`  ${String(i + 1).padStart(2)}. ${padWide(p.name[lang], 36)}${pct(r.score).padStart(4)}${why}`);
       });
       for (const n of notes) console.log(`\n  ${n[lang]}`);
       if (!rl) {
         console.error(lang === "zh"
-          ? `\n非交互模式需要 --preset，简报未改动。运行 siftcut presets 查看选项，再加 --preset ${ranked[0]?.presetId} 等参数重试。`
+          ? `\n非交互模式需要指定 --preset，简报未改动。请先运行 siftcut presets --lang zh 查看可选类型，再加上 --preset ${ranked[0]?.presetId} --lang zh 等参数重试。`
           : `\n--preset is required when not running interactively. Brief unchanged. Run siftcut presets to see the choices, then retry with a preset such as --preset ${ranked[0]?.presetId}.`);
         process.exitCode = 1;
         return;
@@ -251,18 +256,20 @@ export async function briefCommand(manifestPath: string, opts: { preset?: string
     } catch (e) {
       if (!(e instanceof IncompleteBriefError)) throw e;
       for (const p of e.problems) console.error(p);
-      for (const f of e.missing) console.error(`missing ${f.key}: ${f.label[lang]}  (--set ${f.key}=${f.options ? f.options[0]!.value : "..."})`);
+      for (const f of e.missing) console.error(lang === "zh" ? `缺少 ${f.key}：${f.label.zh}（--set ${f.key}=${f.options ? f.options[0]!.value : "..."}）` : `missing ${f.key}: ${f.label.en}  (--set ${f.key}=${f.options ? f.options[0]!.value : "..."})`);
       process.exitCode = 1;
       return;
     }
     const out = await writeEditBrief(manifestPath, brief);
     const p = brief.params;
     const len = p.targetDurationSec === null ? "auto" : `${p.targetDurationSec}s`;
-    console.log(`\n${T.saved[lang]}: ${out}`);
-    console.log(`  preset ${brief.presetId} · pacing ${p.pacing}${filmPacing ? ` (from your film: pauses up to ${p.maxPauseSec}s)` : ""} · length ${len} · ${p.aspect} · order ${p.order}`);
+    console.log(`\n${T.saved[lang]}${lang === "zh" ? "：" : ": "}${out}`);
+    console.log(lang === "zh"
+      ? `  类型 ${brief.presetId} · 节奏 ${p.pacing}${filmPacing ? `（取自你的成片：停顿最长 ${p.maxPauseSec} 秒）` : ""} · 时长 ${p.targetDurationSec === null ? "自动" : `${p.targetDurationSec} 秒`} · ${p.aspect} · 顺序 ${p.order}`
+      : `  preset ${brief.presetId} · pacing ${p.pacing}${filmPacing ? ` (from your film: pauses up to ${p.maxPauseSec}s)` : ""} · length ${len} · ${p.aspect} · order ${p.order}`);
     if (opts.print) console.log(`\n${brief.prompt}`);
     const names = briefVocabulary(brief);
-    if (names) console.log(`  ${T.vocabulary[lang]}: siftcut transcribe <footage folder> --vocab ${JSON.stringify(names)}`);
+    if (names) console.log(lang === "zh" ? `  ${T.vocabulary.zh}：siftcut transcribe <素材文件夹> --vocab ${JSON.stringify(names)}` : `  ${T.vocabulary.en}: siftcut transcribe <footage folder> --vocab ${JSON.stringify(names)}`);
     if (opts.next !== false) {
       const file = JSON.stringify(manifestPath);
       console.log(lang === "zh" ? `先运行 siftcut transcribe ${file}，再运行 siftcut plan ${file} 或让 AI 导演剪辑。`

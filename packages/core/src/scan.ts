@@ -108,6 +108,8 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
 
   // One HDR → Rec.709 LUT per (profile, range), shared by every clip that needs it.
   const luts = new Map<string, Promise<string>>();
+  /** Errors of making that LUT: not one clip's fault, so they stop the scan (below). */
+  const lutErrors = new WeakSet<object>();
   const lutFor = (profile: HdrProfile, range: SignalRange) => {
     const key = `${profile}_${range}`;
     if (!luts.has(key)) {
@@ -117,7 +119,10 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
         rejectLinkedOutput(file);
         await writeCube(file, buildLut({ profileId: profile, lookId: "none", range, size: 33 }));
         return file;
-      })());
+      })().catch((e: Error) => {
+        lutErrors.add(e);
+        throw e;
+      }));
     }
     return luts.get(key)!;
   };
@@ -138,7 +143,7 @@ export async function scanFolder(footageDir: string, opts: ScanOptions = {}): Pr
         if (e.code === "ENOENT" && e.syscall?.startsWith("spawn "))
           throw new Error(`Cannot start ${e.path}. Run \`siftcut doctor\` and install the missing tool.`);
         // Not this clip's fault: left as a warning, every HDR clip would quietly be missing from the manifest.
-        if (e.code === "ENOSPC" || /^Refusing to overwrite linked path/.test(e.message)) throw e;
+        if (lutErrors.has(e) || e.code === "ENOSPC" || /^Refusing to overwrite linked path/.test(e.message)) throw e;
         warnings.push({ code: "probe_failed", message: e.message.split("\n")[0] ?? e.message, clip: f.relPath });
         emit({ type: "warning", code: "probe_failed", message: e.message, item: f.relPath });
         return null;

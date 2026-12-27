@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
+import { noSuchFolder } from "./folder.ts";
 import { resolve } from "node:path";
 import { scanFolder, time, type ProgressEvent } from "@siftcut/core";
 
 export async function scanCommand(dir: string, opts: { lang?: string; fixVfr?: boolean; recursive?: boolean; workDir?: string; cache?: boolean; concurrency?: string }) {
   const zh = opts.lang === "zh";
-  if (zh && !existsSync(resolve(dir))) throw new Error(`没有这个文件夹：${resolve(dir)}。请检查拼写，以及它所在的硬盘有没有接上。没有写入任何文件。`);
+  if (!existsSync(resolve(dir))) throw new Error(noSuchFolder(resolve(dir), zh));
   const onProgress = (e: ProgressEvent) => {
     if (e.type === "progress") process.stderr.write(`\r  ${zh ? "扫描" : "analyzing"} ${e.done}/${e.total} ${e.item ?? ""}`.padEnd(70));
     if (e.type === "stage" && e.stage === "done") process.stderr.write("\n");
@@ -20,7 +21,7 @@ export async function scanCommand(dir: string, opts: { lang?: string; fixVfr?: b
 
   const rows = manifest.clips.map((c) => {
     const REJECT = { misfire: "误触", black: "黑屏", no_video: "无画面" };
-    const TIME = { missing: "无拍摄时间", unparseable: "拍摄时间读不出", implausible: "拍摄时间不可信" };
+    const TIME = { missing: "无拍摄时间", unparseable: "拍摄时间无法解析", implausible: "拍摄时间不可信" };
     const notes = zh ? [
       c.rejectReasons.length ? `未入选：${c.rejectReasons.map((r) => REJECT[r]).join("、")}` : "",
       c.flags.vfr ? (c.proxy ? "已生成固定帧率副本" : "可变帧率") : "",
@@ -49,15 +50,15 @@ export async function scanCommand(dir: string, opts: { lang?: string; fixVfr?: b
   console.log(rows.join("\n"));
   const kept = manifest.clips.filter((c) => c.status === "candidate").length;
   console.log(zh
-    ? `\n${kept}/${manifest.clips.length} 条候选，复用缓存 ${reused} 条。✗ 表示未入选，原片未改动。`
+    ? `\n${kept}/${manifest.clips.length} 条候选素材，复用缓存 ${reused} 条。✗ 表示未入选，原片未改动。`
     : `\n${kept}/${manifest.clips.length} clips are candidates (${reused} reused from cache). ✗ means excluded. Originals unchanged.`);
   for (const w of manifest.warnings) {
-    if (w.code !== "vfr") console.log(`warning [${w.code}] ${w.clip ? `${w.clip}: ` : ""}${w.message}`);
+    if (w.code !== "vfr") console.log(`${zh ? "警告" : "warning"} [${w.code}] ${w.clip ? `${w.clip}: ` : ""}${w.message}`);
     else {
-      const cmd = `siftcut scan ${JSON.stringify(dir)}${opts.recursive ? " --recursive" : ""}${opts.workDir ? " --work-dir " + JSON.stringify(opts.workDir) : ""} --fix-vfr`;
-      console.log(zh ? `${w.clip} 帧率可变，切点可能不准。剪辑前先生成固定帧率副本，原片未改动。\n  ${cmd}`
+      const cmd = `siftcut scan ${JSON.stringify(dir)}${opts.recursive ? " --recursive" : ""}${opts.workDir ? " --work-dir " + JSON.stringify(opts.workDir) : ""} --fix-vfr${zh ? " --lang zh" : ""}`;
+      console.log(zh ? `${w.clip} 是可变帧率，切点可能不准。剪辑前请先生成固定帧率副本，原片未改动。\n  ${cmd}`
         : `${w.clip} has a variable frame rate. Cuts may drift. Make a fixed-rate copy before editing.\n  ${cmd}`);
     }
   }
-  console.log(`${zh ? "素材清单" : "manifest"}: ${manifestPath}`);
+  console.log(zh ? `素材清单：${manifestPath}` : `manifest: ${manifestPath}`);
 }

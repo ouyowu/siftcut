@@ -31,23 +31,23 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
 
   step(2, "Edit brief", "剪辑简报");
   if (existsSync(join(workDir, EDIT_BRIEF_FILE))) {
-    console.log(zh ? `  沿用已有简报。要修改请运行 siftcut brief ${JSON.stringify(dir)}，已有剪辑表会保留。`
+    console.log(zh ? `  沿用已有简报。如需修改，请运行 siftcut brief ${JSON.stringify(dir)} --lang zh，已有剪辑表会保留。`
       : `  Using the brief you filled in before. To change it, run siftcut brief ${JSON.stringify(dir)}. Existing cuts are kept.`);
   } else {
     await briefCommand(manifest, { set: [], lang: opts.lang === "zh" ? "zh" : "en", next: false, preset: opts.preset });
     if (process.exitCode) {
       // Not in a terminal, nobody answers the questions: the brief can be filled in on its own first.
       if (!process.stdin.isTTY) console.error(opts.lang === "zh"
-        ? `\n扫描结果已保存，没有新建或改动剪辑表。先填写简报 siftcut brief ${JSON.stringify(dir)} --preset <id> --set <field>=<value> --yes，然后重新运行 go。`
+        ? `\n扫描结果已保存，没有新建或改动剪辑表。请先填写简报：siftcut brief ${JSON.stringify(dir)} --preset <id> --set <field>=<value> --yes --lang zh，再重新运行 siftcut go。`
         : `\nScan saved. No cut created or changed. Fill in the brief first: siftcut brief ${JSON.stringify(dir)} --preset <id> --set <field>=<value> --yes, then run go again.`);
       return;
     }
   }
 
   const language = opts.language ?? "en";
-  step(3, `Transcribing (spoken language ${language}, change with --language)`, `转写台词（素材语言 ${language}，可用 --language 更改）`);
+  step(3, `Transcribing (spoken language ${language}, change with --language)`, `转写台词（台词语言 ${language}，可用 --language 更改）`);
   const t = await transcribeManifest(manifest, { model: opts.model, language: opts.language, onProgress: progress(zh ? "转写" : "transcribing") });
-  console.log(zh ? `  新处理 ${t.transcribed} 条，复用 ${t.reused} 条，跳过 ${t.skipped.length} 条（未入选、无音轨或大多静音）。`
+  console.log(zh ? `  新转写 ${t.transcribed} 条素材，复用 ${t.reused} 条，跳过 ${t.skipped.length} 条（未入选、无音轨或大部分静音）。`
     : `  ${t.transcribed} transcribed, ${t.reused} reused, ${t.skipped.length} skipped (excluded, no audio or mostly silent).`);
 
   step(4, "Rough cut", "生成粗剪");
@@ -56,12 +56,12 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
       : `  Keeping your cut_plan.json. To back it up and start over, run siftcut plan ${JSON.stringify(dir)} --force.`);
   } else {
     const { plan, warnings } = await createCutPlan(manifest);
-    for (const w of warnings) console.log(zh && w.code === "story_order" ? "  简报由导演决定顺序，本次规则粗剪按拍摄顺序排列。" : `  warning: ${w.message}`);
-    console.log(zh ? `  按规则剪出 ${plan.segments.length} 段，约 ${Math.round(plan.totalDurationSec)} 秒，${plan.segments.filter((s) => s.review).length} 段待核对。这是按规则剪的；要让 AI 导演来剪，见 docs/zh/mcp.md。` : `  ${plan.segments.length} pieces, ${Math.round(plan.totalDurationSec)} s, ${plan.segments.filter((s) => s.review).length} to check. Made by rules; to let your AI client direct instead, see docs/mcp.md.`);
+    for (const w of warnings) console.log(zh && w.code === "story_order" ? "  简报由导演决定顺序，本次规则粗剪按拍摄顺序排列。" : `  ${zh ? "警告：" : "warning: "}${w.message}`);
+    console.log(zh ? `  已按规则剪出 ${plan.segments.length} 段，约 ${Math.round(plan.totalDurationSec)} 秒，其中 ${plan.segments.filter((s) => s.review).length} 段待核对。要让 AI 导演来剪，见 docs/zh/mcp.md。` : `  ${plan.segments.length} pieces, ${Math.round(plan.totalDurationSec)} s, ${plan.segments.filter((s) => s.review).length} to check. Made by rules; to let your AI client direct instead, see docs/mcp.md.`);
   }
 
   console.log(join(workDir, CUT_PLAN_FILE));
-  step(5, "Review page: go through the cut, then click Export timelines", "审片页：逐句检查粗剪，然后点击 Export timelines 导出时间线");
+  step(5, "Review page: go through the cut, then click Export timelines", "审片页：逐句核对粗剪，然后点击页面上的“Export timelines”导出时间线（审片页目前是英文）");
   await reviewCommand(manifest, { port: opts.port, open: opts.open, lang: opts.lang });
 }
 
@@ -74,12 +74,12 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   const zh = opts.lang === "zh";
   const step = (n: number, en: string, cn: string) => console.log(`\n[${n}/6] ${zh ? cn : en}`);
 
-  step(1, "Scanning the footage (unchanged clips are reused)", "扫描素材（没变的片段直接复用）");
+  step(1, "Scanning the footage (unchanged clips are reused)", "扫描素材（没有变动的素材直接复用）");
   await scanCommand(dir, { fixVfr: true, lang: opts.lang });
   const manifest = resolveManifestPath(dir);
   const workDir = manifestDir(manifest);
 
-  step(2, "What each shot shows (local AI; tagged clips are reused)", "识别画面内容（本地模型；识别过的片段复用）");
+  step(2, "What each shot shows (local AI; tagged clips are reused)", "识别画面内容（本地模型；已识别的素材直接复用）");
   await tagCommand(manifest, { lang: opts.lang });
 
   step(3, "The songs' beats", "分析歌曲节拍");
@@ -89,7 +89,7 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   if (existsSync(join(workDir, CUT_PLAN_FILE))) {
     console.log(
       zh
-        ? `  保留已有剪辑表。本次配乐分析和长度选项未用于重剪。要备份并重剪，请运行 siftcut montage ${JSON.stringify(dir)} --force${opts.length ? " --length " + opts.length : ""}。`
+        ? `  保留已有剪辑表。本次配乐分析和时长选项未用于重剪。如需备份并重剪，请运行 siftcut montage ${JSON.stringify(dir)} --force${opts.length ? " --length " + opts.length : ""} --lang zh。`
         : `  Keeping your cut_plan.json. New music analysis and length options do not change this cut. To back it up and recut, run siftcut montage ${JSON.stringify(dir)} --force${opts.length ? " --length " + opts.length : ""}.`,
     );
   } else {
@@ -97,7 +97,7 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   }
 
   step(5, "Colour: each clip's camera profile, then exposure and colour evened out", "调色：识别每条素材的色彩配置，再统一曝光和颜色");
-  if (existsSync(join(workDir, color.COLOR_PLAN_FILE))) console.log(zh ? "  使用之前的 color.json。" : "  Using the color.json from before.");
+  if (existsSync(join(workDir, color.COLOR_PLAN_FILE))) console.log(zh ? "  沿用已有 color.json。" : "  Using the color.json from before.");
   else await colorDetectCommand(manifest, { camera: [], clip: [], officialLut: [], lang: opts.lang, next: false });
   await colorBalanceCommand(manifest, { lang: opts.lang });
 

@@ -33,7 +33,7 @@ it("says everything after an export in Chinese, with what the English says", asy
   fake.exported = exported("draft");
   expect(await exportCommand("m", { format: "all", preview: true, lang: "zh" })).toBe(2);
   const text = out.join("\n");
-  expect.soft(out.filter((l) => ENGLISH.test(l) && !l.startsWith("gap ["))).toEqual([]);
+  expect.soft(out.filter((l) => ENGLISH.test(l) && !l.startsWith("缺口 ["))).toEqual([]);
   // Resolve's one-click script and its LUT script, Final Cut Pro, and where to report a Premiere import.
   expect.soft(text).toContain('"SiftCut import demo"');
   expect.soft(text).toContain('"SiftCut LUT demo"');
@@ -100,3 +100,34 @@ it("says that OTIO leaves out the place's own sound of the shots that keep it, i
   await exportCommand("m", { format: "all", preview: true });
   expect(out.join("\n")).not.toMatch(/own sound/);
 });
+
+// The words agreed for --lang zh (the table is in the review of 2026-12-27): one word for one thing.
+it("keeps to one Chinese word for one thing after an export, and names Resolve's menus as its window shows them", async () => {
+  fake.exported = { ...exported("draft"), warnings: [{ code: "x", message: "m" }], verify: { file: "/w/export/verify.jpg", tiles: [], frames: 250, expectedFrames: 250, decodeErrors: [], loudness: { integrated: -16, truePeak: -1 }, ok: true } };
+  await exportCommand("m", { format: "all", preview: true, verifyStills: true, lang: "zh" });
+  const text = out.join("\n");
+  // What the preflight left open is a 缺口; 待核对 is only for the lines to check in the cut.
+  expect.soft(text).toMatch(/1 个缺口/);
+  expect.soft(text).not.toMatch(/项待核对/);
+  expect.soft(text).toMatch(/\d 处待核对/);
+  expect.soft(text).toMatch(/^缺口 \[unbound\]/m);
+  expect.soft(text).toMatch(/^警告 \[x\]/m);
+  // 达芬奇, its 项目, and menu names in English with the Chinese beside them, steps joined by →.
+  expect.soft(text).toContain("达芬奇（DaVinci Resolve）");
+  expect.soft(text).not.toMatch(/工程|DaVinci Resolve：| > /);
+  expect.soft(text).toMatch(/Workspace（工作区）→ Scripts（脚本）→/);
+  expect.soft(text).toMatch(/File（文件）→ Import（导入）→ XML/);
+  // A web address is followed by a space, not by Chinese punctuation a terminal would take into the link.
+  expect.soft(text).toMatch(/siftcut\/issues /);
+  // The stills check, in Chinese.
+  expect.soft(text).toMatch(/静帧校验：\/w\/export\/verify\.jpg[\s\S]*解码：每一帧都能解码。[\s\S]*帧数：250，和时间线一致。[\s\S]*声音：-16\.0 LUFS，真峰值 -1\.0 dBTP。/);
+  expect(out.filter((l) => ENGLISH.test(l))).toEqual([]);
+});
+
+it("says a draft that is short has not reached its length, not that it is 60 seconds short", async () => {
+  fake.exported = { ...exported("draft"), preflight: { ...exported("draft").preflight, gaps: [{ code: "short_of_target", at: "totalDurationSec", message: "m" }] } };
+  await exportCommand("m", { format: "all", preview: true, lang: "zh" });
+  expect.soft(out.join("\n")).toMatch(/没有达到目标时长 60 秒/);
+  expect(out.join("\n")).not.toMatch(/短于目标 60 秒/);
+});
+

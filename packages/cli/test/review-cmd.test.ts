@@ -93,7 +93,7 @@ it("serializes quick edits with reloads and preserves both undo steps", async ()
 
 it("says how to try again when the port cannot be used, in the language asked for", async () => {
   await expect(reviewCommand("manifest.json", { port: "1", open: false })).rejects.toThrow(/Use a free port: siftcut review "manifest.json" --port 0$/);
-  await expect(reviewCommand("manifest.json", { port: "1", open: false, lang: "zh" })).rejects.toThrow(/换用空闲端口：siftcut review "manifest.json" --port 0 --lang zh$/);
+  await expect(reviewCommand("manifest.json", { port: "1", open: false, lang: "zh" })).rejects.toThrow(/请换用空闲端口重试：siftcut review "manifest.json" --port 0 --lang zh$/);
   // A port below 1024 needs an administrator: say so, and offer one that does not.
   await expect(reviewCommand("manifest.json", { port: "2", open: false })).rejects.toThrow(/below 1024.*--port 0$/s);
   await expect(reviewCommand("manifest.json", { port: "2", open: false, lang: "zh" })).rejects.toThrow(/1024 以下.*--port 0 --lang zh$/s);

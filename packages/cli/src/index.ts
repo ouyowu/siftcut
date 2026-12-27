@@ -1,5 +1,6 @@
 #!/usr/bin/env -S npx tsx
 import { Command } from "commander";
+import { existingFolder, scannedManifest } from "./folder.ts";
 import { VERSION, checkSiftcutHome, checkTools, defaultModelsDir, resolveManifestPath, resolveToolPaths, siftcutHome } from "@siftcut/core";
 import { scanCommand } from "./scan-cmd.ts";
 import { checkCommand, compareCommand, exportCommand, organizeCommand } from "./export-cmd.ts";
@@ -19,6 +20,8 @@ import { collect, colorApplyCommand, colorBalanceCommand, colorCompareCommand, c
 
 const program = new Command();
 
+/** Commands that read a scan and have no wording of their own for a folder that is missing or not scanned. */
+const WORKS_ON_A_SCAN = new Set(["transcribe", "tag", "takes", "brief", "organize", "compare", "color detect", "color balance", "color apply"]);
 program.hook("preAction", (_, command) => {
   const opts = command.opts();
   for (const name of ["threads", "limit", "concurrency"]) {
@@ -29,6 +32,10 @@ program.hook("preAction", (_, command) => {
   if (opts.length !== undefined && (!Number.isFinite(Number(opts.length)) || Number(opts.length) <= 0))
     throw new Error("--length must be a positive number of seconds.");
   if (opts.port !== undefined) reviewPort(opts.port);
+  // After the options, so a mistyped option is reported first: is the folder there, and scanned? One wording for all (folder.ts).
+  const name = command.parent?.name() === "color" ? `color ${command.name()}` : command.name();
+  if (name === "catalog") existingFolder(command.args[0]!);
+  if (WORKS_ON_A_SCAN.has(name)) scannedManifest(command.args[0]!);
 });
 
 /** A command that answers with an exit code (the preflight's: 2 = a draft with open gaps) sets it; 0 leaves it alone. */

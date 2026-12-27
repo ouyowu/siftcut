@@ -19,6 +19,7 @@ import { END_FADE_SEC, type Timeline } from "./timeline.ts";
 
 export const VERIFY_FILE = "verify-stills.jpg";
 export const VERIFY_NOTE = "Stills picked by a machine do not replace watching and listening to the whole cut.";
+export const VERIFY_NOTE_ZH = "机器挑的静帧不能代替把整条粗剪从头到尾看一遍、听一遍。";
 /** Cuts shown, each with the frame before it and the frame after. */
 const CUTS_SHOWN = 4;
 const COLUMNS = 4;
@@ -125,8 +126,17 @@ export async function verifyPreview(preview: string, layout: CutLayout | { cutsA
 }
 
 /** What the check found, a line each: for the console and decisions.md. */
-export function verifyLines(v: VerifyResult): string[] {
+export function verifyLines(v: VerifyResult, lang: "en" | "zh" = "en"): string[] {
   const l = v.loudness;
+  if (lang === "zh") {
+    const lufs = Number.isFinite(l.integrated) ? `${l.integrated.toFixed(1)} LUFS` : "太轻，量不出响度";
+    const peak = l.truePeak === -Infinity ? "无声" : `${l.truePeak.toFixed(1)} dBTP${l.truePeak > PEAK_DBTP ? `（超过 ${PEAK_DBTP}，可能削波）` : ""}`;
+    return [
+      `解码：${v.decodeErrors.length ? `${v.decodeErrors.length} 处报错，第一处：${v.decodeErrors[0]}` : v.frames ? "每一帧都能解码" : "没有一帧能解码"}。`,
+      `帧数：${v.frames}${v.expectedFrames === null ? "" : v.frames === v.expectedFrames ? "，和时间线一致" : `，时间线是 ${v.expectedFrames}${Math.abs(v.frames - v.expectedFrames) <= 1 ? "（差一帧是取整）" : "：两者不一致"}`}。`,
+      `声音：${lufs}，真峰值 ${peak}。`,
+    ];
+  }
   const lufs = Number.isFinite(l.integrated) ? `${l.integrated.toFixed(1)} LUFS` : "too quiet to measure";
   const peak = l.truePeak === -Infinity ? "silent" : `${l.truePeak.toFixed(1)} dBTP${l.truePeak > PEAK_DBTP ? ` (over ${PEAK_DBTP}: it may clip)` : ""}`;
   return [

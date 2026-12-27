@@ -20,7 +20,7 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
   const onProgress = (e: ProgressEvent) => {
     if (e.type === "progress" && e.stage === "review") process.stderr.write(`\r  ${zh ? "审片副本" : "review copies"} ${e.done}/${e.total}`.padEnd(40));
   };
-  console.log(zh ? "正在准备浏览器审片副本，已有副本会尽量复用。" : "Preparing browser copies in the work folder, reusing current copies...");
+  console.log(zh ? "正在工作目录里准备浏览器审片副本，已有且没有过期的副本直接复用…" : "Preparing browser copies in the work folder, reusing current copies...");
   const { files, warnings } = await makeReviewCopies(manifestPath, { onProgress });
   process.stderr.write("\n");
   for (const w of warnings) console.log(`warning ${w}`);
@@ -122,7 +122,7 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
         const low = !busy && port > 0 && port < 1024;
         const retry = `siftcut review ${JSON.stringify(manifestPath)}${busy || low ? " --port 0" : ""}${zh ? " --lang zh" : ""}`;
         reject(new Error(zh
-          ? `${e.message}。审片页未启动，剪辑表已保留。${busy ? "换用空闲端口" : low ? `1024 以下的端口（${port}）需要管理员权限，换用空闲端口` : "请在允许本地监听的终端重试"}：${retry}`
+          ? `${e.message}。审片页未启动，剪辑表已保留。${busy ? "请换用空闲端口重试" : low ? `1024 以下的端口（${port}）需要管理员权限，请换用空闲端口重试` : "请在允许本地监听的终端重试"}：${retry}`
           : `${e.message}. Review page did not start. Cut plan kept. ${busy ? "Use a free port" : low ? `Ports below 1024 (${port}) need an administrator; use a free port` : "Retry in a terminal that allows local listening"}: ${retry}`, { cause: e }));
       })
       .listen(port, "127.0.0.1", resolve),
@@ -130,7 +130,7 @@ export async function reviewCommand(manifestPath: string, opts: { port: string; 
   const bound = server.address();
   if (bound && typeof bound !== "string") port = bound.port;
   const address = `http://127.0.0.1:${port}/`;
-  console.log(zh ? `审片页 ${address}（Ctrl+C 停止，修改会自动保存到 cut_plan.json）` : `Review page: ${address}  (Ctrl+C to stop; every change is already saved to cut_plan.json)`);
+  console.log(zh ? `审片页：${address} （按 Ctrl+C 停止；每次修改都已保存到 cut_plan.json）` : `Review page: ${address}  (Ctrl+C to stop; every change is already saved to cut_plan.json)`);
   if (opts.open && (process.platform === "darwin" || process.platform === "linux")) {
     await run(process.platform === "darwin" ? "open" : "xdg-open", [address]).catch(() => console.log(zh ? "请在浏览器中打开上面的地址。" : "Open the address above in your browser."));
   }

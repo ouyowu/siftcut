@@ -78,6 +78,32 @@ try {
   await page.locator("#showDrop").click();
   await press(process.platform === "darwin" ? "Meta+z" : "Control+z");
 
+  // 3b. With left-out lines hidden, leaving a line out does not leave the selection on it.
+  await page.locator("#showDrop").click();
+  const goes = await page.evaluate(() => [...document.querySelectorAll("li[data-key]")].find((l) => !l.classList.contains("drop"))?.dataset.key);
+  await page.locator(`li[data-key="${goes}"] .txt`).click();
+  await press("d");
+  check("after leaving a line out with left-out lines hidden, the selection is on a shown line", (await sel()) !== goes && (await sel()) !== null, `${goes} → ${await sel()}`);
+  await page.locator("#showDrop").click();
+  await press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+
+  // 3c. O marks a line to check as checked; a button keeps the keyboard focus when the list is drawn anew.
+  const toCheck = () => page.evaluate(() => Number(document.getElementById("rev").textContent));
+  const rev = await page.evaluate(() => document.querySelector("li.review")?.dataset.key);
+  if (rev) {
+    await page.locator(`li[data-key="${rev}"] .txt`).click();
+    const n = await toCheck();
+    await press("o");
+    check("O marks the line checked", (await toCheck()) === n - 1, `${n} → ${await toCheck()} to check`);
+    await press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  }
+  const mover = page.locator('li[data-key]:not(.drop) button[data-move="1"]').first();
+  await mover.focus();
+  await page.keyboard.press("Enter");
+  await settle();
+  check("a button keeps the keyboard focus after its click redraws the list", await page.evaluate(() => document.activeElement?.dataset?.move === "1"), await page.evaluate(() => document.activeElement?.tagName));
+  await press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+
   // 4. T goes through every take.
   const withTakes = await page.evaluate(() => [...document.querySelectorAll("li[data-key] .why")].map((w) => [w.closest("li").dataset.key, Number(/(\d+) takes\./.exec(w.textContent)?.[1] ?? 0)]).sort((a, b) => b[1] - a[1])[0]);
   if (withTakes?.[1] >= 2) {
