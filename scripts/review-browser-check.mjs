@@ -1,0 +1,127 @@
+/**
+ * Drives the review page in headless Chrome against a real `siftcut review` server. Not part of the test suite.
+ *
+ *   node --import tsx scripts/review-browser-check.setup.ts <empty-work-folder>     # once: a small project with a cut
+ *   PLAYWRIGHT_CORE=<folder holding node_modules/playwright-core> \
+ *     node scripts/review-browser-check.mjs <work-folder>/manifest.json [screenshot-folder]
+ *
+ * Uses the Chrome installed on this computer (channel "chrome"); playwright-core is not a dependency of SiftCut.
+ * It edits the cut_plan.json of that work folder and exports beside it: use a throwaway project.
+ */
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const [manifest, shots] = process.argv.slice(2);
+if (!manifest) { console.error("usage: review-browser-check.mjs <manifest.json> [screenshot-folder]"); process.exit(64); }
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const { chromium } = createRequire(join(process.env.PLAYWRIGHT_CORE ?? root, "x.js"))("playwright-core");
+
+const server = spawn(process.execPath, ["--import", "tsx", join(root, "packages/cli/src/index.ts"), "review", manifest, "--no-open", "--port", "0"], { cwd: root, env: { ...process.env, SIFTCUT_RESOLVE: "off" } });
+const url = await new Promise((resolve, reject) => {
+  let text = "";
+  const read = (d) => { text += d; const m = /http:\/\/127\.0\.0\.1:\d+\//.exec(text); if (m) resolve(m[0]); };
+  server.stdout.on("data", read); server.stderr.on("data", read);
+  server.on("exit", (c) => reject(new Error(`siftcut review stopped (${c}): ${text}`)));
+  setTimeout(() => reject(new Error(`no address after 120 s: ${text}`)), 120_000);
+});
+
+let failed = 0;
+const check = (name, ok, detail = "") => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`); };
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(url);
+  await page.waitForSelector("li[data-key]");
+  const sel = () => page.evaluate(() => document.querySelector("li.sel")?.dataset.key ?? null);
+  const state = (key) => page.evaluate((k) => [...document.querySelectorAll("li[data-key]")].find((l) => l.dataset.key === k)?.className.split(" ")[0] ?? "hidden", key);
+  const toast = () => page.evaluate(() => document.getElementById("toast").textContent);
+  const settle = () => page.waitForFunction(() => !document.getElementById("toast").textContent.startsWith("Exporting"), null, { timeout: 180_000 }).then(() => page.waitForTimeout(150));
+  const press = async (k) => { await page.keyboard.press(k); await settle(); };
+
+  // 1. Up and down.
+  await page.locator("li[data-key]").first().click();
+  const first = await sel();
+  await press("ArrowDown");
+  const second = await sel();
+  check("ArrowDown moves to the next line", second && second !== first, `${first} → ${second}`);
+  await press("ArrowUp");
+  check("ArrowUp moves back", (await sel()) === first);
+
+  // 2. Leave out and keep with D; undo.
+  const kept = await page.evaluate(() => [...document.querySelectorAll("li[data-key]")].find((l) => !l.classList.contains("drop"))?.dataset.key);
+  await page.locator(`li[data-key="${kept}"] .txt`).click();
+  const before = await state(kept);
+  await press("d");
+  check("D leaves the line out", (await state(kept)) === "drop", `${before} → ${await state(kept)}; ${await toast()}`);
+  await press("d");
+  check("D again brings it back", (await state(kept)) !== "drop", await state(kept));
+  await press("d");
+  await press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  check("Undo brings back what was left out", (await state(kept)) !== "drop", await toast());
+
+  // 3. A filter checkbox with the focus: the keys go on working, and never land on a hidden line.
+  await press("d"); // one line left out, to be hidden
+  await page.locator("#showDrop").click();
+  const hidden = await state(kept);
+  await page.locator("#showDrop").focus();
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) { await page.keyboard.press("ArrowDown"); seen.add(await sel()); }
+  for (let i = 0; i < 40; i++) { await page.keyboard.press("ArrowUp"); seen.add(await sel()); }
+  const shown = new Set(await page.evaluate(() => [...document.querySelectorAll("li[data-key]")].map((l) => l.dataset.key)));
+  check("left-out lines are hidden by the filter", hidden === "hidden");
+  check("keys work with the checkbox focused", seen.size > 1, `${seen.size} lines reached`);
+  check("arrows never select a hidden line", [...seen].every((k) => shown.has(k)), [...seen].filter((k) => !shown.has(k)).join(","));
+  await page.locator("#showDrop").click();
+  await press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+
+  // 4. T goes through every take.
+  const withTakes = await page.evaluate(() => [...document.querySelectorAll("li[data-key] .why")].map((w) => [w.closest("li").dataset.key, Number(/(\d+) takes\./.exec(w.textContent)?.[1] ?? 0)]).sort((a, b) => b[1] - a[1])[0]);
+  if (withTakes?.[1] >= 2) {
+    await page.locator(`li[data-key="${withTakes[0]}"] .txt`).click();
+    const current = () => page.evaluate(() => document.querySelector("li.sel .take.cur")?.textContent ?? "");
+    const inCut = new Set([await current()]);
+    for (let i = 0; i < withTakes[1] + 1; i++) { await press("t"); inCut.add(await current()); }
+    check(`T reaches all ${withTakes[1]} takes`, inCut.size === withTakes[1], `${inCut.size} different takes were in the cut`);
+  } else check("T reaches all takes", false, "the project has no line with takes");
+
+  // 5. Export says pass or draft.
+  await page.locator("#exp").click();
+  await settle();
+  const said = await toast();
+  check("after Export the page says pass or draft", /Preflight: pass\.|This is a draft: \d+ gaps? still open.*preflight\.json|The plan is invalid/.test(said), said);
+  if (shots) await page.screenshot({ path: join(shots, "review-1280-after-export.png"), fullPage: true });
+
+  // 6. Phone width: nothing wider than the screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The widest row there is: the one with takes open (its key changed with each take).
+  await page.evaluate(() => [...document.querySelectorAll("li[data-key]")].find((l) => / takes\./.test(l.querySelector(".why").textContent))?.querySelector(".txt").click());
+  await page.waitForTimeout(200);
+  check("the takes are open for the phone-width check", (await page.locator("li.sel .take").count()) >= 2);
+  const wide = await page.evaluate(() => {
+    const w = document.documentElement.clientWidth;
+    return { w, scroll: document.documentElement.scrollWidth, over: [...document.querySelectorAll("body *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > w + 0.5 || r.left < -0.5); }).map((e) => `${e.tagName.toLowerCase()}.${e.className} ${Math.round(e.getBoundingClientRect().right)}`).slice(0, 8) };
+  });
+  check("at 390 px nothing is wider than the screen", wide.scroll <= wide.w && !wide.over.length, `scrollWidth ${wide.scroll} of ${wide.w}; ${wide.over.join(" | ")}`);
+  const narrow = await page.evaluate(() => Math.round(Math.min(...[...document.querySelectorAll("li[data-key] .txt")].map((t) => t.getBoundingClientRect().width))));
+  check("at 390 px a line's words have the row to themselves", narrow > 300, `narrowest ${narrow} px`);
+  if (shots) await page.screenshot({ path: join(shots, "review-390.png"), fullPage: true });
+
+  // 7. The server gone: the page says so.
+  server.kill();
+  await new Promise((r) => server.once("exit", r));
+  await page.keyboard.press("n");
+  await page.locator("#next").click();
+  await page.locator("#undo").evaluate((b) => { b.disabled = false; b.click(); });
+  await page.waitForTimeout(600);
+  check("with the server gone the page says so", /not answering/.test(await toast()), await toast());
+  check("no script error on the page", errors.length === 0, errors.join(" | "));
+} finally {
+  await browser.close();
+  server.kill();
+}
+console.log(failed ? `${failed} FAILED` : "ALL PASSED");
+process.exit(failed ? 1 : 0);

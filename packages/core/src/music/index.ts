@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { rejectLinkedOutput } from "../paths.ts";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
@@ -127,6 +128,9 @@ export async function setMusic(manifestPath: string, files: string | string[], o
   // A song played more than once is analysed once.
   const known = new Map<string, Music>();
   const list = [files].flat().map((f) => resolve(f));
+  // Before the beat model is fetched or anything is written: is there a scan to add music to, and is every song there?
+  if (!existsSync(workDir)) throw new Error(`No ${workDir}: this footage has not been scanned. Nothing was written. Run siftcut scan <footage-folder> first.`);
+  for (const file of list) if (!existsSync(file)) throw new Error(`There is no song ${file}. Check the spelling. Nothing was written.`);
   for (const file of new Set(list)) known.set(file, await analyzeMusic(file, { tmpDir: workDir, tools: o.tools, modelsDir: o.modelsDir, log: o.log }));
   const songs = list.map((f) => known.get(f)!);
   await writeFile(path, `${JSON.stringify(PlaylistSchema.parse({ schema: "siftcut.playlist", version: 1, songs }))}\n`);

@@ -1,17 +1,20 @@
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const entry = join(import.meta.dirname, "../src/index.ts");
 const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href; // by address, so a command can run in a folder that has no node_modules
 const cli = (...args: string[]) => spawnSync(process.execPath, ["--import", "tsx", entry, ...args], { encoding: "utf8" });
 /** The same command in a folder of its own: whatever it writes beside itself is seen, and never lands in the repository. */
-const cliIn = (cwd: string, ...args: string[]) => spawnSync(process.execPath, ["--import", tsx, entry, ...args], { encoding: "utf8", cwd });
+const cliIn = (cwd: string, ...args: string[]) => spawnSync(process.execPath, ["--import", tsx, entry, ...args], { encoding: "utf8", cwd, env: { ...process.env, ...(cliHome && { SIFTCUT_HOME: cliHome }) } });
+/** Where cliIn's commands keep work folders and models, when a test wants to see what they put there. */
+let cliHome: string | undefined;
+const everything = (dir: string, under = ""): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [`${under}${e.name}/`, ...everything(join(dir, e.name), `${under}${e.name}/`)] : [`${under}${e.name}`]));
 
 it.each([
   ["find", "missing", "view", "--limit", "-1"],
@@ -128,5 +131,30 @@ it("writes nothing where there is no cut to check: not an export folder beside a
   } finally {
     rmSync(dir, { recursive: true });
   }
+});
+
+// Every command that takes a footage folder, run on a name that is not there and on a folder never scanned. None may
+// leave anything: not beside where it was typed, not in the folder, not in SiftCut's own home (work folders, models).
+describe("a command that has nothing to work on writes nothing", () => {
+  const commands: string[][] = [
+    ["scan", "@"], ["transcribe", "@"], ["tag", "@"], ["music", "@", "song.mp3"], ["montage", "@"], ["plan", "@"], ["brief", "@"], ["takes", "@"],
+    ["review", "@", "--no-open", "--port", "0"], ["organize", "@"], ["compare", "@", "final.mp4"], ["color", "detect", "@"], ["catalog", "@"],
+    ["find", "@", "beach"], ["go", "@"], ["export", "@"], ["check", "@"],
+  ];
+  it.each(commands.flatMap((c) => [["a folder that is not there", c], ["a folder never scanned", c]] as const))("%s: %j", (kind, command) => {
+    const dir = mkdtempSync(join(tmpdir(), "nothing-"));
+    cliHome = mkdtempSync(join(tmpdir(), "nothing-home-"));
+    try {
+      if (kind === "a folder never scanned") mkdirSync(join(dir, "shoot"));
+      const r = cliIn(dir, ...command.map((a) => (a === "@" ? (kind === "a folder never scanned" ? "shoot" : "missing-folder") : a)));
+      expect.soft(r.status, r.stderr).toBe(1);
+      expect.soft(everything(dir).filter((f) => f !== "shoot/")).toEqual([]);
+      expect(everything(cliHome)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true });
+      rmSync(cliHome, { recursive: true });
+      cliHome = undefined;
+    }
+  }, 60_000);
 });
 

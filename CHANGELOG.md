@@ -3,6 +3,26 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.6 (2026-12-27)
+
+The review page's keys, phone width and errors; a command with nothing to work on writes nothing.
+
+- **Review page, keys:** a click on a filter checkbox no longer leaves every shortcut dead (Space still ticks the
+  box); up and down move over the lines the filters show, not onto hidden ones; T goes through all the takes of a
+  line, where it used to go back and forth between the first two.
+- **Review page, narrow screens:** under 600 px a line's words are no longer squeezed beside its buttons: one column,
+  a take's buttons on a row of their own. A strip of more than 60 lines has no gaps.
+- **Review page, errors:** a server that is gone, an answer that is not JSON, a click during a save, a clip or contact
+  sheet that will not load, a first load that fails: each is said. Before it was "Failed to fetch", or nothing.
+- **Music:** `music` no longer fetches the beat model before finding that the song, or the scan, is not there.
+- **Nothing left behind:** a test runs every command that takes a footage folder (17 of them) on a folder that is not
+  there and on one never scanned; nothing may be written. Only `music` had left something.
+- `scripts/review-browser-check.mjs` drives the review page in headless Chrome against a real `siftcut review`. It is
+  not part of the test suite.
+
+Not tried: a real phone or touch; a screen reader; sound; a project of hundreds of lines. The page's sentence for a
+draft and four of the error messages were not brought up in a browser.
+
 ## 0.1.5 (2026-12-27)
 
 What a re-review of the third audit round had left open.
