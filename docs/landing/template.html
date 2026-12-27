@@ -26,7 +26,7 @@ nav a{text-decoration:none;padding:10px 0}nav a:hover{color:var(--ink)}
 .lead{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:48px;align-items:end;padding:10px 24px 24px}
 h1{font-size:clamp(38px,4.1vw,60px);line-height:1.02;letter-spacing:-.035em;font-weight:680;text-wrap:balance}
 .lead p{color:var(--mid);margin-bottom:12px}
-.lead small{font-size:15px;color:var(--dim);margin-left:14px}
+.lead small{font-size:15px;color:var(--dim);display:block;margin:14px 0 0}
 
 /* the suite */
 .suite{border-top:1px solid #111;background:var(--pane)}
@@ -110,12 +110,12 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
 </style>
 </head>
 <body>
-<header><a class="logo" href="#">SiftCut</a><nav><a href="#left-out">What it leaves out</a><a href="#files">What you get</a><a href="#tested">Tested on</a><a href="#install">Install</a></nav></header>
+<header><a class="logo" href="#">SiftCut</a><nav><a href="#left-out">What it leaves out</a><a href="#files">What you get</a><a href="#install">Install</a><a href="#tested">Tested on</a></nav></header>
 <main>
 <div class="lead">
  <h1>Hundreds of clips in. A&nbsp;rough cut you can keep editing.</h1>
- <div><p>Point SiftCut at your footage folder. It picks the shots, builds the timeline for DaVinci Resolve or Final Cut Pro, and writes down why each shot is there.</p>
- <a class="btn" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a><small>Free, open source, run from a terminal. Made on a Mac; Linux partly tested</small></div>
+ <div><p>For travel and everyday vlogs. Point SiftCut at your footage folder. It picks the shots and cuts them to your song, or cuts a talking video line by line, builds the timeline for DaVinci Resolve or Final Cut Pro, and writes down why each shot is there.</p>
+ <a class="btn" href="#install">Install on a Mac</a><small>Free and open source (<a href="https://github.com/ouyowu/siftcut">GitHub</a>). Runs from a terminal; there is no app. Linux partly tested, Windows not tried</small></div>
 </div>
 
 <div class="suite" id="suite">
@@ -138,58 +138,60 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
   <figure><img src="left/39.webp" loading="lazy" alt="A tilted, pink-tinted view of the water's surface"><figcaption>Upside down or sideways, the whole clip is unusable<span>20260319180214_0029_D.MP4</span></figcaption></figure>
   <figure><img src="left/36.webp" loading="lazy" alt="A single striped fish in blurred blue water"><figcaption>The camera never stops swinging<span>20260319175711_0025_D.MP4</span></figcaption></figure>
   </div>
- <div class="two" style="margin-top:44px"><div></div><div><p style="margin:0">Everything that stayed out sits on its own <code>rejects</code> timeline, in shooting order, each piece with its reason as a marker. If the cut missed something, copy it into your timeline. Your originals are never moved, changed or re-encoded.</p></div></div>
+ <div class="two" style="margin-top:44px"><div></div><div><p style="margin:0">Everything that stayed out sits on its own timeline, <code>rejects.fcpxml</code>, in shooting order, each piece with its reason as a marker. If the cut missed something, copy it into your timeline. Your originals are never moved, changed or re-encoded.</p></div></div>
 </section>
 
 <section id="files" class="two">
  <div><h2>You get a timeline, not a finished video.</h2><p>Every clip links to your original file. Trim it, reorder it, grade it, throw half of it away. SiftCut does the first pass and stops there.</p></div>
  <ul class="files">
-  <li><code>timeline.fcpxml</code><span>DaVinci Resolve and Final Cut Pro</span></li>
+  <li><code>timeline.fcpxml</code><span>DaVinci Resolve and Final Cut Pro. On a Mac, Resolve imports it with one click from its Scripts menu</span></li>
+  <li><code>preview.mp4</code><span>A low-quality preview, to watch the cut before you open your editor</span></li>
+  <li><code>rejects.fcpxml</code><span>Everything left out, with the reason</span></li>
+  <li><code>decisions.md</code><span>Every choice in writing, and the cuts to listen to first</span></li>
+  <li><code>timeline-markers.edl</code><span>The reasons as coloured markers for Resolve, which reads none from the FCPXML. The one-click import on a Mac brings them in for you</span></li>
   <li><code>timeline.xml</code><span>Premiere Pro. Not opened in Premiere itself yet</span></li>
   <li><code>timeline.otio</code><span>Anything that reads OpenTimelineIO</span></li>
-  <li><code>timeline-markers.edl</code><span>The reasons as coloured markers for Resolve, which reads none from the FCPXML</span></li>
-  <li><code>rejects.fcpxml</code><span>Everything left out, with the reason</span></li>
-  <li><code>preview.mp4</code><span>A low-quality preview, to watch the cut before you open your editor</span></li>
-  <li><code>decisions.md</code><span>Every choice in writing, and the cuts to listen to first</span></li>
  </ul>
 </section>
 
 <section class="stay">
  <picture><source media="(max-width:900px)" srcset="wide-m.webp"><img src="wide.webp" loading="lazy" width="2000" height="1125" alt="A golden statue and fried-skewer signs over a restaurant front in Osaka"></picture>
  <div class="over"><h2>Your footage stays on your computer.</h2>
- <div class="cols"><p>Transcribing speech, tagging shots, finding the subject and mapping the beat all run locally. The models download once, from huggingface.co (the voice detector from GitHub), about 250 MB for a montage. There is no account.</p>
- <p>If you let your own AI client direct the cut, it reads transcripts and contact sheets (small grids of stills), so those go to the AI service you chose. Your original files do not; a client that can watch video may also open the small review copies. Cut by rules and nothing is sent at all.</p></div></div>
-</section>
-
-<section id="tested" class="two">
- <div><h2>What has been tried, and what hasn’t.</h2><p>SiftCut is early. These are the maintainer’s own shoots.</p></div>
- <table>
-  <tr><th>DaVinci Resolve 21</th><td>A 200-clip Japan trip, 84 minutes and 45 GB, came in with cuts, dissolves and song in place. 38 of 38 markers, and 164 of 164 on the rejects.</td></tr>
-  <tr><th>Speed</th><td>50 4K clips, 16.5 minutes in all, from scan to export in 5 min 42 s on an Apple M5 Pro.</td></tr>
-  <tr><th>Final Cut Pro 13</th><td>Imports. Clip positions, dissolves and markers match. Colour has only been checked in part.</td></tr>
-  <tr><th>Premiere Pro</th><td>Not tried yet. If you do, tell us how it went.</td></tr>
-  <tr><th>The two cuts on this page</th><td>Exported, not yet opened in an editor or watched from start to end.</td></tr>
- </table>
+ <div class="cols"><p>Transcribing speech, tagging shots, finding the subject and mapping the beat all run locally. The models download once, from huggingface.co (the voice detector from GitHub), about 250 MB for a montage. After that SiftCut works offline. There is no account.</p>
+ <p>If you let your own AI client direct the cut, it reads transcripts and contact sheets (small grids of stills), so those go to the AI service you chose. Your original files do not; a client that can watch video may also open the small review copies. Cut without an AI client and nothing is sent at all.</p></div></div>
 </section>
 
 <section id="install" class="two">
- <div><h2>Three lines to install, one to cut.</h2><p>You need a terminal. There is no Mac app, and SiftCut is not on the npm registry: the second line installs a built package from the release page, tried so far only on macOS. whisper-cpp is only for speech. To run it from source instead, see the <a href="https://github.com/ouyowu/siftcut#install">README</a>.</p></div>
+ <div><h2>Three lines to install, one to cut.</h2><p>There is no Mac app: you paste three lines into Terminal. The first needs <a href="https://brew.sh">Homebrew</a>, and whisper-cpp is only for speech. Never used Terminal? <a href="https://github.com/ouyowu/siftcut/blob/main/docs/getting-started.md#1-install-once">Getting started</a> takes it from opening the window. The package has been tried only on macOS. To run it from source instead, see the <a href="https://github.com/ouyowu/siftcut#install">README</a>.</p><p>When <code>siftcut doctor</code> lists each tool as <code>ok</code>, run the fourth line with your own folder and song: dragging one from Finder into the Terminal window types its path. The first run downloads about 250 MB of models and shows no progress, so it can look stuck for a few minutes. For a talking video, leave the song out: <code>siftcut go ~/Footage/trip</code> (add <code>-l zh</code> when the speech is Mandarin). At the end it lists the files. Watch <code>preview.mp4</code> first, then open the timeline: in Resolve on a Mac, Workspace → Scripts → SiftCut import; in Final Cut Pro, File → Import → XML.</p></div>
  <div><pre id="cmd"><button class="copy" id="copy">Copy</button><b>brew install node ffmpeg whisper-cpp
 npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.7/siftcut-0.1.7.tgz
 siftcut doctor</b></pre>
  <pre style="margin-top:8px"><b>siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</b></pre></div>
 </section>
+<section id="tested" class="two">
+ <div><h2>What has been tried, and what hasn’t.</h2><p>SiftCut is early. These are the maintainer’s own shoots.</p></div>
+ <table>
+  <tr><th>DaVinci Resolve 21</th><td>A 200-clip Japan trip, 84 minutes and 45 GB, came in with cuts, dissolves and song in place. 38 of 38 markers, and 164 of 164 on the rejects. Two 10-minute talking episodes of the same trip came in with clips, B-roll, titles and fades. On a Mac, one click imports the timeline with its markers (tried in the free 21.2.1).</td></tr>
+  <tr><th>Speed</th><td>50 4K clips (7.25 GB, 16.5 minutes) from scan to export in 5 min 42 s on an Apple M5 Pro. Scanning has got faster since (six 4K clips: from 54 s to 15 s); the whole run was not timed again, and no other machine has been timed.</td></tr>
+  <tr><th>Final Cut Pro 13</th><td>A 3-minute montage and a 10-minute talking cut came in with no warning seen; clips, dissolves, markers and keyframes match. A 60-second montage was taken from import to export. HDR clips from an iPhone (HLG) look right. Log colours not checked.</td></tr>
+  <tr><th>Premiere Pro</th><td>Not tried yet. If you do, tell us how it went.</td></tr>
+  <tr><th>Beta and experimental</th><td>Shot tags and search are Beta: on 50 frames sampled from the Japan trip, the top tag fitted 35. Ranking the takes of a repeated line, sorting a trip into episodes and the variety-show style are experimental.</td></tr>
+  <tr><th>Systems and speech</th><td>macOS is the main platform. On Linux the tests pass, but speech, the real tagging model and a whole cut of real footage have not been run there. Windows has not been tried. Speech: English and Mandarin.</td></tr>
+  <tr><th>The two cuts on this page</th><td>Exported, not yet opened in an editor or watched from start to end.</td></tr>
+ </table>
+</section>
+
 <div class="end"><h2>Try it on the trip you never got round to editing.</h2><a class="btn" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a></div>
 </main>
-<footer><span>SiftCut, AGPL-3.0-or-later</span><a href="/compare/">How it compares</a><a href="/compare/gling-eddie-ai-alternative/">Gling and Eddie AI</a><a href="/guides/travel-footage-to-music/">Travel footage to music</a><a href="/guides/resolve-fcpxml-ai-rough-cut/">Resolve with an AI client</a><a href="https://github.com/ouyowu/siftcut#readme">Documentation</a><a href="https://github.com/ouyowu/siftcut/issues">Report a problem</a></footer>
+<footer><span>SiftCut is free and open source, AGPL-3.0-or-later</span><a href="/compare/">How it compares</a><a href="/compare/gling-eddie-ai-alternative/">Gling and Eddie AI</a><a href="/guides/travel-footage-to-music/">Travel footage to music</a><a href="/guides/resolve-fcpxml-ai-rough-cut/">Resolve with an AI client</a><a href="https://github.com/ouyowu/siftcut#readme">Documentation</a><a href="https://github.com/ouyowu/siftcut/issues">Report a problem</a></footer>
 <script>
 const ALL=/*DATA*/;
 const P={
  jp:{dir:'jp/',ext:'.jpg',cols:10,rows:5,show:8,ccols:8,crows:3,mw:'900px',head:'50 clips, 21 minutes, 11.5 GB',used:'19 used',real:true,
-  cap:'A real cut: 50 clips from a trip to Japan, cut to one minute of a song in 24 shots. No AI service was involved. SiftCut tagged the shots locally, left out the shaky and dark stretches, and put each cut on a beat. The note under the picture is the tag and quality score it worked from.',
+  cap:'A real cut: 50 clips from a trip to Japan, cut to one minute of a song in 24 shots. No AI service was involved. SiftCut tagged the shots locally (tagging is Beta), left out the shaky and dark stretches, and put each cut on a beat. The note under the picture is the tag and quality score it worked from.',
   out:'Not picked. Other shots fitted the song better'},
  sea:{dir:'',ext:'.webp',cols:9,rows:7,show:9,ccols:10,crows:5,mw:'1500px',head:'63 clips, 66 minutes, 20.2 GB',used:'35 used',real:false,
-  cap:'A real cut: 50 shots, 8 minutes 19 seconds, five chapters. SiftCut measured the footage, set the cut points and exported the timeline. An AI client (Claude, over MCP) chose the shots from contact sheets and wrote the reasons, translated here from Chinese. Playback shows about three seconds of each shot.',
+  cap:'A real cut: 50 shots, 8 minutes 19 seconds, five chapters. SiftCut measured the footage, set the cut points and exported the timeline. Claude, connected to SiftCut as the AI director, chose the shots from small grids of stills and wrote the reasons, translated here from Chinese. Playback shows about three seconds of each shot.',
   out:'Only its speech was judged, and none of it was used'}};
 const $=i=>document.getElementById(i),strip=$('strip'),vid=$('vid'),still=$('still'),suite=$('suite'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const pad=n=>String(n).padStart(2,'0'),mt=t=>Math.floor(t/60)+':'+(t%60<9.95?'0':'')+(t%60).toFixed(1);
