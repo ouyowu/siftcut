@@ -25,7 +25,8 @@ describe("fourth review", () => {
     if (home === undefined) delete process.env.SIFTCUT_HOME;
     else process.env.SIFTCUT_HOME = home;
     await chmod(join(dir, "locked"), 0o755).catch(() => {});
-    await rm(dir, { recursive: true, force: true });
+    // The scan that is made to stop leaves ffmpeg at work on the other clip for a moment: it may still be writing here.
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   });
 
   // Guards: whisper's made-up subtitle credit after a sentence that ends in punctuation, or after Latin text. The
