@@ -21,7 +21,15 @@ const ask = async (handle: Handle, path: string, body?: object) => {
   await handle({ method: body ? "POST" : "GET", url: path, headers: { host: "127.0.0.1:4600", "content-type": "application/json" }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); } }, { writeHead(n: number) { status = n; }, end(s: string) { data = JSON.parse(s); } });
   return { status, data };
 };
-const wait = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r)); };
+/** Requests the page has sent that are not answered yet. */
+let unanswered = 0;
+/** Until every request of the page is answered, however slow the machine, and the page has dealt with the answers. */
+const wait = async () => {
+  do {
+    while (unanswered) await new Promise((r) => setTimeout(r, 5));
+    for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r));
+  } while (unanswered);
+};
 
 /** The page, its script running: what it asked the server, and the handlers a browser would call. */
 async function page(fetch: (url: string, opts?: any) => Promise<{ ok: boolean; status: number; json: () => Promise<any> }>) {
@@ -35,7 +43,7 @@ async function page(fetch: (url: string, opts?: any) => Promise<{ ok: boolean; s
     document: { getElementById: el, querySelector: () => null, querySelectorAll: () => [], addEventListener(k: string, fn: (e: any) => void) { hooks[k] = fn; }, activeElement: null, body: null },
     window: { addEventListener(k: string, fn: () => void) { hooks[`window.${k}`] = fn; } },
     requestAnimationFrame(fn: () => void) { frame = fn; },
-    fetch: async (url: string, opts?: any) => { if (opts?.body) sent.push({ url, body: JSON.parse(opts.body) }); return fetch(url, opts); },
+    fetch: async (url: string, opts?: any) => { if (opts?.body) sent.push({ url, body: JSON.parse(opts.body) }); unanswered++; try { return await fetch(url, opts); } finally { unanswered--; } },
   });
   await wait();
   const video = el("video");
