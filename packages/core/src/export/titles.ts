@@ -48,11 +48,14 @@ function balance(words: string[], max: number): string[] {
   // Chinese line-start rule (kinsoku): a line does not open with a particle or suffix (EP2: "看到|的", "全收集|嗎",
   // "涼涼|啊"). Such a break costs as much as being 4 characters off even.
   const particle = (w: string | undefined) => !!w && /^[的了吗嗎啊吧呢呀哦喔嘛们們着著过過地得]/.test(w);
+  // Nor does it end with a word that only leans on the next one ("不是AI很 | 厉害", "测试没 | 抓到"): whisper can write
+  // half a minute of Mandarin as one piece, without punctuation or the times of its pauses, and only the length is left.
+  const leans = (w: string) => /^(?:很|太|更|最|没|沒|不|别|別|要|会|會|能|也|都|就|还|還|又|再|才|把|被|跟|和|对|對|从|從|在|是|第)$/.test(w.trim());
   let [acc, best, bestCost] = [0, 1, Infinity];
   for (let i = 1; i < words.length; i++) {
     acc += width(words[i - 1]!);
     if (acc > max) break;
-    const cost = Math.abs(acc - target) + (particle(words[i]) ? 4 : 0);
+    const cost = Math.abs(acc - target) + (particle(words[i]) ? 4 : 0) + (leans(words[i - 1]!) ? 4 : 0);
     if (cost < bestCost) [best, bestCost] = [i, cost];
   }
   return [words.slice(0, best).join("").trimStart(), ...balance(words.slice(best), max)].filter((l) => l.trim());

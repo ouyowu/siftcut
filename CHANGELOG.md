@@ -3,6 +3,12 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.13 (2026-12-28)
+
+- **Chinese subtitles:** when whisper writes a long stretch of Mandarin without punctuation, a line no longer ends with
+  a word that only leans on the next one ("不是AI很 / 厉害", "测试没 / 抓到"). Without punctuation or pauses to go by,
+  a line can still end in the middle of a phrase.
+
 ## 0.1.12 (2026-12-27)
 
 Chinese subtitles that broke inside a number, and a field that got lost.

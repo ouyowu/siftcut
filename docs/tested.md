@@ -37,7 +37,7 @@ ARM; the tests on Linux with a Node other than 20; Windows.
 
 ## Tests
 
-1251 pass and 1 is skipped on generated footage (0.1.12, macOS, Node 22, four shards).
+1252 pass and 1 is skipped on generated footage (0.1.13, macOS, Node 22, four shards).
 
 ## Speed
 

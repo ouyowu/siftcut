@@ -283,6 +283,20 @@ describe("names in subtitles", () => {
 });
 
 describe("subtitles follow the words", () => {
+  it("does not end a line with a word that leans on the next one, where only the length says where to cut", () => {
+    const text = "爬完这一整天的山路我的感想不是风景很漂亮是同伴跟我很合得来出发前总觉得没问题走了12公里没迷路问了3次路也没走错最后能准时下山靠的是两件事第一带路的人跟看地图的人分开";
+    const lines = subtitleLines(text);
+    expect(lines.join("")).toBe(text);
+    for (const l of lines) {
+      expect(l).not.toMatch(/(?:很|没|不|要|也|都|就|把|被|跟|在|第)$/);
+      expect([...l].reduce((n, c) => n + (/[\x00-\x7f]/.test(c) ? 0.5 : 1), 0)).toBeLessThanOrEqual(16);
+    }
+    // Nothing better to cut at: by length, as before.
+    expect(subtitleLines("甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥").length).toBe(2);
+    // The speaker's pause still comes first.
+    expect(subtitleLines("这里的风景真的很\u200b漂亮我们下次还要再来一趟")[0]).toBe("这里的风景真的很");
+  });
+
   const words = [
     { text: "我们终于到了浪中岛", start: 2, end: 3.5 },
     { text: "这个岛真的非常非常安静", start: 5, end: 6.5 },

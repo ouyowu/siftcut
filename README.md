@@ -18,7 +18,7 @@ Never used Terminal? [Getting started](docs/getting-started.md#1-install-once) t
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.12/siftcut-0.1.12.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.13/siftcut-0.1.13.tgz
 siftcut doctor
 ```
 
