@@ -1,73 +1,65 @@
 # SiftCut
 
-A local-first AI rough-cut assistant for **travel and daily vlogs** and for **talking-head videos**. Point it at a
-folder of clips and get an editable timeline for **DaVinci Resolve or Final Cut Pro** (a Premiere Pro XML is written
-too; nobody has opened it in Premiere yet):
+For people making **travel and daily vlogs** or **talking-head videos**: turn a folder of clips into an editable timeline
+you can continue cutting in **DaVinci Resolve or Final Cut Pro**. Premiere XML is also written, but Premiere import has
+not been tried.
 
-- **A trip:** the usable shots, in the order of the trip, cut on the beat of your song.
-- **A talking video:** what you said, with the flubs and dead air out.
-
-Every decision is explained, nothing you shot is deleted or re-encoded, and your footage never leaves your computer.
+Pick either route: a trip montage set to music, or a talking video that keeps what you said and removes flubs and dead
+air. Every decision is explained; footage stays on your computer and is never deleted or re-encoded.
 
 ## Install
 
-Never used Terminal? [Getting started](docs/getting-started.md#1-install-once) takes it from opening the window.
-
-**The short way, without cloning.** On a Mac, open Terminal and paste these lines one by one (the first needs
-[Homebrew](https://brew.sh); whisper.cpp is only for speech):
+On macOS, install the released package in Terminal (requires [Homebrew](https://brew.sh); whisper.cpp is only needed
+for speech). Run each line once:
 
 ```sh
 brew install node ffmpeg whisper-cpp
 npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.13/siftcut-0.1.13.tgz
+```
+
+Check the tools:
+
+```sh
 siftcut doctor
 ```
 
-This installs a built package from the release page (SiftCut is not on the npm registry). From then on the command is
-`siftcut` in any folder: no `pnpm`, no alias. To update, run the second line again with the new version number in both
-places of the address. So far this has only been installed on macOS (Node 22: under ten seconds, about 490 MB on disk
-with its dependencies). It was also installed with the Node that Homebrew gave on 2026-12-27 (Node 26), and a montage of generated clips was cut to music with it; real footage, speech, the review page and the first download of the models were not run on Node 26.
-
-**From source** (to follow the newest changes or to change the code), **on Linux**, and the alias a source install
-needs: [Getting started, section 1](docs/getting-started.md#1-install-once). On Linux, speech needs whisper.cpp built
-by `./scripts/install-whisper.sh`; **nobody has run that script, or transcribed anything, on Linux yet**
-([what the script needs, in the FAQ](docs/faq.md#1-installing-the-warning-and-siftcut-command-not-found); [what the tests cover on Linux](docs/tested.md#on-real-footage)).
-
 ## Quick start
 
-A five-step first run, with expected output and troubleshooting:
-[`docs/getting-started.md`](docs/getting-started.md) (繁體中文：[`docs/getting-started.zh-TW.md`](docs/getting-started.zh-TW.md)).
-First-use feedback or errors: [open a GitHub issue](https://github.com/ouyowu/siftcut/issues/new/choose) (do not upload original media).
+Choose one route and replace the example paths with your own (dragging a folder from Finder into Terminal types its path):
 
-A montage of a trip, cut to a song (or several, in order, for a long video). Put your own folder and song in place of
-these two; dragging one from Finder into the Terminal window types its path:
+- **Trip montage:**
+  ```sh
+  siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
+  ```
+- **Talking video:**
+  ```sh
+  siftcut go ~/Footage/talk
+  ```
+  Add `-l zh` when the speech is Mandarin. It asks a few questions about the video first.
 
-```sh
-siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
-```
+The montage writes `preview.mp4` and `timeline.fcpxml` to `.siftcut/export/` inside the footage folder by default;
+open the timeline in Resolve or Final Cut and continue editing. The talking-video route opens a review page; click
+**Export timelines** there to write the editable timeline to the same export folder. `preflight: draft` means the
+available footage was too short for the requested length; the cut was still made, so it is not an error.
 
-The first run downloads its models (about 250 MB, once): each says its size when it starts and how far it is.
-Several songs go after one `--music`: `--music one.mp3 two.mp3`. Add `--aspect 9:16` for a vertical cut, `--lang zh` for messages in Chinese. At the end it says where the files are (by default in `.siftcut/export/` inside your footage folder, which Finder hides until you press ⌘⇧.): watch
-`preview.mp4`, then open `timeline.fcpxml` in your editor ([how to open it in each editor](#7-export-and-open-in-your-editor)). What each file
-is for: [what is in `export/`](docs/getting-started.md#5-what-is-in-export); what has and has not been tried in each editor: [Status](#status).
+Good to know:
 
-If the footage cannot fill the length you asked for, `go` still makes the cut it can and ends with exit code 2
-(`preflight: draft`, and a last line ending in `[short_of_target]`). Nothing is broken: watch the preview, then add footage
-or ask for a shorter `--length`. What exit codes 0, 2 and 1 mean: [the export step](#7-export-and-open-in-your-editor).
+- **The first run downloads its models:** about 250 MB for a montage, about 575 MB more for Mandarin. Each says its
+  size and how far it is; after that SiftCut works offline.
+- **`.siftcut` is hidden in Finder** until you press ⌘⇧. (full stop). To keep results somewhere else, set
+  [`SIFTCUT_HOME`](docs/getting-started.md#2-check-the-tools-and-choose-where-files-go-doctor).
+- **Run it again any time:** the slow analysis is reused, and a cut you have already edited is never replaced.
+- `--aspect 9:16` makes a vertical cut; `--music one.mp3 two.mp3` plays several songs in order; `--lang zh` shows
+  messages in Chinese.
+- **To update,** run the `npm install` line with the new version number in both places. It has only been installed on
+  macOS so far.
+- **From source, on Linux, or from a script:** [Getting started, section 1](docs/getting-started.md#1-install-once).
+  Nobody has transcribed anything on Linux yet ([what the tests cover there](docs/tested.md#on-real-footage)). Nobody
+  can answer the questions in a script, so fill in the [brief](docs/getting-started.md#42-brief) first.
 
-A talking video (add `-l zh` when the speech is Mandarin; `--lang zh` only changes the language of the questions and
-messages):
-
-```sh
-siftcut go ~/Footage/tripod-video
-```
-
-It scans the footage, asks a few questions about the video (once), transcribes it, makes the rough cut with rules and
-opens the review page, where you check it and click **Export timelines**; press Ctrl+C in Terminal when you are done. Run it again any time: the slow
-analysis is reused, and a cut you have already edited is never replaced; a montage's colour balance and preview are
-made again (2 minutes instead of 7 for 33 clips and a 60-second cut on an M5 Pro). Outside a terminal (a script, an agent), nobody answers
-the questions: fill in the brief first with `siftcut brief <folder> --preset <id> --yes --set <field>=<value>` (every built-in
-preset has at least one required field; `siftcut presets <id>` shows them), then run `go`. The walkthrough below is the same, step by step, plus the
-AI director.
+New to Terminal or stuck? Follow [Getting started](docs/getting-started.md) (including
+[common errors](docs/getting-started.md#9-common-errors)); for something still blocked,
+[open an issue](https://github.com/ouyowu/siftcut/issues/new/choose) (do not upload original media).
 
 ## What you get
 

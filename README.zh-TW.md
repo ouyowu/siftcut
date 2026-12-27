@@ -1,9 +1,8 @@
 # SiftCut
 
-在自己電腦上執行的 AI 粗剪助手，為**旅行和日常 vlog** 而做，也能處理談話影片。把一個素材資料夾（幾百段也可以）
-交給它，就得到一條可以在 **DaVinci Resolve 或 Final Cut Pro** 裡繼續編輯的時間軸（也會寫出給 Premiere Pro 的 XML，但還沒有人在 Premiere 裡開過）：挑出可用的鏡頭、
-依旅程順序對在歌曲的節拍上；或是每句話挑最好的一次，去掉口誤和空白。每個決定都有說明，你拍的東西不會被刪除，
-也不會被重新編碼，素材不會離開你的電腦。
+給剪**旅行和日常 vlog**、**對鏡頭說話影片**的人：把一個素材資料夾變成可編輯的時間軸，接著在 **DaVinci Resolve 或 Final Cut Pro** 裡繼續剪。也會寫出 Premiere XML，但還沒試過匯入 Premiere。
+
+兩條路線任選：旅行素材配樂混剪；或保留你說的內容、剪掉口誤和空白的談話影片。每個決定都有說明；素材留在你的電腦，不會被刪除或重新編碼。
 
 這一頁是 [README.md](README.md)（英文，內容最完整、最新）的繁體中文摘要。兩邊不一致時，以英文版為準。
 
@@ -13,79 +12,47 @@
 
 ## 安裝
 
-從來沒用過終端機？[快速上手第 1 節](docs/getting-started.zh-TW.md#1-安裝只做一次)從怎麼打開終端機講起。
-
-**最省事的裝法，不用複製原始碼。**在 Mac 的終端機裡，一行一行貼上（第一行需要 [Homebrew](https://brew.sh)；
-whisper.cpp 只有處理語音時才需要）：
+在 macOS 的終端機安裝發布版（需要 [Homebrew](https://brew.sh)；whisper.cpp 只有處理語音時才需要）。每行各跑一次：
 
 ```sh
 brew install node ffmpeg whisper-cpp
 npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.13/siftcut-0.1.13.tgz
+```
+
+檢查工具：
+
+```sh
 siftcut doctor
 ```
 
-這裝的是發布頁上打包好的套件（SiftCut 沒有上 npm registry）。裝好之後，在任何資料夾都直接打 `siftcut`：不用 `pnpm`，
-也不用設別名。要更新時，把第二行網址裡兩處版本號換成新的，再裝一次。目前只在 macOS 上這樣裝過（Node 22：不到十秒，
-連同相依套件約佔 490 MB）。2026-12-27 也用 Homebrew 當時給的 Node（Node 26）裝過，並用產生的測試素材跑過一次配樂混剪；真實素材、說話內容的轉錄、預覽確認頁、第一次下載模型，都還沒在 Node 26 上跑過。
-
-**從原始碼安裝**（想跟上最新修改，或想自己改程式）：
-
-```sh
-brew install git node pnpm ffmpeg whisper-cpp
-git clone https://github.com/ouyowu/siftcut
-cd siftcut
-pnpm install
-pnpm siftcut doctor
-```
-
-`doctor` 會檢查工具，並顯示檔案寫到哪裡。pnpm 會警告有建置腳本被略過：不用理它，沒有那些腳本 SiftCut 照樣能執行。
-
-**Linux：**請自行安裝 Node.js 20+、pnpm 和 ffmpeg；自動測試就是在這樣的環境上跑的（見下方「目前狀態」）。要處理語音還需要
-whisper.cpp：`./scripts/install-whisper.sh` 會從原始碼編譯它。執行前要先裝好 `cmake`、C++ 編譯器、`curl` 和 `tar`
-（少一個就會停下來並顯示 `Missing required tool: …`）；編譯完之後，要把它產生的 `whisper-cli` 加進 `PATH`，
-或設定在 `SIFTCUT_WHISPER`，腳本會顯示該用的那一行。**目前還沒有人在 Linux 上跑過這個腳本，也沒有在 Linux 上轉錄過任何東西。**
-
-**只有從原始碼安裝才需要這一步**（用上面的套件裝法就跳過，`siftcut` 已經能用）。在 `siftcut` 資料夾裡，每條指令都是 `pnpm siftcut …`。想在任何地方直接打 `siftcut …`，還要再貼兩行設定；沒用過終端機的話，
-請照 [快速上手第 1 節](docs/getting-started.zh-TW.md#1-安裝只做一次) 做。
-
 ## 第一條指令
 
-配樂混剪（把資料夾和歌換成你自己的；從 Finder 拖進終端機視窗就會打出路徑）：
+選一條路線，並把範例路徑換成你自己的（把資料夾從 Finder 拖進終端機視窗，就會打出路徑）：
 
-```sh
-siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
-```
+- **旅行配樂混剪：**
+  ```sh
+  siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60
+  ```
+- **談話影片：**
+  ```sh
+  siftcut go ~/Footage/talk -l zh
+  ```
+  `-l zh` 是影片裡講中文時才加（講英文就拿掉）。它會先問幾個關於這支影片的問題。
 
-第一次執行會下載模型（約 250 MB，只下載一次）：每個模型開始時會說明大小，下載中會顯示進度。要放好幾首歌，就接在同一個 `--music` 後面：`--music one.mp3 two.mp3`。
+混剪預設會把 `preview.mp4` 和 `timeline.fcpxml` 寫到素材資料夾裡的 `.siftcut/export/`；在 Resolve 或 Final Cut 打開時間軸後可以繼續編輯。談話影片會打開預覽確認頁；按 **Export timelines** 後，可編輯時間軸會寫進同一個 export 資料夾。`preflight: draft` 表示素材長度不夠你要求的長度，但粗剪仍已完成，不是錯誤。
 
-素材不夠填滿你要的長度時，`go` 還是會把能剪的剪出來，時間軸和 `preview.mp4` 照樣寫好，最後以結束代碼 2 收尾：畫面上會有
-`preflight: draft (exit code 2)` 和結尾一行 `[short_of_target]`，上面那行寫著實際剪到幾秒，用 `pnpm siftcut` 執行時還會多一行
-`ELIFECYCLE Command failed with exit code 2.`。這不是程式出錯：先看預覽，再加素材，或把 `--length` 改短。
+先知道這幾件事：
 
-對著鏡頭說話的影片（影片裡講中文時要加 `-l zh`；`--lang zh` 只改變訊息的語言）：
-
-```sh
-siftcut go ~/Footage/tripod-video -l zh
-```
-
-混剪結束時會列出寫了哪些檔案：先看 `preview.mp4`，再在剪輯軟體裡打開 `timeline.fcpxml`。說話影片不一樣：它會在瀏覽器打開
-預覽確認頁，在那裡檢查、修改，再按 **Export timelines**；從頁面匯出不會產生 `preview.mp4`（要的話執行 `siftcut export <資料夾>`），
-用完在終端機按 Ctrl+C 停止。
-
-新手要先知道的幾件事：
-
-- **檔案在哪裡：**沒有另外設定時，結果在素材資料夾裡的 `.siftcut/export/`，Finder 預設不顯示（按 ⌘ + Shift + . 顯示）。
-  想集中放在別處就設 `SIFTCUT_HOME`，見[快速上手第 2 節](docs/getting-started.zh-TW.md#2-檢查工具決定檔案放哪裡doctor)。
-- **中文語音的模型比較大：**加 `-l zh` 時，第一次會多下載約 575 MB（混剪的約 250 MB 之外）。
+- **第一次執行會下載模型：**混剪約 250 MB，講中文的影片再多約 575 MB，只下載一次，會顯示大小和進度；之後可以離線使用。
+- **`.siftcut` 在 Finder 裡預設看不到：**按 ⌘ + Shift + . 顯示。想集中放在別處就設 `SIFTCUT_HOME`，見[快速上手第 2 節](docs/getting-started.zh-TW.md#2-檢查工具決定檔案放哪裡doctor)。
 - **再跑一次不會重剪：**已經有的 `cut_plan.json` 可能有你的修改，`go` 會留著它，分析結果也會重複利用。
 - **在 Mac 的 DaVinci Resolve 裡打開：**用 Workspace → Scripts → **SiftCut import …**，一次帶進時間軸、標記和 HDR／Log 素材
   需要的 LUT；直接手動匯入 `timeline.fcpxml` 的話，Resolve 不會讀標記。Final Cut Pro：File → Import → XML。
-  Premiere Pro 用 `timeline.xml`，還沒有人在 Premiere 裡開過。
 - **直式和繁體字幕：**`--aspect 9:16` 剪直式；`export --taiwan` 把字幕和字卡寫成繁體、台灣用詞。
-- 更多常見問題：[docs/faq.zh-TW.md](docs/faq.zh-TW.md)。
+- **更新：**把上面 `npm install` 那行網址裡兩處版本號換成新的，再裝一次。目前只在 macOS 上這樣裝過。
+- **從原始碼安裝、Linux：**見[快速上手第 1 節](docs/getting-started.zh-TW.md#1-安裝只做一次)。還沒有人在 Linux 上轉錄過任何東西。
 
-**一步一步的做法、每條指令在真實素材上顯示的輸出、常見錯誤：**
-[docs/getting-started.zh-TW.md](docs/getting-started.zh-TW.md)。
+第一次用終端機？看[快速上手](docs/getting-started.zh-TW.md)，裡面有[常見錯誤](docs/getting-started.zh-TW.md#9-常見錯誤)；還是卡住的話，[到 GitHub 開 issue](https://github.com/ouyowu/siftcut/issues/new/choose)（請勿上傳原始素材）。
 
 ## 目前狀態
 
