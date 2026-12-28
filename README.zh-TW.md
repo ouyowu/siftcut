@@ -16,7 +16,7 @@
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.14/siftcut-0.1.14.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.15/siftcut-0.1.15.tgz
 ```
 
 檢查工具：
@@ -48,6 +48,7 @@ siftcut doctor
 - **再跑一次不會重剪：**已經有的 `cut_plan.json` 可能有你的修改，`go` 會留著它，分析結果也會重複利用。
 - **在 Mac 的 DaVinci Resolve 裡打開：**用 Workspace → Scripts → **SiftCut import …**，一次帶進時間軸、標記和 HDR／Log 素材
   需要的 LUT；直接手動匯入 `timeline.fcpxml` 的話，Resolve 不會讀標記。Final Cut Pro：File → Import → XML。
+- **混剪的快慢：**加 `--pace relaxed`（舒緩）、`standard`（標準，預設）或 `tight`（快節奏），切點都還在節拍上。
 - **直式和繁體字幕：**`--aspect 9:16` 剪直式；`export --taiwan` 把字幕和字卡寫成繁體、台灣用詞。
 - **更新：**把上面 `npm install` 那行網址裡兩處版本號換成新的，再裝一次。目前只在 macOS 上這樣裝過。
 - **從原始碼安裝、Linux：**見[快速上手第 1 節](docs/getting-started.zh-TW.md#1-安裝只做一次)。還沒有人在 Linux 上轉錄過任何東西。

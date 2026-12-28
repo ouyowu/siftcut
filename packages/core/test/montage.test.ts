@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ALL_LABELS, tagContent, type ClipModel, type Content } from "../src/content/index.ts";
 import { exportCutPlan } from "../src/export/index.ts";
 import type { Manifest } from "../src/manifest/schema.ts";
-import { MAX_SHOT_SEC, MAX_STRETCHES, MIN_SLOT_SEC, PER_MOMENT, TURNED_WHY, beatSlots, chapterStarts, createMontage, doubtedTurns, montageShots, pickShots, planTransitions, playlistSlots, songSection, steadiest, steadiness, stretchStarts, type Shot } from "../src/montage/index.ts";
+import { MAX_SHOT_SEC, MAX_STRETCHES, MIN_SHOT_SEC, MIN_SLOT_SEC, PER_MOMENT, TURNED_WHY, beatSlots, chapterStarts, createMontage, doubtedTurns, montageShots, pickShots, planTransitions, playlistSlots, songSection, steadiest, steadiness, stretchStarts, type Shot } from "../src/montage/index.ts";
 import { clampCenter, placeWindow, windowWidth } from "../src/content/reframe.ts";
 import { setMusic, type Music } from "../src/music/index.ts";
 import { checkCutPlan, readCutPlan } from "../src/plan/index.ts";
@@ -48,6 +48,26 @@ describe("beat slots", () => {
     // A song with no loud or quiet part at all: 4 beats throughout.
     const flat = beatSlots({ beats: beatsAt(100, 30, () => 0.5), durationSec: 30 }, 30);
     expect(new Set(flat.slice(0, -1).map((s) => Math.round((s.end - s.start) / 0.6)))).toEqual(new Set([4]));
+  });
+
+  it("hold longer when relaxed and shorter when tight, at every tempo and length; standard is what no pace gives", () => {
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+    for (const bpm of [70, 100, 128, 160]) for (const seconds of [60, 180]) {
+      const song: Music = { schema: "siftcut.music", version: 1, file: "song.mp3", durationSec: 200, bpm, beats: beatsAt(bpm, 200, (t) => 0.5 + 0.4 * Math.sin(t / 9)) };
+      const cut = (pace?: "relaxed" | "standard" | "tight") => playlistSlots([song], seconds, undefined, pace);
+      expect(cut("standard")).toEqual(cut());
+      const beats = new Set(song.beats.map((b) => b.time.toFixed(2)));
+      const lengths = (pace: "relaxed" | "standard" | "tight") => {
+        const { songs, slots } = cut(pace);
+        for (const s of slots.slice(0, -1)) expect(beats.has((s.end + songs[0]!.start).toFixed(2)), `${pace} ${bpm} ${s.end} is a beat`).toBe(true);
+        expect(slots.at(-1)!.end, `${pace} ${bpm} fills the cut`).toBeGreaterThan(seconds - 1);
+        return slots.map((s) => s.end - s.start);
+      };
+      const [relaxed, standard, tight] = [lengths("relaxed"), lengths("standard"), lengths("tight")];
+      expect(median(relaxed), `${bpm} BPM, ${seconds} s`).toBeGreaterThan(median(standard) * 1.2);
+      expect(median(standard), `${bpm} BPM, ${seconds} s`).toBeGreaterThan(median(tight) * 1.2);
+      expect(Math.min(...tight)).toBeGreaterThanOrEqual(MIN_SHOT_SEC);
+    }
   });
 
   it("do not end on a flash: a last slot too short to stand and too long to join takes beats from the one before", () => {
@@ -344,6 +364,12 @@ describe("siftcut montage", () => {
     const zh = await createMontage(manifestPath, { length: 12, aspect: "9:16", createdAt: "2026-12-02T00:00:00Z", reframer, force: true, lang: "zh" });
     expect(zh.warnings).toEqual(["部分素材没有可靠的拍摄时间，所以按文件名排列拍摄顺序。"]);
     expect(zh.plan.segments).toEqual(plan.segments);
+    // A pace is written into the plan; standard is the same cut as none, to the byte.
+    const paced = async (pace: "standard" | "tight") => (await createMontage(manifestPath, { length: 12, aspect: "9:16", createdAt: "2026-12-02T00:00:00Z", reframer, force: true, pace })).plan;
+    const tight = await paced("tight");
+    expect(tight.params.pacing).toBe("tight");
+    expect(tight.segments.length).toBeGreaterThan(plan.segments.length);
+    expect(JSON.stringify(await paced("standard"))).toBe(JSON.stringify(plan));
     expect(plan).toMatchObject({ kind: "montage", music: [{ file: song, at: 0 }], params: { aspect: "9:16" } });
     expect(plan.music![0]!.bpm).toBeCloseTo(120, 0);
     // The song is quiet for 8 s: a 12 s cut starts where it gets loud.

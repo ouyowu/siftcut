@@ -14,7 +14,7 @@ for speech). Run each line once:
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.14/siftcut-0.1.14.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.15/siftcut-0.1.15.tgz
 ```
 
 Check the tools:
@@ -49,6 +49,7 @@ Good to know:
 - **`.siftcut` is hidden in Finder** until you press ⌘⇧. (full stop). To keep results somewhere else, set
   [`SIFTCUT_HOME`](docs/getting-started.md#2-check-the-tools-and-choose-where-files-go-doctor).
 - **Run it again any time:** the slow analysis is reused, and a cut you have already edited is never replaced.
+- `--pace relaxed`, `standard` or `tight` sets how long the shots of a montage hold.
 - `--aspect 9:16` makes a vertical cut; `--music one.mp3 two.mp3` plays several songs in order; `--lang zh` shows
   messages in Chinese.
 - **To update,** run the `npm install` line with the new version number in both places. It has only been installed on

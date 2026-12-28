@@ -3,6 +3,11 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.15 (2026-12-28)
+
+- **`--pace relaxed | standard | tight`** for a montage (`go --music` and `montage`): how long the shots hold. The cuts stay
+  on the song's beats; `standard` is what you get without it.
+
 ## 0.1.14 (2026-12-28)
 
 - **DJI colour mode, read from the file:** Osmo Pocket 3, Nano, 360 and Action 6 write how a clip was shot into their own

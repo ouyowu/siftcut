@@ -115,6 +115,17 @@ describe("siftcut go", () => {
     expect(run.out).not.toContain("[1/");
   });
 
+  it.each([
+    ["a wrong --pace", ["--music", "s.mp3", "--pace", "fast"], "--pace must be relaxed, standard or tight"],
+    ["--pace with --like", ["--music", "s.mp3", "--pace", "tight", "--like", "film.mp4"], "--like and --pace cannot be used together"],
+    ["--pace without --music", ["--pace", "tight"], "--pace needs --music"],
+  ])("refuses %s before any work", async (_name, args, message) => {
+    const run = await go(join(dir, "no-such-folder"), "", args);
+    expect(run.code).not.toBe(0);
+    expect(run.out).toContain(message);
+    expect(run.out).not.toContain("[1/");
+  });
+
   it("with --music, makes a montage and exports it", async () => {
     const footage = join(dir, "trip");
     await mkdir(footage);
@@ -167,6 +178,9 @@ describe("siftcut go", () => {
     const again = await go(footage, "", ["--music", song]);
     expect(again.out).toContain("Keeping the previous cut.");
     expect(again.out).not.toContain("--music");
+    const paced = await go(footage, "", ["--music", song, "--pace", "tight"]);
+    expect(paced.out).toContain("not used this time: --pace tight");
+    expect(paced.out).toMatch(/siftcut montage .* --force --pace tight/);
     // Kept, and short of the 60 s it was made for: another length is asked for, and only that one is named.
     await writeFile(join(workDir, "cut_plan.json"), JSON.stringify({ ...plan, targetDurationSec: 60 }));
     const same = await go(footage, "", ["--music", song, "--length", "60"]);

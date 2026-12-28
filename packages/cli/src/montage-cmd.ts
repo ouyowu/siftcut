@@ -4,14 +4,16 @@ import { createMontage, manifestDir, measureFilmPacing, preflightCutPlan, type E
 import { rhythmLine } from "./presets-cmd.ts";
 
 /** Returns the preflight's exit code for the plan it wrote: 0 bound, 2 a draft (for example cut shorter than asked). */
-export async function montageCommand(manifest: string, opts: { length?: string; aspect?: string; like?: string; force?: boolean; lang?: string; next?: boolean }): Promise<number> {
+export async function montageCommand(manifest: string, opts: { length?: string; aspect?: string; like?: string; pace?: string; force?: boolean; lang?: string; next?: boolean }): Promise<number> {
   const zh = opts.lang === "zh";
   const aspect = opts.aspect as EditParams["aspect"] | undefined;
   if (aspect && !["16:9", "9:16", "1:1"].includes(aspect)) throw new Error(zh ? "--aspect 只能是 16:9、9:16 或 1:1" : "--aspect must be 16:9, 9:16 or 1:1");
+  if (opts.pace && !["relaxed", "standard", "tight"].includes(opts.pace)) throw new Error(zh ? "--pace 只能是 relaxed、standard 或 tight" : "--pace must be relaxed, standard or tight");
+  if (opts.like && opts.pace) throw new Error(zh ? "--like 和 --pace 只能选一个" : "--like and --pace cannot be used together");
   const log = (s: string) => console.error(s);
   const like = opts.like ? await measureFilmPacing(resolve(opts.like), { tmpDir: manifestDir(manifest), log }) : undefined;
   if (like?.rhythm) console.log(`${basename(like.file)}${zh ? "：" : ": "}${rhythmLine(like.rhythm, zh)}`);
-  const { plan, planPath, backupPath, warnings, shots, rhythm } = await createMontage(manifest, { length: opts.length ? Number(opts.length) : undefined, aspect, like, force: opts.force, lang: opts.lang, log, onDownload: downloadPrinter(zh ? "zh" : "en") });
+  const { plan, planPath, backupPath, warnings, shots, rhythm } = await createMontage(manifest, { length: opts.length ? Number(opts.length) : undefined, aspect, like, pace: opts.pace as "relaxed" | "standard" | "tight" | undefined, force: opts.force, lang: opts.lang, log, onDownload: downloadPrinter(zh ? "zh" : "en") });
   for (const w of warnings) console.error(`! ${w}`);
   const clips = new Set(plan.segments.map((s) => s.clipId)).size;
   console.log(

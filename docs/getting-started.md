@@ -19,7 +19,7 @@ You need [Homebrew](https://brew.sh); never used Terminal? Start with [section 1
 1. **Install.** One line at a time. SiftCut takes about 490 MB on disk.
    ```sh
    brew install node ffmpeg whisper-cpp
-   npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.14/siftcut-0.1.14.tgz
+   npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.15/siftcut-0.1.15.tgz
    ```
 2. **Check:** `siftcut doctor`. You want `ok` in front of each tool. If one is missing, run the first line of step 1 again.
 3. **Cut.** The first run also downloads the models it needs and says how far each one is. They stay in
@@ -53,7 +53,7 @@ waiting until it finishes (`whisper-cpp` is only needed for videos with speech):
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.14/siftcut-0.1.14.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.15/siftcut-0.1.15.tgz
 siftcut doctor
 ```
 

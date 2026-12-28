@@ -16,7 +16,10 @@ import { tagCommand } from "./tag-cmd.ts";
  * Runs the same steps as the separate commands, reuses what is already done, asks only for the brief (once), never
  * replaces an existing cut_plan.json (it may hold the user's or the AI director's edits), and ends on the review page.
  */
-export async function goCommand(dir: string, opts: { port: string; open: boolean; model?: string; language?: string; music?: string[]; length?: string; aspect?: string; like?: string; look?: string; lang?: string; preset?: string }): Promise<number | void> {
+export async function goCommand(dir: string, opts: { port: string; open: boolean; model?: string; language?: string; music?: string[]; length?: string; aspect?: string; like?: string; pace?: string; look?: string; lang?: string; preset?: string }): Promise<number | void> {
+  if (opts.pace && !["relaxed", "standard", "tight"].includes(opts.pace)) throw new Error(opts.lang === "zh" ? "--pace 只能是 relaxed、standard 或 tight" : "--pace must be relaxed, standard or tight");
+  if (opts.pace && !opts.music?.length) throw new Error(opts.lang === "zh" ? "--pace 要和 --music 一起用" : "--pace needs --music");
+  if (opts.like && opts.pace) throw new Error(opts.lang === "zh" ? "--like 和 --pace 只能选一个" : "--like and --pace cannot be used together");
   if (opts.look && !color.LOOKS.some((x) => x.id === opts.look)) {
     const ids = color.LOOKS.map((x) => x.id).join(", ");
     throw new Error(opts.lang === "zh" ? `无效的风格“${opts.look}”。可用风格：${ids}` : `Unknown look "${opts.look}". Available looks: ${ids}`);
@@ -74,7 +77,7 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
  * read the songs' beats, cut the best shots to them (an existing cut_plan.json is kept), even out exposure and colour,
  * and write the timelines and the preview. No brief, no transcription and no review page: the page goes line by line.
  */
-async function goMontage(dir: string, opts: { music: string[]; length?: string; aspect?: string; like?: string; look?: string; lang?: string }) {
+async function goMontage(dir: string, opts: { music: string[]; length?: string; aspect?: string; like?: string; pace?: string; look?: string; lang?: string }) {
   const zh = opts.lang === "zh";
   const step = (n: number, en: string, cn: string) => console.log(`\n[${n}/6] ${zh ? cn : en}`);
 
@@ -99,13 +102,13 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
     const musicFiles = existingPlan.music?.map((m) => resolve(m.file)) ?? [];
     const musicChanged = opts.music.length > 0 && (opts.music.length !== musicFiles.length || opts.music.some((p, i) => resolve(p) !== musicFiles[i]));
     const likeChanged = opts.like !== undefined;
-    const ignored = [lengthChanged && `--length ${opts.length}`, aspectChanged && `--aspect ${opts.aspect}`, musicChanged && `--music ${opts.music.map((p) => JSON.stringify(p)).join(" ")}`, likeChanged && `--like ${JSON.stringify(opts.like)}`].filter(Boolean).join(" ");
-    const recut = `siftcut montage ${JSON.stringify(dir)} --force${opts.length ? ` --length ${opts.length}` : ""}${opts.aspect ? ` --aspect ${opts.aspect}` : ""}${likeChanged ? ` --like ${JSON.stringify(opts.like)}` : ""}${opts.lang === "zh" ? " --lang zh" : ""}`;
+    const ignored = [lengthChanged && `--length ${opts.length}`, aspectChanged && `--aspect ${opts.aspect}`, musicChanged && `--music ${opts.music.map((p) => JSON.stringify(p)).join(" ")}`, likeChanged && `--like ${JSON.stringify(opts.like)}`, opts.pace && `--pace ${opts.pace}`].filter(Boolean).join(" ");
+    const recut = `siftcut montage ${JSON.stringify(dir)} --force${opts.length ? ` --length ${opts.length}` : ""}${opts.aspect ? ` --aspect ${opts.aspect}` : ""}${likeChanged ? ` --like ${JSON.stringify(opts.like)}` : ""}${opts.pace ? ` --pace ${opts.pace}` : ""}${opts.lang === "zh" ? " --lang zh" : ""}`;
     finalNote = zh
       ? `沿用上次的剪辑${ignored ? `；这次写的 ${ignored} 没用上` : ""}。要备份并重剪，运行：\n  ${recut}\n  siftcut export ${JSON.stringify(dir)} --lang zh`
       : `Keeping the previous cut${ignored ? `; not used this time: ${ignored}` : ""}. To back it up and recut, run:\n  ${recut}\n  siftcut export ${JSON.stringify(dir)}`;
   } else {
-    await montageCommand(manifest, { length: opts.length, aspect: opts.aspect, like: opts.like, lang: opts.lang, next: false });
+    await montageCommand(manifest, { length: opts.length, aspect: opts.aspect, like: opts.like, pace: opts.pace, lang: opts.lang, next: false });
   }
 
   step(5, "Colour: each clip's camera profile, then exposure and colour evened out", "调色：识别每条素材的色彩配置，再统一曝光和颜色");

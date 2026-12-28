@@ -57,7 +57,10 @@ Cuts usable shots on the song's beats in the order of the trip: the shoot falls 
 day wherever the recording pauses 20 minutes or more), and the cut shows a few of them properly, about four shots
 each, spread over the trip (a busy hour does not take over). Each moment opens on its widest shot, the rest follow in
 recording order, a clip once and no look-alikes while there are others. Every shot lasts at least 2 s (down to 0.8 s when the pacing is taken from a film of yours with `--like`); longer where
-the song is quiet (for this song), quicker in a short cut. The
+the song is quiet (for this song), quicker in a short cut. `--pace relaxed` holds the shots about twice as long
+(3.5 to 8 s), `--pace tight` about half (from 1.1 s), `standard` is the default; the cuts stay on the beats. Shots are
+chosen by the same rules, but a tighter cut needs more of them, so with little footage it comes out shorter. `--pace`
+and `--like` do not go together. The
 result is `cut_plan.json`, exported as usual: the timelines carry the song on their audio track from the start (the
 clips' own sound is left off), and `preview.mp4` plays it. A cut no longer than the first song (`--length 60`) uses that song's
 loudest stretch, the chorus or the drop, not its intro.
