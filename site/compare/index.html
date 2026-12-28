@@ -15,41 +15,18 @@
 <meta property="og:url" content="https://www.siftcut.app/compare/">
 <meta property="og:image" content="https://www.siftcut.app/assets/og-en.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#232527">
-<style>
-:root{--bg:#232527;--well:#191b1c;--line:#3d4145;--ink:#f1f2f2;--mid:#b9bdc0;--dim:#9a9fa3;
---sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,sans-serif}
-*{box-sizing:border-box;margin:0}
-html{background:var(--bg);color:var(--ink);font:17px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
-a{color:inherit;text-underline-offset:3px}
-:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-header{display:flex;justify-content:space-between;align-items:center;padding:0 24px;height:56px}
-.logo{font-weight:700;font-size:19px;text-decoration:none}
-header nav a{color:var(--mid);font-size:15px;text-decoration:none;padding:10px 0}header nav a:hover{color:var(--ink)}
-main{padding:28px 24px 0}
-h1{font-size:clamp(34px,4vw,56px);line-height:1.04;letter-spacing:-.035em;font-weight:680;max-width:20ch;text-wrap:balance}
-.lede{margin-top:20px;color:var(--mid);max-width:66ch}
-h2{font-size:clamp(26px,2.6vw,36px);line-height:1.1;letter-spacing:-.025em;font-weight:660;margin:88px 0 18px;max-width:26ch;text-wrap:balance}
-p{max-width:68ch}p+p{margin-top:14px}
-.scroll{overflow-x:auto;margin:36px -24px 0;padding:0 24px}
-table{border-collapse:collapse;min-width:1080px;width:100%;font-size:15px;line-height:1.45}
-th,td{text-align:left;vertical-align:top;padding:14px 18px 14px 0;border-bottom:1px solid var(--line)}
-thead th{font-weight:600;color:var(--mid);position:sticky;top:0;background:var(--bg)}
-tbody th{font-weight:600;white-space:nowrap}
-td{color:var(--mid)}td a{color:var(--dim);font-size:13px;white-space:nowrap}
-tr.us th,tr.us td{color:var(--ink);background:var(--well)}tr.us th{padding-left:12px}
-ul{padding-left:20px;max-width:68ch}li{margin-top:10px;color:var(--mid)}li b{color:var(--ink);font-weight:600}
-.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;background:var(--ink);color:#17191a;font-weight:600;text-decoration:none;border-radius:4px;margin-top:24px}
-footer{display:flex;flex-wrap:wrap;gap:8px 28px;color:var(--dim);padding:96px 24px 36px;font-size:15px}
-@media(max-width:700px){header,main{padding-inline:16px}.scroll{margin-inline:-16px;padding-inline:16px}footer{padding-inline:16px}}
-</style>
+<meta name="theme-color" content="#101010">
+<link rel="preload" href="/assets/fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/page.css">
 </head>
 <body>
-<header><a class="logo" href="/">SiftCut</a><nav><a href="/">Back to SiftCut</a> &nbsp; <a href="/zh-tw/compare/" hreflang="zh-Hant-TW" lang="zh-Hant-TW">中文</a></nav></header>
+<header><a class="logo" href="/">SiftCut</a><nav><a href="/">Back to SiftCut</a> <a href="/zh-tw/compare/" hreflang="zh-Hant-TW" lang="zh-Hant-TW">中文</a></nav></header>
 <main>
-<h1>How SiftCut compares with other ways to get a rough cut.</h1>
+<div class="intro">
+<h1><span class="o">How SiftCut compares</span> with other ways to get <span class="hl">a rough cut.</span></h1>
 <p class="lede">These tools solve different halves of the same chore. Most start from speech: they take out silences, filler words and retakes. A few start from the picture. They also differ in where your footage goes while they work. This page lists what each maker says on its own site, checked on 27 December 2026. No prices, because they change; follow the links.</p>
-
+</div>
 <div class="scroll"><table>
 <thead><tr><th>Tool</th><th>Made for</th><th>Where footage is processed</th><th>What your editor gets</th><th>Open source</th><th>Can you see what was left out</th></tr></thead>
 <tbody>
@@ -67,6 +44,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;color:var(--dim);padding:96px 24
 <tr><th>Final Cut Pro</th><td>Finding clips by what is said or shown; a montage maker on iPad</td><td>Analysis runs in the background; local or not is not stated in the pages we opened<br><a href="https://support.apple.com/guide/final-cut-pro/find-clips-and-projects-ver65764b45/mac">help page</a></td><td>It is the editor</td><td>No</td><td>Unused and rejected clips can be found; the iPad montage maker lists what it left out</td></tr>
 </tbody></table></div>
 
+<section>
 <h2>When SiftCut is the wrong choice.</h2>
 <ul>
 <li><b>You do not use a terminal.</b> SiftCut has no app yet. Eddie AI, Gling, Selects and Descript are apps.</li>
@@ -75,7 +53,9 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;color:var(--dim);padding:96px 24
 <li><b>You cut interviews for a living.</b> Eddie AI and Selects are built around that; SiftCut's talking-head features are tested on far less footage.</li>
 <li><b>You are on Windows.</b> SiftCut is made on macOS. On Linux its tests pass for scanning, cutting and export, but speech has not been tried there. It has not been tried on Windows at all.</li>
 </ul>
+</section>
 
+<section>
 <h2>When it fits.</h2>
 <ul>
 <li><b>A trip folder with hundreds of clips and hardly any talking.</b> SiftCut measures shake, blur and darkness, tags what each shot shows so the cut varies, and cuts on the beats of your song. Whether a shot belongs in the film it does not judge: look through the cut and swap what does not.</li>
@@ -84,9 +64,12 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;color:var(--dim);padding:96px 24
 <li><b>You want to read the code, or change it.</b> It is AGPL, all of it.</li>
 </ul>
 <a class="btn" href="https://github.com/ouyowu/siftcut">Get SiftCut on GitHub</a>
+</section>
 
+<section class="last">
 <h2>How this page was made.</h2>
 <p>Each cell comes from the maker's own website, help pages or repository, opened on 27 December 2026. Where a page did not say, the cell says so rather than guessing. The SiftCut row comes from its README. If something here is wrong or out of date, <a href="https://github.com/ouyowu/siftcut/issues">open an issue</a> and it will be corrected.</p>
+</section>
 </main>
 <footer><span>SiftCut, AGPL-3.0-or-later</span><a href="/">Home</a><a href="/compare/gling-eddie-ai-alternative/">Gling and Eddie AI</a><a href="/guides/travel-footage-to-music/">Travel footage to music</a><a href="/guides/resolve-fcpxml-ai-rough-cut/">Resolve with an AI client</a><a href="https://github.com/ouyowu/siftcut#readme">Documentation</a></footer>
 </body></html>

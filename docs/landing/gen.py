@@ -123,6 +123,7 @@ for f in ('bin.webp','cuts.webp'): shutil.copy(A+f,C+'sea/'+f)
 for f in os.listdir(A+'jp/v'): shutil.copy(A+'jp/v/'+f,C+'jp/v/'+f)
 for f in os.listdir(A+'v'): shutil.copy(A+'v/'+f,C+'sea/v/'+f)
 for f in os.listdir(A+'left'): shutil.copy(A+'left/'+f,C+'left/'+f)
+shutil.copy(A+'page.css',OUT+'assets/page.css')  # the look the comparison pages and guides share
 os.makedirs(OUT+'compare',exist_ok=True); shutil.copy(A+'compare.html',OUT+'compare/index.html')
 os.makedirs(OUT+'zh-tw/compare',exist_ok=True); shutil.copy(A+'compare.zh-tw.html',OUT+'zh-tw/compare/index.html')
 for f,p in (('article-gling-eddie-ai.html','compare/gling-eddie-ai-alternative'),('article-travel-footage-to-music.html','guides/travel-footage-to-music'),('article-resolve-ai-rough-cut.html','guides/resolve-fcpxml-ai-rough-cut'),('article-talking-head-rough-cut.html','guides/talking-head-rough-cut')):  # English articles
