@@ -17,121 +17,191 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#232527">
+<meta name="theme-color" content="#101010">
+<link rel="preload" href="/assets/fonts/noto-tc-black.woff2" as="font" type="font/woff2" crossorigin>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SiftCut", "applicationCategory": "MultimediaApplication", "operatingSystem": "macOS, Linux", "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "url": "https://www.siftcut.app/", "codeRepository": "https://github.com/ouyowu/siftcut", "description": "Open-source command-line tool that turns a folder of video clips into an editable rough-cut timeline for DaVinci Resolve and Final Cut Pro, and keeps a rejects timeline with the reason for every clip left out."}</script>
 <style>
-:root{--bg:#232527;--pane:#2b2e31;--well:#191b1c;--line:#3d4145;--ink:#f1f2f2;--mid:#b9bdc0;--dim:#9a9fa3;--head:#ff5247;
---c0:#6d747a;--c1:#4d8f86;--c2:#5a83b5;--c3:#b98a3e;--c4:#5f9a55;--c5:#8d74b0;
---sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;--mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+@font-face{font-family:"SiftCut TC";src:url(/assets/fonts/noto-tc-black.woff2) format("woff2");font-weight:900;font-display:swap}
+@font-face{font-family:Anton;src:url(/assets/fonts/anton.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Archivo;src:url(/assets/fonts/archivo.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url(/assets/fonts/plex-mono.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--bg:#101010;--ink:#f7f7f2;--accent:#d9ff00;--well:#1b1b1a;--line:#4a4a46;--mid:#d2d2ca;--dim:#a3a39b;--head:var(--accent);--edge:3px solid var(--ink);
+--c0:#77776f;--c1:#3f8f7f;--c2:#b8552e;--c3:#c79a1e;--c4:#6f9a3a;--c5:#a34a5c;
+--display:Anton,Impact,"Haettenschweiler","Arial Narrow Bold",sans-serif;--sans:Archivo,-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
 *{box-sizing:border-box;margin:0}
-html{background:var(--bg);color:var(--ink);font:17px/1.5 var(--sans);-webkit-font-smoothing:antialiased;scroll-behavior:smooth;scroll-padding-top:24px}
-a{color:inherit;text-underline-offset:3px}
-:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+html{overflow-x:clip;background:var(--bg);color:var(--ink);font:17px/1.5 var(--sans);-webkit-font-smoothing:antialiased;scroll-behavior:smooth;scroll-padding-top:24px}
+body{overflow-x:clip;counter-reset:s}
+a{color:inherit;text-underline-offset:3px;text-decoration-thickness:2px}
+a:hover{text-decoration-color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 img,video{display:block;width:100%}
-.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;background:var(--ink);color:#17191a;font-weight:600;text-decoration:none;border-radius:4px}
-.btn:hover{background:#fff}
-.btn:active{background:#d5d8da}
+.btn{display:inline-flex;align-items:center;min-height:54px;padding:0 24px;background:var(--accent);color:var(--bg);border:3px solid var(--accent);font-weight:800;font-size:18px;text-decoration:none;box-shadow:6px 6px 0 var(--ink);transition:transform .12s,box-shadow .12s}
+.btn:hover{transform:translate(3px,3px);box-shadow:3px 3px 0 var(--ink)}
+.btn:active{transform:translate(6px,6px);box-shadow:0 0 0 var(--ink)}
+.tag{display:inline-block;background:var(--accent);color:var(--bg);border:3px solid var(--bg);font:400 20px/1 var(--display);text-transform:uppercase;letter-spacing:.02em;padding:9px 13px 8px;white-space:nowrap}
 
 /* top */
-header{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:32px;padding:0 24px;height:56px}
-.logo{font-weight:700;font-size:19px;letter-spacing:-.01em;text-decoration:none}
-nav{display:flex;justify-content:flex-end;gap:28px;font-size:15px;color:var(--mid)}
-nav a{text-decoration:none;padding:10px 0}nav a:hover{color:var(--ink)}
-.lead{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:48px;align-items:end;padding:10px 24px 24px}
-h1{font-size:clamp(34px,3.7vw,54px);line-height:1.14;letter-spacing:-.01em;font-weight:680;text-wrap:balance}
-.lead p{color:var(--mid);margin-bottom:12px}
-.lead small{font-size:15px;color:var(--dim);display:block;margin:14px 0 0}
+header{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:32px;padding:0 28px;height:62px;border-bottom:var(--edge)}
+.logo{font:400 27px/1 var(--display);text-transform:uppercase;letter-spacing:.01em;text-decoration:none}
+nav{display:flex;justify-content:flex-end;gap:28px;font-size:15px;font-weight:600}
+nav a{text-decoration:none;padding:10px 0}nav a:hover{background:var(--accent);color:var(--bg);box-shadow:6px 0 0 var(--accent),-6px 0 0 var(--accent)}
+.lead{display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);padding:30px 28px 64px}
+h1,h2{font-family:var(--display);font-weight:400;text-transform:uppercase}
+h1{grid-area:1/1/2/3;font-size:clamp(76px,9.4vw,172px);line-height:1.08;letter-spacing:-.005em;position:relative;z-index:2;pointer-events:none}
+h1 span{display:block;width:fit-content}
+h1 i{font-style:normal}
+h1 .o{color:transparent;-webkit-text-stroke:3px var(--ink)}
+h1 .hl{background:var(--accent);color:var(--bg);padding:0 .12em;margin:.02em 0 .06em -.04em;transform:rotate(-1.5deg)}
+h1 .s{text-shadow:.035em .035em 0 var(--bg)}
+.pic{grid-area:1/2/3/3;align-self:end;position:relative;transform:rotate(1.4deg);margin:0 6px 4px 0}
+.pic img{height:auto;aspect-ratio:16/10;object-fit:cover;border:var(--edge)}
+.pic .tag{position:absolute;right:-10px;bottom:26px;transform:rotate(-6deg);font-size:26px}
+.pic .tag+.tag{right:120px;bottom:-16px;transform:rotate(3deg);background:var(--ink);font-size:20px}
+.copy1{grid-area:2/1/3/2;padding:26px 44px 0 0;position:relative;z-index:2}
+.copy1 p{margin-bottom:22px;font-size:18px;line-height:1.45}
+.copy1 small{font-size:15px;color:var(--mid);display:block;margin:22px 0 0}
+
+.rule{display:flex;gap:.55em;overflow:hidden;white-space:nowrap;background:var(--ink);color:var(--bg);font:400 30px/1 var(--display);text-transform:uppercase;padding:13px 0 12px 14px}
+.rule.k{background:var(--bg);color:var(--ink);border-block:var(--edge)}
 
 /* the suite */
-.suite{border-top:1px solid #111;background:var(--pane)}
-.top{display:grid;grid-template-columns:minmax(0,50fr) minmax(0,50fr);background:#111;gap:1px}
-.bin,.view{background:var(--pane);min-width:0}
-.bar{display:flex;justify-content:space-between;gap:12px;align-items:center;height:36px;padding:0 14px;font-size:14px;color:var(--mid);white-space:nowrap}
-.bar b{color:var(--ink);font-weight:600}
-.tabs{display:flex;gap:2px;height:100%;min-width:0;overflow-x:auto;scrollbar-width:none}.tabs button{white-space:nowrap;flex:none}.tabs button{appearance:none;border:0;background:none;color:var(--mid);font:inherit;padding:0 12px;min-height:36px;cursor:pointer;border-bottom:2px solid transparent}.tabs button:hover{color:var(--ink)}.tabs button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.suite{border-bottom:var(--edge);background:var(--bg)}
+.top{display:grid;grid-template-columns:minmax(0,50fr) minmax(0,50fr)}
+.bin,.view{min-width:0}.view{border-left:var(--edge)}
+.bar{display:flex;justify-content:space-between;gap:12px;align-items:center;height:48px;padding:0 14px;font-size:14px;font-weight:500;color:var(--mid);white-space:nowrap}
+.bar b{color:var(--ink);font-weight:800}
+.view .bar{border-bottom:var(--edge);padding-left:0}
+.tabs{display:flex;height:100%;min-width:0;overflow-x:auto;scrollbar-width:none}.tabs button{white-space:nowrap;flex:none;appearance:none;border:0;border-right:var(--edge);background:none;color:var(--ink);font:inherit;font-weight:700;padding:0 14px;min-height:44px;cursor:pointer}.tabs button:hover{background:var(--well)}.tabs button[aria-selected=true]{background:var(--accent);color:var(--bg)}
+.tabs button:focus-visible{outline-offset:-5px;outline-color:var(--ink)}.tabs button[aria-selected=true]:focus-visible{outline-color:var(--bg)}
 .tiles{display:grid;grid-template-columns:repeat(var(--cols,10),1fr);gap:3px;padding:0 14px 12px}
 .tile{aspect-ratio:16/9;background-color:var(--well);background-repeat:no-repeat;border:0;padding:0;position:relative;cursor:pointer;appearance:none}
 .tile.cutout{opacity:.32}
-.tile.hid{background:repeating-linear-gradient(135deg,#34383b 0 5px,#2b2e31 5px 10px)}
-.tile.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink);z-index:2}
+.tile.hid{background:repeating-linear-gradient(135deg,#3a3a37 0 5px,#242422 5px 10px)}
+.tile.on{opacity:1;box-shadow:0 0 0 3px var(--accent);z-index:2}
 .tile:hover{opacity:1}
-.binfoot{padding:0 14px 8px;font-size:14px;color:var(--mid);min-height:46px;line-height:1.4}
-.binfoot span{font:13px var(--mono);color:var(--ink)}
-.screen{position:relative;aspect-ratio:16/9;background:var(--well);max-height:max(270px,calc(100svh - 542px));width:100%;overflow:hidden}
+.binfoot{padding:0 14px 10px;font-size:14px;color:var(--mid);min-height:46px;line-height:1.4}
+.binfoot span{font:500 13px var(--mono);color:var(--ink)}
+.screen{position:relative;aspect-ratio:16/9;background:#000;max-height:max(270px,calc(100svh - 562px));width:100%;overflow:hidden}
 .screen img,.screen video{position:absolute;inset:0;height:100%;object-fit:contain}
 .screen video{opacity:0}.screen video.go{opacity:1}
-.nope{position:absolute;inset:0;display:none;place-items:center;text-align:center;color:var(--mid);background:repeating-linear-gradient(135deg,#25282a 0 10px,#1d1f21 10px 20px)}
-.nope.go{display:grid}.nope p{background:var(--well);padding:8px 14px}
-.why{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:12px 14px;min-height:78px}
-.play{width:46px;height:46px;border:1px solid var(--dim);background:none;border-radius:50%;cursor:pointer;display:grid;place-items:center}
-.play:hover{background:#3a3e42}.play svg{width:16px;fill:var(--ink)}
+.nope{position:absolute;inset:0;display:none;place-items:center;text-align:center;color:var(--bg);background:repeating-linear-gradient(135deg,#242422 0 10px,#181817 10px 20px)}
+.nope.go{display:grid}.nope p{background:var(--ink);font-weight:700;padding:8px 14px;transform:rotate(-2deg)}
+.why{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:12px 14px;min-height:78px;border-top:var(--edge)}
+.play{width:52px;height:52px;border:3px solid var(--accent);background:var(--accent);cursor:pointer;display:grid;place-items:center}
+.play:hover{background:var(--ink);border-color:var(--ink)}.play svg{width:18px;fill:var(--bg)}
 .play .b{display:none}.playing .play .a{display:none}.playing .play .b{display:block}
-#reason{font-size:20px;line-height:1.25;font-weight:560;letter-spacing:-.01em}
-#from{font:13px/1.5 var(--mono);color:var(--mid);overflow-wrap:anywhere}
+#reason{font-size:20px;line-height:1.25;font-weight:700}
+#from{font:500 13px/1.5 var(--mono);color:var(--mid);overflow-wrap:anywhere}
 .tc{font:500 22px var(--mono);font-variant-numeric:tabular-nums}
 
 /* timeline */
-.tl{position:relative;background:var(--well);user-select:none;-webkit-user-select:none;overflow:hidden}
+.tl{position:relative;background:var(--well);border-top:var(--edge);user-select:none;-webkit-user-select:none;overflow:hidden}
 .strip{position:relative;height:180px;margin:0 14px;cursor:ew-resize;touch-action:pan-y}
-.chap{position:absolute;top:0;height:30px;font-size:14px;line-height:30px;color:var(--mid);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:6px;border-left:1px solid var(--line)}
-.seg{position:absolute;top:32px;height:78px;background:var(--c);border-right:1px solid var(--well);overflow:hidden}
+.chap{position:absolute;top:0;height:30px;font-size:14px;font-weight:600;line-height:30px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:14px;border-left:2px solid var(--line)}
+.seg{position:absolute;top:32px;height:78px;background:var(--c);border-right:2px solid var(--well);overflow:hidden}
 .seg i{position:absolute;inset:14px 0 0;background-repeat:no-repeat;opacity:.82}
-.seg.hid i{background:repeating-linear-gradient(135deg,#34383b 0 5px,#2b2e31 5px 10px)}
-.seg.on{box-shadow:inset 0 0 0 2px #fff}.seg.on i{opacity:1}
-.live{position:absolute;top:113px;height:24px;background:var(--c);opacity:.55;border-right:1px solid var(--well)}
-.mus{position:absolute;top:140px;height:34px;background:#46505a;border-right:1px solid var(--well);font-size:13px;line-height:34px;padding-left:8px;color:#d9dde0;overflow:hidden;white-space:nowrap}
-.ph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--head);pointer-events:none;z-index:5}
-.ph:before{content:"";position:absolute;top:0;left:-6px;border:7px solid transparent;border-top:9px solid var(--head);border-bottom:0}
-.cap{padding:14px 24px 0;font-size:15px;color:var(--mid);max-width:96ch}
+.seg.hid i{background:repeating-linear-gradient(135deg,#3a3a37 0 5px,#242422 5px 10px)}
+.seg.on{box-shadow:inset 0 0 0 3px var(--accent)}.seg.on i{opacity:1}
+.live{position:absolute;top:113px;height:24px;background:var(--c);opacity:.6;border-right:2px solid var(--well)}
+.mus{position:absolute;top:140px;height:34px;background:var(--ink);border-right:2px solid var(--well);font-size:13px;font-weight:600;line-height:34px;padding-left:8px;color:var(--bg);overflow:hidden;white-space:nowrap}
+.ph{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--head);pointer-events:none;z-index:5}
+.ph:before{content:"";position:absolute;top:0;left:-6px;width:15px;height:13px;background:var(--head)}
+.cap{padding:18px 28px 0;font-size:15px;color:var(--mid);max-width:100ch}
 
 /* rest */
-section{padding:0 24px;margin-top:132px}
-h2{font-size:clamp(28px,3vw,44px);line-height:1.2;letter-spacing:-.005em;font-weight:660;max-width:19ch;text-wrap:balance}
+section{position:relative;padding:0 28px;margin-top:128px;counter-increment:s}
+h2{font-size:clamp(50px,6vw,104px);line-height:1.06;max-width:15ch;text-wrap:balance}
+h2:before{content:counter(s,decimal-leading-zero);content:counter(s,decimal-leading-zero)/"";display:block;font-size:1.5em;line-height:1;color:transparent;-webkit-text-stroke:3px var(--ink);margin-bottom:.08em}
+.end h2:before{content:none}
 .two{display:grid;grid-template-columns:5fr 7fr;gap:56px;align-items:start}
-.lede{margin-top:14px;color:var(--mid)}
-.two>div>p{margin-top:18px;color:var(--mid);max-width:44ch}
-.out{display:grid;grid-template-columns:repeat(6,1fr);gap:22px 8px;margin-top:44px}
-.out figure{grid-column:span 2}
-.out img{aspect-ratio:16/9;object-fit:cover}
-.out figcaption{padding-top:9px;font-size:17px;line-height:1.35}.out figcaption span{display:block;font:13px/1.6 var(--mono);color:var(--dim);overflow-wrap:anywhere}
-.files{list-style:none;padding:0;border-top:1px solid var(--line)}
-.files li{display:grid;grid-template-columns:230px 1fr;gap:20px;padding:15px 0;border-bottom:1px solid var(--line)}
-.files code,pre{font-family:var(--mono)}.files code{font-size:15px}.files span{color:var(--mid)}
-pre{background:var(--well);padding:22px 24px;font-size:14px;line-height:1.65;overflow-x:auto;color:var(--mid)}pre b{color:var(--ink);font-weight:500}
-.copy{display:block;margin-bottom:14px;background:none;border:1px solid var(--dim);color:var(--ink);font:14px var(--sans);border-radius:4px;min-height:44px;padding:0 14px;cursor:pointer;position:relative;z-index:1}
-.copy:hover{background:#34383b}
-table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:15px 20px 15px 0;border-bottom:1px solid var(--line);font-weight:400}
-th{width:38%;font-weight:600}td{color:var(--mid)}
-.stay{padding:0;position:relative;background:#0f2a2e}.stay img{height:min(86vh,900px);object-fit:cover}
-.over{position:absolute;inset:auto 0 0;padding:120px 24px 40px;background:linear-gradient(transparent,rgba(8,24,28,.88) 45%)}
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:56px;margin-top:22px;max-width:1040px;color:#e6eceb}
-.end{margin-top:140px;padding:72px 24px 84px;background:#ecedec;color:#17191a;display:grid;grid-template-columns:1fr auto;gap:32px;align-items:end}
-.end h2{max-width:22ch}.end .btn{background:#17191a;color:#fff}.end .btn:hover{background:#000}
-footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154;padding:0 24px 32px;font-size:15px}footer a{padding:8px 0}
+.two h2{font-size:clamp(46px,4.9vw,84px)}
+.lede{margin-top:20px;font-size:19px}
+.two>div>p{margin-top:20px;color:var(--mid);max-width:48ch}
+.out{display:grid;grid-template-columns:7fr 6fr 6fr;gap:30px;margin-top:40px;align-items:start}
+.out figure{position:relative;transition:transform .16s}
+.out figure:nth-child(1){transform:rotate(-1.2deg)}.out figure:nth-child(2){transform:translateY(26px) rotate(1deg)}.out figure:nth-child(3){transform:translateY(-6px) rotate(-.7deg)}
+.out figure:hover{transform:none}
+.out img{aspect-ratio:16/9;object-fit:cover;border:var(--edge)}
+.out figcaption{padding:12px 14px 13px;background:var(--ink);color:var(--bg);font-size:18px;font-weight:700;line-height:1.3}.out figcaption span{display:block;font:500 13px/1.6 var(--mono);overflow-wrap:anywhere}
+.after{margin:76px 0 0 auto;max-width:58ch;border-left:12px solid var(--accent);padding-left:22px;color:var(--mid)}
+code,pre{font-family:var(--mono);font-weight:500}
+.files{list-style:none;padding:0;border:var(--edge)}
+.files li{display:grid;grid-template-columns:250px 1fr}
+.files li+li{border-top:var(--edge)}
+.files code{font-size:15px;padding:16px;border-right:var(--edge);overflow-wrap:anywhere}.files span{color:var(--mid);padding:15px 18px}
+.files li:hover code{background:var(--accent);color:var(--bg)}
+.stay{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end}
+.stay img{grid-area:1/6/2/13;height:auto;aspect-ratio:16/10;object-fit:cover;border:var(--edge);transform:rotate(1.2deg)}
+.stay h2{grid-area:1/1/2/9;position:relative;z-index:1;align-self:center;text-shadow:.04em .04em 0 var(--bg)}
+.stay h2:before{text-shadow:none}
+.cols{grid-area:2/1/3/12;position:relative;z-index:2;margin-top:-34px;display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border:var(--edge)}
+.cols p{padding:22px 24px 24px}.cols p+p{border-left:var(--edge)}
+#install{background:var(--accent);color:var(--bg);padding-block:72px 80px}
+#install h2:before{-webkit-text-stroke-color:var(--bg)}
+#install p{color:var(--bg);font-weight:500}#install :focus-visible{outline-color:var(--bg)}#install a:hover{text-decoration-color:var(--bg);background:var(--bg);color:var(--accent)}
+#install code{font-weight:500;background:var(--bg);color:var(--ink);padding:1px 5px;overflow-wrap:anywhere}
+#install.two{grid-template-columns:1fr 1.9fr}
+pre{background:var(--bg);color:var(--ink);padding:24px;font-size:14px;line-height:1.7;overflow-x:auto}pre b{font-weight:500}
+#install pre :focus-visible{outline-color:var(--accent)}
+.two>*{min-width:0}.cmds{position:sticky;top:24px}
+.copy{display:block;margin-bottom:16px;background:var(--accent);border:0;color:var(--bg);font:800 15px var(--sans);min-height:44px;padding:0 18px;cursor:pointer;position:sticky;left:0}
+.copy:hover{background:var(--ink)}
+table{border-collapse:collapse;width:100%;border:var(--edge)}td,th{text-align:left;vertical-align:top;padding:16px 18px;border-top:var(--edge)}
+th{width:30%;font-weight:800;border-right:var(--edge)}td{color:var(--mid)}
+.end{margin-top:132px;padding:76px 28px 84px;background:var(--ink);color:var(--bg);display:grid;grid-template-columns:1fr auto;gap:40px;align-items:end}
+.end h2{font-size:clamp(52px,7.6vw,132px);max-width:17ch}.end .btn{box-shadow:6px 6px 0 var(--bg);border-color:var(--bg)}.end .btn:hover{box-shadow:3px 3px 0 var(--bg)}.end .btn:active{box-shadow:none}
+.end :focus-visible,footer :focus-visible{outline-color:var(--bg)}
+footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:var(--ink);color:var(--bg);padding:14px 28px 34px;font-size:15px;font-weight:500;border-top:3px solid var(--bg)}footer a,footer span{padding:8px 0}
+footer a:hover{text-decoration-color:var(--bg)}
+
+/* Chinese headings: Anton has no Chinese, so a black weight cut down to the characters these headings use */
+:lang(zh){--display:"SiftCut TC",Anton,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+h1:lang(zh){font-size:clamp(66px,8.3vw,150px);line-height:1.2;letter-spacing:0;font-weight:900}
+h1:lang(zh) .o{-webkit-text-stroke-width:2.5px}
+h1:lang(zh),h2:lang(zh){word-break:keep-all}
+h2:lang(zh){font-size:clamp(38px,4.7vw,80px);line-height:1.2;max-width:12em;font-weight:900}
+.two h2:lang(zh){font-size:clamp(36px,3.7vw,62px)}.end h2:lang(zh){font-size:clamp(40px,5.6vw,98px)}
+h2:lang(zh):before{font:400 1.9em/1 Anton,Impact,sans-serif}
+.tag:lang(zh),.rule:lang(zh){font-weight:900}
+
 @media(max-width:900px){
  nav a:not(:last-child){display:none}nav{gap:0}
- .lead{grid-template-columns:minmax(0,1fr);gap:18px;padding:14px 16px 22px}.lead small{display:block;margin:12px 0 0}
- header,section{padding-inline:16px}section{margin-top:92px}
- .suite{display:flex;flex-direction:column}.top{display:contents}.view{order:1}.tl{order:2}.bin{order:3;padding-top:6px}
+ header,section{padding-inline:16px}section{margin-top:88px}header{height:56px}
+ .lead{grid-template-columns:minmax(0,1fr);padding:8px 16px 40px}
+ h1{grid-area:1/1/2/2;font-size:min(18.6vw,120px);line-height:1.06}
+ h1 .o{-webkit-text-stroke-width:2px}h2:before{-webkit-text-stroke-width:2px}
+ .pic{grid-area:2/1/3/2;margin:-.9em 0 0 auto;width:94%;transform:rotate(1.2deg)}.pic img{aspect-ratio:9/4;object-position:50% 8%}
+ .pic .tag{font-size:19px;right:-6px;bottom:20px}.pic .tag+.tag{font-size:16px;right:92px;bottom:-14px}
+ .copy1{grid-area:3/1/4/2;padding:26px 0 0}.copy1 p{font-size:16px;margin-bottom:16px}
+ .rule{font-size:23px}
+ .suite{display:flex;flex-direction:column}.top{display:contents}.view{order:1;border-left:0}.tl{order:2}.bin{order:3;padding-top:6px;border-top:var(--edge)}
  .tiles{gap:2px;padding-inline:10px}.tile:nth-child(n){min-width:0}
  .screen{max-height:none}.why{grid-template-columns:auto 1fr}.tc{display:none}#reason{font-size:18px}
- .bar{height:auto;min-height:36px}.view .bar{padding-left:4px}.tabs button{padding:0 10px;min-height:44px}.strip{margin:0;width:var(--mw,1500px);will-change:transform;touch-action:pan-y}
- .two{grid-template-columns:minmax(0,1fr);gap:32px}.out{grid-template-columns:1fr 1fr;gap:20px 8px}.out figure{grid-column:span 2}
- .files li{grid-template-columns:1fr;gap:2px}.stay{display:block}.stay img{height:auto}.over{position:static;padding:28px 16px 36px;background:none}.cols{grid-template-columns:1fr;gap:16px}th{width:42%}.cap{padding-inline:16px}
- .end{grid-template-columns:1fr;padding:56px 16px}footer{padding-inline:16px}
+ .bar{height:auto;min-height:40px}.view{position:relative}.view .bar{padding-right:0}.tabs button{padding:0 10px;font-size:13.5px}#count{position:absolute;right:0;top:51px;z-index:3;background:var(--bg);color:var(--ink);padding:4px 10px}.strip{margin:0;width:var(--mw,1500px);will-change:transform;touch-action:pan-y}
+ h2,.two h2{font-size:min(14vw,92px)}
+ .two{grid-template-columns:minmax(0,1fr);gap:32px}.out{grid-template-columns:minmax(0,1fr);gap:26px}.out figure:nth-child(n){transform:rotate(-.8deg)}.out figure:nth-child(2){transform:rotate(.8deg)}
+ .after{margin-top:40px}
+ .files li{grid-template-columns:minmax(0,1fr)}.files code{border-right:0;padding:14px 14px 0}.files span{padding:4px 14px 14px}
+ .stay{display:block}.stay img{margin:0 0 22px}.stay h2{max-width:none}.cols{grid-template-columns:minmax(0,1fr);margin:22px 0 0}.cols p{padding:18px 16px}.cols p+p{border-left:0;border-top:var(--edge)}
+ #install.two{grid-template-columns:minmax(0,1fr);padding-block:48px 56px}.cmds{position:static}pre{padding:18px 16px;font-size:14px}
+ th,td{display:block;width:auto}th{border-right:0;padding:14px 14px 0}td{border-top:0;padding:4px 14px 16px}.cap{padding-inline:16px}
+ .end{grid-template-columns:minmax(0,1fr);padding:52px 16px 60px;margin-top:92px}.end h2{font-size:min(15vw,100px)}.end .btn{justify-self:start}footer{padding-inline:16px}
+ h1 i{display:block}h1:lang(zh){font-size:min(14.6vw,96px);line-height:1.18}h2:lang(zh),.two h2:lang(zh){font-size:min(10.6vw,72px)}.end h2:lang(zh){font-size:min(11vw,74px)}
 }
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn,.out figure{transition:none}}
 </style>
 </head>
 <body>
 <header><a class="logo" href="#">SiftCut</a><nav><a href="#left-out">沒選上的鏡頭</a><a href="#files">輸出檔案</a><a href="#install">安裝方式</a><a href="#tested">實測紀錄</a><a href="/" hreflang="en" lang="en">English</a></nav></header>
 <main>
 <div class="lead">
- <h1>幾百支素材，整理成一條能繼續剪的粗剪時間軸。</h1>
- <div><p>給拍旅行和日常 vlog 的人用。把素材資料夾交給 SiftCut，它會挑出鏡頭、跟著你的歌剪，或是把對著鏡頭說話的影片一句一句剪好，排成 DaVinci Resolve 或 Final Cut Pro 的時間軸，並寫下每個鏡頭入選的理由。</p>
+ <h1><span class="o">幾百支素材，</span><span class="s"><i>整理成一條</i><i>能繼續剪的</i></span><span class="hl">粗剪時間軸。</span></h1>
+ <div class="pic"><picture><source media="(max-width:900px)" srcset="/assets/cut/hero-m.webp"><img src="/assets/cut/hero.webp" fetchpriority="high" width="1800" height="1012" alt="傍晚深藍色天空下，大阪道頓堀河岸的霓虹招牌"></picture><span class="tag" aria-hidden="true">免費</span><span class="tag" aria-hidden="true">開源</span></div>
+ <div class="copy1"><p>給拍旅行和日常 vlog 的人用。把素材資料夾交給 SiftCut，它會挑出鏡頭、跟著你的歌剪，或是把對著鏡頭說話的影片一句一句剪好，排成 DaVinci Resolve 或 Final Cut Pro 的時間軸，並寫下每個鏡頭入選的理由。</p>
  <a class="btn" href="#install">在 Mac 上安裝</a><small>免費、開源（<a href="https://github.com/ouyowu/siftcut">GitHub</a>）。在終端機裡執行，沒有桌面 App。Linux 只測過一部分，Windows 沒試過</small></div>
 </div>
 
+<div class="rule" aria-hidden="true"><span>粗剪</span><span>✕</span><span>時間軸</span><span>✕</span><span>本機</span><span>✕</span><span>開源</span><span>✕</span><span>粗剪</span><span>✕</span><span>時間軸</span><span>✕</span><span>本機</span><span>✕</span><span>開源</span><span>✕</span><span>粗剪</span><span>✕</span><span>時間軸</span><span>✕</span><span>本機</span><span>✕</span><span>開源</span><span>✕</span><span>粗剪</span><span>✕</span><span>時間軸</span><span>✕</span><span>本機</span><span>✕</span><span>開源</span><span>✕</span></div>
 <div class="suite" id="suite">
  <div class="top">
   <div class="bin"><div class="bar"><b id="binhead"></b><span id="used"></span></div><div class="tiles" id="tiles"></div><p class="binfoot" id="binfoot">變暗的素材這次沒選進來，點一下就能看原因。</p></div>
@@ -145,18 +215,18 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
 <p class="cap" id="cap"></p><noscript><p class="cap">兩條真的剪出來的粗剪：日本 50 支素材配一首歌剪成 24 個鏡頭；水下 63 支素材剪成 50 個鏡頭，每個都寫了入選理由。</p></noscript>
 
 <section id="left-out">
- <h2>沒選上的畫面，它也會告訴你原因。</h2>
+ <h2>沒選上的畫面，<wbr>它也會<wbr>告訴你原因。</h2>
  <p class="lede">水下那次拍攝裡，三支沒進粗剪的素材。</p>
  <div class="out">
   <figure><img src="/assets/cut/left/48.webp" loading="lazy" alt="相機側倒了，海平面整條變成直的"><figcaption>相機側倒了，整段不能用<span>20260320145424_0002_D.MP4</span></figcaption></figure>
   <figure><img src="/assets/cut/left/39.webp" loading="lazy" alt="傾斜且偏粉紅色的水面畫面"><figcaption>上下顛倒或整個拍歪，整段不能用<span>20260319180214_0029_D.MP4</span></figcaption></figure>
   <figure><img src="/assets/cut/left/36.webp" loading="lazy" alt="模糊藍水中游過的一條條紋魚"><figcaption>鏡頭晃個不停<span>20260319175711_0025_D.MP4</span></figcaption></figure>
   </div>
- <div class="two" style="margin-top:44px"><div></div><div><p style="margin:0">所有沒選進來的片段，都照拍攝順序排在另一條時間軸 <code>rejects.fcpxml</code> 上，每一段都有標記寫明原因。覺得漏了哪個鏡頭，從這裡複製回你的時間軸就好。原始檔不會被搬動、修改或重新編碼。</p></div></div>
+ <p class="after">所有沒選進來的片段，都照拍攝順序排在另一條時間軸 <code>rejects.fcpxml</code> 上，每一段都有標記寫明原因。覺得漏了哪個鏡頭，從這裡複製回你的時間軸就好。原始檔不會被搬動、修改或重新編碼。</p>
 </section>
 
 <section id="files" class="two">
- <div><h2>交給你的是一條時間軸，不是封死的成品。</h2><p>時間軸上每一段都連回你的原始檔。要修進出點、調順序、調色，還是直接砍掉一半都隨你。SiftCut 只做第一輪，做到這裡為止。</p></div>
+ <div><h2>交給你的是<wbr>一條時間軸，<wbr>不是封死的<wbr>成品。</h2><p>時間軸上每一段都連回你的原始檔。要修進出點、調順序、調色，還是直接砍掉一半都隨你。SiftCut 只做第一輪，做到這裡為止。</p></div>
  <ul class="files">
   <li><code>timeline.fcpxml</code><span>給 DaVinci Resolve 與 Final Cut Pro。在 Mac 上，從 Resolve 的 Scripts 選單點一下就能匯入</span></li>
   <li><code>preview.mp4</code><span>低畫質預覽片，還沒開剪輯軟體就能先看一遍</span></li>
@@ -169,15 +239,15 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
 </section>
 
 <section class="stay">
- <picture><source media="(max-width:900px)" srcset="/assets/cut/wide-m.webp"><img src="/assets/cut/wide.webp" loading="lazy" width="2000" height="1125" alt="大阪一家餐廳門口的金色雕像與炸串招牌"></picture>
- <div class="over"><h2>素材就留在你自己的電腦裡。</h2>
+ <img src="/assets/cut/deer.webp" loading="lazy" width="1500" height="936" alt="奈良公園裡趴在地上休息的鹿">
+ <h2>素材就留在<wbr>你自己的<wbr>電腦裡。</h2>
  <div class="cols"><p>把說話內容轉成逐字稿、幫鏡頭打標籤、找畫面主體、抓音樂節拍，全都在本機執行。模型只需下載一次，來源是 huggingface.co（人聲偵測模型來自 GitHub），配樂混剪大約 250 MB。下載完之後不連網也能用。不需要註冊帳號。</p>
- <p>如果你讓自己的 AI 用戶端來當導演，它會讀逐字稿與縮圖表（小張靜態畫面排成的格子），這些會送到你所選的 AI 服務。原始檔不會送出；能看影片的 AI 用戶端還可能打開小尺寸的預覽副本。不接 AI 用戶端、只用 SiftCut 自己剪的話，不會送出任何資料。</p></div></div>
+ <p>如果你讓自己的 AI 用戶端來當導演，它會讀逐字稿與縮圖表（小張靜態畫面排成的格子），這些會送到你所選的 AI 服務。原始檔不會送出；能看影片的 AI 用戶端還可能打開小尺寸的預覽副本。不接 AI 用戶端、只用 SiftCut 自己剪的話，不會送出任何資料。</p></div>
 </section>
 
 <section id="install" class="two">
  <div><h2>三行安裝，一行開剪。</h2><p>目前沒有 Mac App：把三行指令貼進終端機就好。第一行需要先裝 <a href="https://brew.sh">Homebrew</a>；whisper-cpp 只有要處理說話內容時才用得到。沒用過終端機？<a href="https://github.com/ouyowu/siftcut/blob/main/docs/getting-started.zh-TW.md#1-安裝只做一次">從零上手</a>從打開視窗開始教。這個套件目前只在 macOS 上裝過。想從原始碼執行，請看 <a href="https://github.com/ouyowu/siftcut/blob/main/README.zh-TW.md#安裝">README</a>。</p><p>等 <code>siftcut doctor</code> 把每個工具都列成 <code>ok</code>，就把第四行裡的資料夾和歌換成你自己的再執行：從 Finder 把資料夾或歌拖進終端機視窗，路徑會自動打好。第一次執行會下載大約 250 MB 的模型（只下載一次），並顯示每個模型下載到哪裡。要剪對著鏡頭說話的影片，就不要加歌：<code>siftcut go ~/Footage/trip</code>（影片裡講中文時加上 <code>-l zh</code>）。跑完會列出產生的檔案。沒有另外設工作資料夾的話，它們在素材資料夾裡的 <code>.siftcut/export/</code>，Finder 預設不顯示，按 ⌘ + Shift + .（句點）才看得到。先看 <code>preview.mp4</code>，再開時間軸：Mac 上的 Resolve 點 Workspace → Scripts → SiftCut import；Final Cut Pro 點 File → Import → XML。</p></div>
- <div><pre id="cmd"><button class="copy" id="copy">複製</button><b>brew install node ffmpeg whisper-cpp
+ <div class="cmds"><pre id="cmd"><button class="copy" id="copy">複製</button><b>brew install node ffmpeg whisper-cpp
 npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.13/siftcut-0.1.13.tgz
 siftcut doctor</b></pre>
  <pre style="margin-top:8px"><b>siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</b></pre></div>
@@ -195,7 +265,8 @@ siftcut doctor</b></pre>
  </table>
 </section>
 
-<div class="end"><h2>拿那趟一直沒剪的旅行素材來試試看。</h2><a class="btn" href="https://github.com/ouyowu/siftcut">前往 GitHub</a></div>
+<div class="rule k" style="margin-top:132px" aria-hidden="true"><span>粗剪</span><span>✕</span><span>時間軸</span><span>✕</span><span>本機</span><span>✕</span><span>開源</span><span>✕</span><span>粗剪</span><span>✕</span><span>時間軸</span><span>✕</span><span>本機</span><span>✕</span><span>開源</span><span>✕</span><span>粗剪</span><span>✕</span><span>時間軸</span><span>✕</span><span>本機</span><span>✕</span><span>開源</span><span>✕</span><span>粗剪</span><span>✕</span><span>時間軸</span><span>✕</span><span>本機</span><span>✕</span><span>開源</span><span>✕</span></div>
+<div class="end" style="margin-top:0"><h2>拿那趟一直沒剪的<wbr>旅行素材<wbr>來試試看。</h2><a class="btn" href="https://github.com/ouyowu/siftcut">前往 GitHub</a></div>
 </main>
 <footer><span>SiftCut 免費、開源，AGPL-3.0-or-later 授權</span><a href="/zh-tw/compare/">和其他工具的比較</a><a href="/compare/gling-eddie-ai-alternative/" hreflang="en">和 Gling、Eddie AI 比（英文）</a><a href="/guides/travel-footage-to-music/" hreflang="en">旅行素材配音樂（英文）</a><a href="/guides/resolve-fcpxml-ai-rough-cut/" hreflang="en">用 AI 剪進 Resolve（英文）</a><a href="https://github.com/ouyowu/siftcut/blob/main/README.zh-TW.md">使用說明</a><a href="https://github.com/ouyowu/siftcut/issues">回報問題</a></footer>
 <script>

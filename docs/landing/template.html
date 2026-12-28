@@ -6,118 +6,186 @@
 <title>SiftCut: a rough cut from hundreds of clips, on your own computer</title>
 <meta name="description" content="SiftCut turns a folder of travel footage into an editable timeline for DaVinci Resolve or Final Cut Pro, with a written reason for every shot. Free, open source, runs on your computer.">
 <style>
-:root{--bg:#232527;--pane:#2b2e31;--well:#191b1c;--line:#3d4145;--ink:#f1f2f2;--mid:#b9bdc0;--dim:#9a9fa3;--head:#ff5247;
---c0:#6d747a;--c1:#4d8f86;--c2:#5a83b5;--c3:#b98a3e;--c4:#5f9a55;--c5:#8d74b0;
---sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,sans-serif;--mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+@font-face{font-family:Anton;src:url(/assets/fonts/anton.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Archivo;src:url(/assets/fonts/archivo.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url(/assets/fonts/plex-mono.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--bg:#101010;--ink:#f7f7f2;--accent:#d9ff00;--well:#1b1b1a;--line:#4a4a46;--mid:#d2d2ca;--dim:#a3a39b;--head:var(--accent);--edge:3px solid var(--ink);
+--c0:#77776f;--c1:#3f8f7f;--c2:#b8552e;--c3:#c79a1e;--c4:#6f9a3a;--c5:#a34a5c;
+--display:Anton,Impact,"Haettenschweiler","Arial Narrow Bold",sans-serif;--sans:Archivo,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
 *{box-sizing:border-box;margin:0}
-html{background:var(--bg);color:var(--ink);font:17px/1.5 var(--sans);-webkit-font-smoothing:antialiased;scroll-behavior:smooth;scroll-padding-top:24px}
-a{color:inherit;text-underline-offset:3px}
-:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+html{overflow-x:clip;background:var(--bg);color:var(--ink);font:17px/1.5 var(--sans);-webkit-font-smoothing:antialiased;scroll-behavior:smooth;scroll-padding-top:24px}
+body{overflow-x:clip;counter-reset:s}
+a{color:inherit;text-underline-offset:3px;text-decoration-thickness:2px}
+a:hover{text-decoration-color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 img,video{display:block;width:100%}
-.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;background:var(--ink);color:#17191a;font-weight:600;text-decoration:none;border-radius:4px}
-.btn:hover{background:#fff}
-.btn:active{background:#d5d8da}
+.btn{display:inline-flex;align-items:center;min-height:54px;padding:0 24px;background:var(--accent);color:var(--bg);border:3px solid var(--accent);font-weight:800;font-size:18px;text-decoration:none;box-shadow:6px 6px 0 var(--ink);transition:transform .12s,box-shadow .12s}
+.btn:hover{transform:translate(3px,3px);box-shadow:3px 3px 0 var(--ink)}
+.btn:active{transform:translate(6px,6px);box-shadow:0 0 0 var(--ink)}
+.tag{display:inline-block;background:var(--accent);color:var(--bg);border:3px solid var(--bg);font:400 20px/1 var(--display);text-transform:uppercase;letter-spacing:.02em;padding:9px 13px 8px;white-space:nowrap}
 
 /* top */
-header{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:32px;padding:0 24px;height:56px}
-.logo{font-weight:700;font-size:19px;letter-spacing:-.01em;text-decoration:none}
-nav{display:flex;justify-content:flex-end;gap:28px;font-size:15px;color:var(--mid)}
-nav a{text-decoration:none;padding:10px 0}nav a:hover{color:var(--ink)}
-.lead{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:48px;align-items:end;padding:10px 24px 24px}
-h1{font-size:clamp(38px,4.1vw,60px);line-height:1.02;letter-spacing:-.035em;font-weight:680;text-wrap:balance}
-.lead p{color:var(--mid);margin-bottom:12px}
-.lead small{font-size:15px;color:var(--dim);display:block;margin:14px 0 0}
+header{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:32px;padding:0 28px;height:62px;border-bottom:var(--edge)}
+.logo{font:400 27px/1 var(--display);text-transform:uppercase;letter-spacing:.01em;text-decoration:none}
+nav{display:flex;justify-content:flex-end;gap:28px;font-size:15px;font-weight:600}
+nav a{text-decoration:none;padding:10px 0}nav a:hover{background:var(--accent);color:var(--bg);box-shadow:6px 0 0 var(--accent),-6px 0 0 var(--accent)}
+.lead{display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);padding:30px 28px 64px}
+h1,h2{font-family:var(--display);font-weight:400;text-transform:uppercase}
+h1{grid-area:1/1/2/3;font-size:clamp(76px,9.4vw,172px);line-height:1.08;letter-spacing:-.005em;position:relative;z-index:2;pointer-events:none}
+h1 span{display:block;width:fit-content}
+h1 i{font-style:normal}
+h1 .o{color:transparent;-webkit-text-stroke:3px var(--ink)}
+h1 .hl{background:var(--accent);color:var(--bg);padding:0 .12em;margin:.02em 0 .06em -.04em;transform:rotate(-1.5deg)}
+h1 .s{text-shadow:.035em .035em 0 var(--bg)}
+.pic{grid-area:1/2/3/3;align-self:end;position:relative;transform:rotate(1.4deg);margin:0 6px 4px 0}
+.pic img{height:auto;aspect-ratio:16/10;object-fit:cover;border:var(--edge)}
+.pic .tag{position:absolute;right:-10px;bottom:26px;transform:rotate(-6deg);font-size:26px}
+.pic .tag+.tag{right:120px;bottom:-16px;transform:rotate(3deg);background:var(--ink);font-size:20px}
+.copy1{grid-area:2/1/3/2;padding:26px 44px 0 0;position:relative;z-index:2}
+.copy1 p{margin-bottom:22px;font-size:18px;line-height:1.45}
+.copy1 small{font-size:15px;color:var(--mid);display:block;margin:22px 0 0}
+
+.rule{display:flex;gap:.55em;overflow:hidden;white-space:nowrap;background:var(--ink);color:var(--bg);font:400 30px/1 var(--display);text-transform:uppercase;padding:13px 0 12px 14px}
+.rule.k{background:var(--bg);color:var(--ink);border-block:var(--edge)}
 
 /* the suite */
-.suite{border-top:1px solid #111;background:var(--pane)}
-.top{display:grid;grid-template-columns:minmax(0,50fr) minmax(0,50fr);background:#111;gap:1px}
-.bin,.view{background:var(--pane);min-width:0}
-.bar{display:flex;justify-content:space-between;gap:12px;align-items:center;height:36px;padding:0 14px;font-size:14px;color:var(--mid);white-space:nowrap}
-.bar b{color:var(--ink);font-weight:600}
-.tabs{display:flex;gap:2px;height:100%;min-width:0;overflow-x:auto;scrollbar-width:none}.tabs button{white-space:nowrap;flex:none}.tabs button{appearance:none;border:0;background:none;color:var(--mid);font:inherit;padding:0 12px;min-height:36px;cursor:pointer;border-bottom:2px solid transparent}.tabs button:hover{color:var(--ink)}.tabs button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.suite{border-bottom:var(--edge);background:var(--bg)}
+.top{display:grid;grid-template-columns:minmax(0,50fr) minmax(0,50fr)}
+.bin,.view{min-width:0}.view{border-left:var(--edge)}
+.bar{display:flex;justify-content:space-between;gap:12px;align-items:center;height:48px;padding:0 14px;font-size:14px;font-weight:500;color:var(--mid);white-space:nowrap}
+.bar b{color:var(--ink);font-weight:800}
+.view .bar{border-bottom:var(--edge);padding-left:0}
+.tabs{display:flex;height:100%;min-width:0;overflow-x:auto;scrollbar-width:none}.tabs button{white-space:nowrap;flex:none;appearance:none;border:0;border-right:var(--edge);background:none;color:var(--ink);font:inherit;font-weight:700;padding:0 14px;min-height:44px;cursor:pointer}.tabs button:hover{background:var(--well)}.tabs button[aria-selected=true]{background:var(--accent);color:var(--bg)}
+.tabs button:focus-visible{outline-offset:-5px;outline-color:var(--ink)}.tabs button[aria-selected=true]:focus-visible{outline-color:var(--bg)}
 .tiles{display:grid;grid-template-columns:repeat(var(--cols,10),1fr);gap:3px;padding:0 14px 12px}
 .tile{aspect-ratio:16/9;background-color:var(--well);background-repeat:no-repeat;border:0;padding:0;position:relative;cursor:pointer;appearance:none}
 .tile.cutout{opacity:.32}
-.tile.hid{background:repeating-linear-gradient(135deg,#34383b 0 5px,#2b2e31 5px 10px)}
-.tile.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink);z-index:2}
+.tile.hid{background:repeating-linear-gradient(135deg,#3a3a37 0 5px,#242422 5px 10px)}
+.tile.on{opacity:1;box-shadow:0 0 0 3px var(--accent);z-index:2}
 .tile:hover{opacity:1}
-.binfoot{padding:0 14px 8px;font-size:14px;color:var(--mid);min-height:46px;line-height:1.4}
-.binfoot span{font:13px var(--mono);color:var(--ink)}
-.screen{position:relative;aspect-ratio:16/9;background:var(--well);max-height:max(270px,calc(100svh - 542px));width:100%;overflow:hidden}
+.binfoot{padding:0 14px 10px;font-size:14px;color:var(--mid);min-height:46px;line-height:1.4}
+.binfoot span{font:500 13px var(--mono);color:var(--ink)}
+.screen{position:relative;aspect-ratio:16/9;background:#000;max-height:max(270px,calc(100svh - 562px));width:100%;overflow:hidden}
 .screen img,.screen video{position:absolute;inset:0;height:100%;object-fit:contain}
 .screen video{opacity:0}.screen video.go{opacity:1}
-.nope{position:absolute;inset:0;display:none;place-items:center;text-align:center;color:var(--mid);background:repeating-linear-gradient(135deg,#25282a 0 10px,#1d1f21 10px 20px)}
-.nope.go{display:grid}.nope p{background:var(--well);padding:8px 14px}
-.why{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:12px 14px;min-height:78px}
-.play{width:46px;height:46px;border:1px solid var(--dim);background:none;border-radius:50%;cursor:pointer;display:grid;place-items:center}
-.play:hover{background:#3a3e42}.play svg{width:16px;fill:var(--ink)}
+.nope{position:absolute;inset:0;display:none;place-items:center;text-align:center;color:var(--bg);background:repeating-linear-gradient(135deg,#242422 0 10px,#181817 10px 20px)}
+.nope.go{display:grid}.nope p{background:var(--ink);font-weight:700;padding:8px 14px;transform:rotate(-2deg)}
+.why{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:12px 14px;min-height:78px;border-top:var(--edge)}
+.play{width:52px;height:52px;border:3px solid var(--accent);background:var(--accent);cursor:pointer;display:grid;place-items:center}
+.play:hover{background:var(--ink);border-color:var(--ink)}.play svg{width:18px;fill:var(--bg)}
 .play .b{display:none}.playing .play .a{display:none}.playing .play .b{display:block}
-#reason{font-size:20px;line-height:1.25;font-weight:560;letter-spacing:-.01em}
-#from{font:13px/1.5 var(--mono);color:var(--mid);overflow-wrap:anywhere}
+#reason{font-size:20px;line-height:1.25;font-weight:700}
+#from{font:500 13px/1.5 var(--mono);color:var(--mid);overflow-wrap:anywhere}
 .tc{font:500 22px var(--mono);font-variant-numeric:tabular-nums}
 
 /* timeline */
-.tl{position:relative;background:var(--well);user-select:none;-webkit-user-select:none;overflow:hidden}
+.tl{position:relative;background:var(--well);border-top:var(--edge);user-select:none;-webkit-user-select:none;overflow:hidden}
 .strip{position:relative;height:180px;margin:0 14px;cursor:ew-resize;touch-action:pan-y}
-.chap{position:absolute;top:0;height:30px;font-size:14px;line-height:30px;color:var(--mid);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:6px;border-left:1px solid var(--line)}
-.seg{position:absolute;top:32px;height:78px;background:var(--c);border-right:1px solid var(--well);overflow:hidden}
+.chap{position:absolute;top:0;height:30px;font-size:14px;font-weight:600;line-height:30px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:14px;border-left:2px solid var(--line)}
+.seg{position:absolute;top:32px;height:78px;background:var(--c);border-right:2px solid var(--well);overflow:hidden}
 .seg i{position:absolute;inset:14px 0 0;background-repeat:no-repeat;opacity:.82}
-.seg.hid i{background:repeating-linear-gradient(135deg,#34383b 0 5px,#2b2e31 5px 10px)}
-.seg.on{box-shadow:inset 0 0 0 2px #fff}.seg.on i{opacity:1}
-.live{position:absolute;top:113px;height:24px;background:var(--c);opacity:.55;border-right:1px solid var(--well)}
-.mus{position:absolute;top:140px;height:34px;background:#46505a;border-right:1px solid var(--well);font-size:13px;line-height:34px;padding-left:8px;color:#d9dde0;overflow:hidden;white-space:nowrap}
-.ph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--head);pointer-events:none;z-index:5}
-.ph:before{content:"";position:absolute;top:0;left:-6px;border:7px solid transparent;border-top:9px solid var(--head);border-bottom:0}
-.cap{padding:14px 24px 0;font-size:15px;color:var(--mid);max-width:96ch}
+.seg.hid i{background:repeating-linear-gradient(135deg,#3a3a37 0 5px,#242422 5px 10px)}
+.seg.on{box-shadow:inset 0 0 0 3px var(--accent)}.seg.on i{opacity:1}
+.live{position:absolute;top:113px;height:24px;background:var(--c);opacity:.6;border-right:2px solid var(--well)}
+.mus{position:absolute;top:140px;height:34px;background:var(--ink);border-right:2px solid var(--well);font-size:13px;font-weight:600;line-height:34px;padding-left:8px;color:var(--bg);overflow:hidden;white-space:nowrap}
+.ph{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--head);pointer-events:none;z-index:5}
+.ph:before{content:"";position:absolute;top:0;left:-6px;width:15px;height:13px;background:var(--head)}
+.cap{padding:18px 28px 0;font-size:15px;color:var(--mid);max-width:100ch}
 
 /* rest */
-section{padding:0 24px;margin-top:132px}
-h2{font-size:clamp(30px,3.3vw,48px);line-height:1.06;letter-spacing:-.03em;font-weight:660;max-width:19ch;text-wrap:balance}
+section{position:relative;padding:0 28px;margin-top:128px;counter-increment:s}
+h2{font-size:clamp(50px,6vw,104px);line-height:1.06;max-width:15ch;text-wrap:balance}
+h2:before{content:counter(s,decimal-leading-zero);content:counter(s,decimal-leading-zero)/"";display:block;font-size:1.5em;line-height:1;color:transparent;-webkit-text-stroke:3px var(--ink);margin-bottom:.08em}
+.end h2:before{content:none}
 .two{display:grid;grid-template-columns:5fr 7fr;gap:56px;align-items:start}
-.lede{margin-top:14px;color:var(--mid)}
-.two>div>p{margin-top:18px;color:var(--mid);max-width:44ch}
-.out{display:grid;grid-template-columns:repeat(6,1fr);gap:22px 8px;margin-top:44px}
-.out figure{grid-column:span 2}
-.out img{aspect-ratio:16/9;object-fit:cover}
-.out figcaption{padding-top:9px;font-size:17px;line-height:1.35}.out figcaption span{display:block;font:13px/1.6 var(--mono);color:var(--dim);overflow-wrap:anywhere}
-.files{list-style:none;padding:0;border-top:1px solid var(--line)}
-.files li{display:grid;grid-template-columns:230px 1fr;gap:20px;padding:15px 0;border-bottom:1px solid var(--line)}
-.files code,pre{font-family:var(--mono)}.files code{font-size:15px}.files span{color:var(--mid)}
-pre{background:var(--well);padding:22px 24px;font-size:14px;line-height:1.65;overflow-x:auto;color:var(--mid)}pre b{color:var(--ink);font-weight:500}
-.copy{display:block;margin-bottom:14px;background:none;border:1px solid var(--dim);color:var(--ink);font:14px var(--sans);border-radius:4px;min-height:44px;padding:0 14px;cursor:pointer;position:relative;z-index:1}
-.copy:hover{background:#34383b}
-table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:15px 20px 15px 0;border-bottom:1px solid var(--line);font-weight:400}
-th{width:38%;font-weight:600}td{color:var(--mid)}
-.stay{padding:0;position:relative;background:#0f2a2e}.stay img{height:min(86vh,900px);object-fit:cover}
-.over{position:absolute;inset:auto 0 0;padding:120px 24px 40px;background:linear-gradient(transparent,rgba(8,24,28,.88) 45%)}
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:56px;margin-top:22px;max-width:1040px;color:#e6eceb}
-.end{margin-top:140px;padding:72px 24px 84px;background:#ecedec;color:#17191a;display:grid;grid-template-columns:1fr auto;gap:32px;align-items:end}
-.end h2{max-width:22ch}.end .btn{background:#17191a;color:#fff}.end .btn:hover{background:#000}
-footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154;padding:0 24px 32px;font-size:15px}footer a{padding:8px 0}
+.two h2{font-size:clamp(46px,4.9vw,84px)}
+.lede{margin-top:20px;font-size:19px}
+.two>div>p{margin-top:20px;color:var(--mid);max-width:48ch}
+.out{display:grid;grid-template-columns:7fr 6fr 6fr;gap:30px;margin-top:40px;align-items:start}
+.out figure{position:relative;transition:transform .16s}
+.out figure:nth-child(1){transform:rotate(-1.2deg)}.out figure:nth-child(2){transform:translateY(26px) rotate(1deg)}.out figure:nth-child(3){transform:translateY(-6px) rotate(-.7deg)}
+.out figure:hover{transform:none}
+.out img{aspect-ratio:16/9;object-fit:cover;border:var(--edge)}
+.out figcaption{padding:12px 14px 13px;background:var(--ink);color:var(--bg);font-size:18px;font-weight:700;line-height:1.3}.out figcaption span{display:block;font:500 13px/1.6 var(--mono);overflow-wrap:anywhere}
+.after{margin:76px 0 0 auto;max-width:58ch;border-left:12px solid var(--accent);padding-left:22px;color:var(--mid)}
+code,pre{font-family:var(--mono);font-weight:500}
+.files{list-style:none;padding:0;border:var(--edge)}
+.files li{display:grid;grid-template-columns:250px 1fr}
+.files li+li{border-top:var(--edge)}
+.files code{font-size:15px;padding:16px;border-right:var(--edge);overflow-wrap:anywhere}.files span{color:var(--mid);padding:15px 18px}
+.files li:hover code{background:var(--accent);color:var(--bg)}
+.stay{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end}
+.stay img{grid-area:1/6/2/13;height:auto;aspect-ratio:16/10;object-fit:cover;border:var(--edge);transform:rotate(1.2deg)}
+.stay h2{grid-area:1/1/2/9;position:relative;z-index:1;align-self:center;text-shadow:.04em .04em 0 var(--bg)}
+.stay h2:before{text-shadow:none}
+.cols{grid-area:2/1/3/12;position:relative;z-index:2;margin-top:-34px;display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border:var(--edge)}
+.cols p{padding:22px 24px 24px}.cols p+p{border-left:var(--edge)}
+#install{background:var(--accent);color:var(--bg);padding-block:72px 80px}
+#install h2:before{-webkit-text-stroke-color:var(--bg)}
+#install p{color:var(--bg);font-weight:500}#install :focus-visible{outline-color:var(--bg)}#install a:hover{text-decoration-color:var(--bg);background:var(--bg);color:var(--accent)}
+#install code{font-weight:500;background:var(--bg);color:var(--ink);padding:1px 5px;overflow-wrap:anywhere}
+#install.two{grid-template-columns:1fr 1.9fr}
+pre{background:var(--bg);color:var(--ink);padding:24px;font-size:14px;line-height:1.7;overflow-x:auto}pre b{font-weight:500}
+#install pre :focus-visible{outline-color:var(--accent)}
+.two>*{min-width:0}.cmds{position:sticky;top:24px}
+.copy{display:block;margin-bottom:16px;background:var(--accent);border:0;color:var(--bg);font:800 15px var(--sans);min-height:44px;padding:0 18px;cursor:pointer;position:sticky;left:0}
+.copy:hover{background:var(--ink)}
+table{border-collapse:collapse;width:100%;border:var(--edge)}td,th{text-align:left;vertical-align:top;padding:16px 18px;border-top:var(--edge)}
+th{width:30%;font-weight:800;border-right:var(--edge)}td{color:var(--mid)}
+.end{margin-top:132px;padding:76px 28px 84px;background:var(--ink);color:var(--bg);display:grid;grid-template-columns:1fr auto;gap:40px;align-items:end}
+.end h2{font-size:clamp(52px,7.6vw,132px);max-width:17ch}.end .btn{box-shadow:6px 6px 0 var(--bg);border-color:var(--bg)}.end .btn:hover{box-shadow:3px 3px 0 var(--bg)}.end .btn:active{box-shadow:none}
+.end :focus-visible,footer :focus-visible{outline-color:var(--bg)}
+footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:var(--ink);color:var(--bg);padding:14px 28px 34px;font-size:15px;font-weight:500;border-top:3px solid var(--bg)}footer a,footer span{padding:8px 0}
+footer a:hover{text-decoration-color:var(--bg)}
+
+/* Chinese headings: Anton has no Chinese, so a black weight cut down to the characters these headings use */
+:lang(zh){--display:"SiftCut TC",Anton,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+h1:lang(zh){font-size:clamp(66px,8.3vw,150px);line-height:1.2;letter-spacing:0;font-weight:900}
+h1:lang(zh) .o{-webkit-text-stroke-width:2.5px}
+h1:lang(zh),h2:lang(zh){word-break:keep-all}
+h2:lang(zh){font-size:clamp(38px,4.7vw,80px);line-height:1.2;max-width:12em;font-weight:900}
+.two h2:lang(zh){font-size:clamp(36px,3.7vw,62px)}.end h2:lang(zh){font-size:clamp(40px,5.6vw,98px)}
+h2:lang(zh):before{font:400 1.9em/1 Anton,Impact,sans-serif}
+.tag:lang(zh),.rule:lang(zh){font-weight:900}
+
 @media(max-width:900px){
  nav a:not(:last-child){display:none}
- .lead{grid-template-columns:minmax(0,1fr);gap:18px;padding:14px 16px 22px}.lead small{display:block;margin:12px 0 0}
- header,section{padding-inline:16px}section{margin-top:92px}
- .suite{display:flex;flex-direction:column}.top{display:contents}.view{order:1}.tl{order:2}.bin{order:3;padding-top:6px}
+ header,section{padding-inline:16px}section{margin-top:88px}header{height:56px}
+ .lead{grid-template-columns:minmax(0,1fr);padding:8px 16px 40px}
+ h1{grid-area:1/1/2/2;font-size:min(18.6vw,120px);line-height:1.06}
+ h1 .o{-webkit-text-stroke-width:2px}h2:before{-webkit-text-stroke-width:2px}
+ .pic{grid-area:2/1/3/2;margin:-.9em 0 0 auto;width:94%;transform:rotate(1.2deg)}.pic img{aspect-ratio:9/4;object-position:50% 8%}
+ .pic .tag{font-size:19px;right:-6px;bottom:20px}.pic .tag+.tag{font-size:16px;right:92px;bottom:-14px}
+ .copy1{grid-area:3/1/4/2;padding:26px 0 0}.copy1 p{font-size:16px;margin-bottom:16px}
+ .rule{font-size:23px}
+ .suite{display:flex;flex-direction:column}.top{display:contents}.view{order:1;border-left:0}.tl{order:2}.bin{order:3;padding-top:6px;border-top:var(--edge)}
  .tiles{gap:2px;padding-inline:10px}.tile:nth-child(n){min-width:0}
  .screen{max-height:none}.why{grid-template-columns:auto 1fr}.tc{display:none}#reason{font-size:18px}
- .bar{height:auto;min-height:36px}.view .bar{padding-left:4px}.tabs button{padding:0 10px;min-height:44px}.strip{margin:0;width:var(--mw,1500px);will-change:transform;touch-action:pan-y}
- .two{grid-template-columns:minmax(0,1fr);gap:32px}.out{grid-template-columns:1fr 1fr;gap:20px 8px}.out figure{grid-column:span 2}
- .files li{grid-template-columns:1fr;gap:2px}.stay{display:block}.stay img{height:auto}.over{position:static;padding:28px 16px 36px;background:none}.cols{grid-template-columns:1fr;gap:16px}th{width:42%}.cap{padding-inline:16px}
- .end{grid-template-columns:1fr;padding:56px 16px}footer{padding-inline:16px}
+ .bar{height:auto;min-height:40px}.view{position:relative}.view .bar{padding-right:0}.tabs button{padding:0 10px;font-size:13.5px}#count{position:absolute;right:0;top:51px;z-index:3;background:var(--bg);color:var(--ink);padding:4px 10px}.strip{margin:0;width:var(--mw,1500px);will-change:transform;touch-action:pan-y}
+ h2,.two h2{font-size:min(14vw,92px)}
+ .two{grid-template-columns:minmax(0,1fr);gap:32px}.out{grid-template-columns:minmax(0,1fr);gap:26px}.out figure:nth-child(n){transform:rotate(-.8deg)}.out figure:nth-child(2){transform:rotate(.8deg)}
+ .after{margin-top:40px}
+ .files li{grid-template-columns:minmax(0,1fr)}.files code{border-right:0;padding:14px 14px 0}.files span{padding:4px 14px 14px}
+ .stay{display:block}.stay img{margin:0 0 22px}.stay h2{max-width:none}.cols{grid-template-columns:minmax(0,1fr);margin:22px 0 0}.cols p{padding:18px 16px}.cols p+p{border-left:0;border-top:var(--edge)}
+ #install.two{grid-template-columns:minmax(0,1fr);padding-block:48px 56px}.cmds{position:static}pre{padding:18px 16px;font-size:14px}
+ th,td{display:block;width:auto}th{border-right:0;padding:14px 14px 0}td{border-top:0;padding:4px 14px 16px}.cap{padding-inline:16px}
+ .end{grid-template-columns:minmax(0,1fr);padding:52px 16px 60px;margin-top:92px}.end h2{font-size:min(15vw,100px)}.end .btn{justify-self:start}footer{padding-inline:16px}
+ h1 i{display:block}h1:lang(zh){font-size:min(14.6vw,96px);line-height:1.18}h2:lang(zh),.two h2:lang(zh){font-size:min(10.6vw,72px)}.end h2:lang(zh){font-size:min(11vw,74px)}
 }
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn,.out figure{transition:none}}
 </style>
 </head>
 <body>
 <header><a class="logo" href="#">SiftCut</a><nav><a href="#left-out">What it leaves out</a><a href="#files">What you get</a><a href="#install">Install</a><a href="#tested">Tested on</a></nav></header>
 <main>
 <div class="lead">
- <h1>Hundreds of clips in. A&nbsp;rough cut you can keep editing.</h1>
- <div><p>For travel and everyday vlogs. Point SiftCut at your footage folder. It picks the shots and cuts them to your song, or cuts a talking video line by line, builds the timeline for DaVinci Resolve or Final Cut Pro, and writes down why each shot is there.</p>
+ <h1><span class="o">Hundreds of clips in.</span> <span class="hl">A&nbsp;rough cut</span> <span class="s">you can keep editing.</span></h1>
+ <div class="pic"><picture><source media="(max-width:900px)" srcset="/assets/cut/hero-m.webp"><img src="/assets/cut/hero.webp" fetchpriority="high" width="1800" height="1012" alt="Neon signs along the Dotonbori canal in Osaka under a deep blue evening sky"></picture><span class="tag" aria-hidden="true">Free</span><span class="tag" aria-hidden="true">Open source</span></div>
+ <div class="copy1"><p>For travel and everyday vlogs. Point SiftCut at your footage folder. It picks the shots and cuts them to your song, or cuts a talking video line by line, builds the timeline for DaVinci Resolve or Final Cut Pro, and writes down why each shot is there.</p>
  <a class="btn" href="#install">Install on a Mac</a><small>Free and open source (<a href="https://github.com/ouyowu/siftcut">GitHub</a>). Runs from a terminal; there is no app. Linux partly tested, Windows not tried</small></div>
 </div>
 
+<div class="rule" aria-hidden="true"><span>Rough cut</span><span>✕</span><span>Timeline</span><span>✕</span><span>Local</span><span>✕</span><span>Open source</span><span>✕</span><span>Rough cut</span><span>✕</span><span>Timeline</span><span>✕</span><span>Local</span><span>✕</span><span>Open source</span><span>✕</span><span>Rough cut</span><span>✕</span><span>Timeline</span><span>✕</span><span>Local</span><span>✕</span><span>Open source</span><span>✕</span><span>Rough cut</span><span>✕</span><span>Timeline</span><span>✕</span><span>Local</span><span>✕</span><span>Open source</span><span>✕</span></div>
 <div class="suite" id="suite">
  <div class="top">
   <div class="bin"><div class="bar"><b id="binhead"></b><span id="used"></span></div><div class="tiles" id="tiles"></div><p class="binfoot" id="binfoot">Dimmed clips were left out of the cut. Pick one to see why.</p></div>
@@ -138,7 +206,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
   <figure><img src="left/39.webp" loading="lazy" alt="A tilted, pink-tinted view of the water's surface"><figcaption>Upside down or sideways, the whole clip is unusable<span>20260319180214_0029_D.MP4</span></figcaption></figure>
   <figure><img src="left/36.webp" loading="lazy" alt="A single striped fish in blurred blue water"><figcaption>The camera never stops swinging<span>20260319175711_0025_D.MP4</span></figcaption></figure>
   </div>
- <div class="two" style="margin-top:44px"><div></div><div><p style="margin:0">Everything that stayed out sits on its own timeline, <code>rejects.fcpxml</code>, in shooting order, each piece with its reason as a marker. If the cut missed something, copy it into your timeline. Your originals are never moved, changed or re-encoded.</p></div></div>
+ <p class="after">Everything that stayed out sits on its own timeline, <code>rejects.fcpxml</code>, in shooting order, each piece with its reason as a marker. If the cut missed something, copy it into your timeline. Your originals are never moved, changed or re-encoded.</p>
 </section>
 
 <section id="files" class="two">
@@ -155,15 +223,15 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;background:#ecedec;color:#4c5154
 </section>
 
 <section class="stay">
- <picture><source media="(max-width:900px)" srcset="wide-m.webp"><img src="wide.webp" loading="lazy" width="2000" height="1125" alt="A golden statue and fried-skewer signs over a restaurant front in Osaka"></picture>
- <div class="over"><h2>Your footage stays on your computer.</h2>
+ <img src="/assets/cut/deer.webp" loading="lazy" width="1500" height="936" alt="A deer resting on the ground in Nara Park">
+ <h2>Your footage stays on your computer.</h2>
  <div class="cols"><p>Transcribing speech, tagging shots, finding the subject and mapping the beat all run locally. The models download once, from huggingface.co (the voice detector from GitHub), about 250 MB for a montage. After that SiftCut works offline. There is no account.</p>
- <p>If you let your own AI client direct the cut, it reads transcripts and contact sheets (small grids of stills), so those go to the AI service you chose. Your original files do not; a client that can watch video may also open the small review copies. Cut without an AI client and nothing is sent at all.</p></div></div>
+ <p>If you let your own AI client direct the cut, it reads transcripts and contact sheets (small grids of stills), so those go to the AI service you chose. Your original files do not; a client that can watch video may also open the small review copies. Cut without an AI client and nothing is sent at all.</p></div>
 </section>
 
 <section id="install" class="two">
  <div><h2>Three lines to install, one to cut.</h2><p>There is no Mac app: you paste three lines into Terminal. The first needs <a href="https://brew.sh">Homebrew</a>, and whisper-cpp is only for speech. Never used Terminal? <a href="https://github.com/ouyowu/siftcut/blob/main/docs/getting-started.md#1-install-once">Getting started</a> takes it from opening the window. The package has been tried only on macOS. To run it from source instead, see the <a href="https://github.com/ouyowu/siftcut#install">README</a>.</p><p>When <code>siftcut doctor</code> lists each tool as <code>ok</code>, run the fourth line with your own folder and song: dragging one from Finder into the Terminal window types its path. The first run downloads about 250 MB of models, once, and shows how far each one is. For a talking video, leave the song out: <code>siftcut go ~/Footage/trip</code> (add <code>-l zh</code> when the speech is Mandarin). At the end it lists the files. With no work folder set they are in <code>.siftcut/export/</code> inside your footage folder, which Finder hides until you press ⌘ + Shift + . (full stop). Watch <code>preview.mp4</code> first, then open the timeline: in Resolve on a Mac, Workspace → Scripts → SiftCut import; in Final Cut Pro, File → Import → XML.</p></div>
- <div><pre id="cmd"><button class="copy" id="copy">Copy</button><b>brew install node ffmpeg whisper-cpp
+ <div class="cmds"><pre id="cmd"><button class="copy" id="copy">Copy</button><b>brew install node ffmpeg whisper-cpp
 npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.13/siftcut-0.1.13.tgz
 siftcut doctor</b></pre>
  <pre style="margin-top:8px"><b>siftcut go ~/Footage/trip --music ~/Music/song.mp3 --length 60</b></pre></div>
@@ -181,7 +249,8 @@ siftcut doctor</b></pre>
  </table>
 </section>
 
-<div class="end"><h2>Try it on the trip you never got round to editing.</h2><a class="btn" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a></div>
+<div class="rule k" style="margin-top:132px" aria-hidden="true"><span>Rough cut</span><span>✕</span><span>Timeline</span><span>✕</span><span>Local</span><span>✕</span><span>Open source</span><span>✕</span><span>Rough cut</span><span>✕</span><span>Timeline</span><span>✕</span><span>Local</span><span>✕</span><span>Open source</span><span>✕</span><span>Rough cut</span><span>✕</span><span>Timeline</span><span>✕</span><span>Local</span><span>✕</span><span>Open source</span><span>✕</span><span>Rough cut</span><span>✕</span><span>Timeline</span><span>✕</span><span>Local</span><span>✕</span><span>Open source</span><span>✕</span></div>
+<div class="end" style="margin-top:0"><h2>Try it on the trip you never got round to editing.</h2><a class="btn" href="https://github.com/ouyowu/siftcut">Get it on GitHub</a></div>
 </main>
 <footer><span>SiftCut is free and open source, AGPL-3.0-or-later</span><a href="/compare/">How it compares</a><a href="/compare/gling-eddie-ai-alternative/">Gling and Eddie AI</a><a href="/guides/travel-footage-to-music/">Travel footage to music</a><a href="/guides/talking-head-rough-cut/">Talking-head rough cut</a><a href="/guides/resolve-fcpxml-ai-rough-cut/">Resolve with an AI client</a><a href="https://github.com/ouyowu/siftcut#readme">Documentation</a><a href="https://github.com/ouyowu/siftcut/issues">Report a problem</a></footer>
 <script>
