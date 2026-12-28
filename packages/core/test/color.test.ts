@@ -30,6 +30,8 @@ import {
   readCube,
   parseDjiMeta,
   profileFromDji,
+  profileFromDjiTag,
+  isBeforeDjiMeta,
   readSonyMeta,
   rec709ToHdr,
   rec709ToHlgScene,
@@ -273,6 +275,12 @@ describe("DJI colour mode", () => {
     expect(profile(packet("dvtm_PP-101.proto", [8, 19]))).toBe("dji-dlog-m");
   });
 
+  it("reads the Osmo Pocket 4P's file tag, and claims nothing for a name it does not know", () => {
+    const tag = (s: string | null) => profileFromDjiTag(s)?.profile ?? null;
+    expect(["D-Log", "D-Log2", "D-Log 2", "D-Log M", "Rec.2100 HLG"].map(tag)).toEqual(["dji-dlog", "dji-dlog2", "dji-dlog2", "dji-dlog-m", "hlg"]);
+    expect(["", null, "Rec.709", "D-Log 3"].map(tag)).toEqual([null, null, null, null]);
+  });
+
   it("claims nothing for a mode or a camera it does not know, or data that is not whole", () => {
     expect(profile(packet("dvtm_PP-101.proto", [8, 77]))).toBeNull();
     expect(profile(packet("dvtm_PP-101.proto"))).toBeNull();
@@ -354,6 +362,19 @@ describe("detect and apply on clips", () => {
     const { plan } = await detectColor(scan.manifestPath);
     expect(plan.clips.map((c) => [c.camera, c.profile, c.looksLog])).toEqual(Array(3).fill(["Test Cam", "rec709", false]));
     expect(plan.clips[0]!.evidence.join()).toContain("flat scene, not log");
+  }, 120_000);
+
+  it("takes a Pocket 4P clip's colour mode from its tag, also where an earlier plan could not tell", async () => {
+    const shoot = join(dir, "pocket4p");
+    await mkdir(shoot);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(footage, "mystery_log.mp4"), "-c", "copy", "-movflags", "use_metadata_tags", "-metadata", "make=DJI", "-metadata", "model=OsmoPocket4P", "-metadata", "com.dji.camera.ColorGammaSxS=D-Log", join(shoot, "a.mp4")]);
+    const { manifestPath: mp } = await scanFolder(shoot, { workDir: join(dir, "pocket4p-work") });
+    const { plan } = await detectColor(mp);
+    expect(plan.clips[0]).toMatchObject({ profile: "dji-dlog", source: "metadata" });
+    const old = (evidence: string) => ({ ...plan, clips: [{ ...plan.clips[0]!, profile: null, source: "unknown" as const, evidence: [evidence] }] });
+    expect(isBeforeDjiMeta(old("DJI metadata: does not name the colour mode"))).toBe(true); // 0.1.14 and 0.1.15
+    expect(isBeforeDjiMeta(old("DJI's own data: does not name the colour mode"))).toBe(false);
+    expect(isBeforeDjiMeta(plan)).toBe(false);
   }, 120_000);
 
   it("keeps rules between runs and applies them", async () => {

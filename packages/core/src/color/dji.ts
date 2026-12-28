@@ -27,7 +27,15 @@ export function profileFromDji(m: DjiMeta): { profile: string; evidence: string 
   const mode = KNOWN.has(m.proto) && m.mode !== null ? MODES[m.mode] : undefined;
   return mode ? { profile: mode.profile, evidence: `${DJI_EVIDENCE}: colour mode ${mode.name}` } : null;
 }
-export const DJI_EVIDENCE = "DJI metadata";
+/** Changed whenever more cameras can be told, so plans that could not tell a clip are detected again. */
+export const DJI_EVIDENCE = "DJI's own data";
+
+/** The Osmo Pocket 4P names its colour mode in a file tag instead (`com.dji.camera.ColorGammaSxS`); null when it is not one of these. */
+export function profileFromDjiTag(gamma: string | null): { profile: string; evidence: string } | null {
+  const name = (gamma ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const profile = name === "dlog" ? "dji-dlog" : name === "dlog2" ? "dji-dlog2" : name === "dlogm" ? "dji-dlog-m" : name.endsWith("hlg") ? "hlg" : null;
+  return profile && { profile, evidence: `${DJI_EVIDENCE}: colour mode ${gamma}` };
+}
 
 /** The bytes of a protobuf message's first field `no` of wire type `wire` (0: a number, 2: bytes); null without one. */
 function field(b: Buffer, no: number, wire: 0 | 2): Buffer | number | null {

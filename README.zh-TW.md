@@ -16,7 +16,7 @@
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.15/siftcut-0.1.15.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.16/siftcut-0.1.16.tgz
 ```
 
 檢查工具：

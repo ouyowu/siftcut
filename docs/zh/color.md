@@ -59,7 +59,7 @@ siftcut color profiles --lang zh
 | 富士 | F-Log、F-Log2 | 公式 |
 | 尼康 | N-Log | 公式 |
 | 苹果 | Apple Log（iPhone 15 Pro 及以后） | 公式 |
-| 大疆 | D-Log / D-Gamut | 公式 |
+| 大疆 | D-Log、D-Log 2 | 公式；Osmo Pocket 4P 自动认出（见下） |
 | 大疆 | D-Log M | 部分机型自动认出（见下）；需官方 LUT |
 | ARRI | LogC3（EI 800）、LogC4 | 公式 |
 | RED | Log3G10 / REDWideGamutRGB | 公式 |
@@ -69,7 +69,7 @@ siftcut color profiles --lang zh
 
 - **公式**：按厂商公开发表的数学公式换算，不依赖任何第三方 LUT。
 - **需官方 LUT**：厂商没有公开公式（比如大疆 D-Log M），请到厂商官网下载官方的 Log 转 Rec.709 LUT，然后用 `--official-lut "dji-dlog-m=下载的文件.cube"` 告诉 SiftCut。SiftCut 先套官方 LUT，再叠你选的风格。
-  大疆的文件即使用 D-Log M 拍，色彩标签也写 Rec.709，真正的拍摄模式写在大疆自己的数据轨里。Osmo Pocket 3、Osmo Nano、Osmo 360、Osmo Action 6 的普通、HLG、D-Log M 三种模式，SiftCut 直接读出来，不用设置。已用 Pocket 3 和 Nano 按普通模式拍的 323 条素材核对过；D-Log M 的编号来自其他开源项目公开的结果，还没有用自己的 D-Log M 素材验证。其他机型，某台相机的片段看着像 Log 时，`export` 每台相机提示一次，这些片段按原样显示，直到你说明是哪种，比如 `siftcut color detect <素材文件夹> --camera "DJI Mini4Pro=dji-dlog-m" --official-lut "dji-dlog-m=<大疆的 LUT>.cube"`。
+  大疆的文件即使用 D-Log M 拍，色彩标签也写 Rec.709，真正的拍摄模式写在大疆自己的数据轨里。Osmo Pocket 3、Osmo Nano、Osmo 360、Osmo Action 6 的普通、HLG、D-Log M 三种模式，SiftCut 直接读出来，不用设置。已用 Pocket 3 和 Nano 按普通模式拍的 323 条素材核对过；D-Log M 的编号来自其他开源项目公开的结果，还没有用自己的 D-Log M 素材验证。Osmo Pocket 4P 把拍摄模式写在文件标签里，同样自动读：D-Log（用自己的 31 条素材核对过）和 HLG；D-Log 2 已内置，还没有用真实素材核对。和大疆官方的 Pocket 4P D-Log LUT 并排看，内置换算的效果基本一样，暗部和亮部稍亮一点。其他机型，某台相机的片段看着像 Log 时，`export` 每台相机提示一次，这些片段按原样显示，直到你说明是哪种，比如 `siftcut color detect <素材文件夹> --camera "DJI Mini4Pro=dji-dlog-m" --official-lut "dji-dlog-m=<大疆的 LUT>.cube"`。
 
 ## 风格
 

@@ -22,6 +22,7 @@ export type CurveId =
   | "nlog"
   | "applelog"
   | "dlog"
+  | "dlog2"
   | "log3g10"
   | "bmdfilm5"
   | "hlg"
@@ -149,6 +150,19 @@ const dlog: TransferCurve = {
   decode: (v) => (v <= 0.14 ? (v - 0.0929) / 6.025 : (pow10(3.89616 * v - 2.27752) - 0.0108) / 0.9892),
 };
 
+// DJI D-Log 2 (DJI's own ACES input transform for D-Log 2 / D-Gamut 2, 2026-05). Written on the RGB Resolve hands over,
+// so legal range normalised; DJI's D-Log 2 to Rec.709 LUT puts 18% grey at the same place.
+const DL2 = { h: 475, a: 16.285770761945304, k1: 0.059439938321493, b1: 0.304985337243402, k2: 2.96093524549225, b2: 0.148314799066323, low: 0.028961695254132, grey: 0.18 };
+const DL2s = DL2.h / (2 ** DL2.a - 1);
+const dlog2: TransferCurve = {
+  id: "dlog2",
+  signal: "ire",
+  midGray: DL2.b1,
+  source: "DJI ACES input transform for D-Log 2 / D-Gamut 2",
+  encode: (x) => (x >= DL2.grey ? Math.log2(x / DL2s + 1) / DL2.a : x >= DL2.low ? DL2.k1 * Math.log2(x / DL2.grey) + DL2.b1 : DL2.k2 * (x - DL2.low) + DL2.b2),
+  decode: (v) => (v >= DL2.b1 ? DL2s * (2 ** (DL2.a * v) - 1) : v >= DL2.b2 ? 2 ** ((v - DL2.b1) / DL2.k1) * DL2.grey : (v - DL2.b2) / DL2.k2 + DL2.low),
+};
+
 // RED Log3G10, version 2 with the 0.01 offset (RED "White Paper on REDWideGamutRGB and Log3G10").
 const R3 = { a: 0.224282, b: 155.975327, c: 0.01, g: 15.1927 };
 const log3g10: TransferCurve = {
@@ -203,7 +217,7 @@ const pq: TransferCurve = {
   },
 };
 
-export const CURVES: Record<CurveId, TransferCurve> = { slog3, vlog, logc3, logc4, clog3, flog, flog2, nlog, applelog, dlog, log3g10, bmdfilm5, hlg, pq };
+export const CURVES: Record<CurveId, TransferCurve> = { slog3, vlog, logc3, logc4, clog3, flog, flog2, nlog, applelog, dlog, dlog2, log3g10, bmdfilm5, hlg, pq };
 
 /** Breakpoints on the linear side, for continuity tests. */
 export const CURVE_BREAKS: Partial<Record<CurveId, number[]>> = {
@@ -217,6 +231,7 @@ export const CURVE_BREAKS: Partial<Record<CurveId, number[]>> = {
   nlog: [0.328],
   applelog: [AL.Rt],
   dlog: [0.0078],
+  dlog2: [DL2.low, DL2.grey],
   bmdfilm5: [BM.cut],
   hlg: [1 / 12 / HLG_WHITE],
 };

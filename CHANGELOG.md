@@ -3,6 +3,14 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.16 (2026-12-28)
+
+- **Osmo Pocket 4P:** D-Log is read from the file and converted with DJI's published formula, no LUT to download and
+  nothing to set. Before, these clips were left as "unknown". Projects made before are detected again by themselves.
+- **DJI D-Log 2:** built in, from DJI's own published transform.
+
+Not tried: a D-Log 2 clip of our own.
+
 ## 0.1.15 (2026-12-28)
 
 - **`--pace relaxed | standard | tight`** for a montage (`go --music` and `montage`): how long the shots hold. The cuts stay

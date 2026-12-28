@@ -7,7 +7,7 @@ import type { Clip, Manifest } from "../manifest/schema.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 import { resolveToolPaths, type ToolPaths } from "../tools.ts";
 import { mapLimit, run } from "../util/exec.ts";
-import { DJI_EVIDENCE, profileFromDji, readDjiMeta } from "./dji.ts";
+import { DJI_EVIDENCE, profileFromDji, profileFromDjiTag, readDjiMeta } from "./dji.ts";
 import { getLook } from "./looks.ts";
 import { getProfile } from "./profiles.ts";
 import { ColorPlanSchema, type ColorClip, type ColorPlan } from "./schema.ts";
@@ -19,6 +19,8 @@ export interface StreamColor {
   transfer: string | null;
   primaries: string | null;
   camera: string | null;
+  /** The colour mode a DJI camera wrote into the file's tags, as written. */
+  djiGamma?: string | null;
 }
 
 /** Colour tags and camera name from ffprobe. */
@@ -33,7 +35,7 @@ export async function probeColor(file: string, tools: Pick<ToolPaths, "ffprobe">
   const encoder = tags.encoder && /dji|gopro|insta360|sony|canon|panasonic|nikon|fujifilm/i.test(tags.encoder) ? tags.encoder : null;
   const camera = [make, model].filter(Boolean).join(" ") || encoder;
   const unknown = (v?: string) => (v && v !== "unknown" && v !== "unspecified" ? v : null);
-  return { range: s.color_range === "pc" ? "full" : "legal", transfer: unknown(s.color_transfer), primaries: unknown(s.color_primaries), camera: camera || null };
+  return { range: s.color_range === "pc" ? "full" : "legal", transfer: unknown(s.color_transfer), primaries: unknown(s.color_primaries), camera: camera || null, djiGamma: tags["com.dji.camera.colorgammasxs"] ?? null };
 }
 
 export interface SonyMeta {
@@ -178,7 +180,7 @@ export async function detectColor(manifestPath: string, o: DetectOptions = {}): 
     const flat = await measureFlatness(clip, tools);
     emit({ type: "progress", stage: "color", done: ++done, total: clips.length, item: clip.relPath });
     const dji = /dji/i.test(stream.camera ?? "") ? await readDjiMeta(clip.file, tools).catch(() => null) : null;
-    return { clip, stream, camera: sony?.model ?? stream.camera, meta: profileFromMetadata(stream, sony) ?? (dji && profileFromDji(dji)), flat };
+    return { clip, stream, camera: sony?.model ?? stream.camera, meta: profileFromMetadata(stream, sony) ?? profileFromDjiTag(stream.djiGamma ?? null) ?? (dji && profileFromDji(dji)), flat };
   });
   // Only clips whose file does not name its profile say what the camera was set to.
   const byCamera = new Map<string, boolean[]>();

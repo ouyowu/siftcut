@@ -59,7 +59,7 @@ siftcut color profiles
 | Fujifilm | F-Log, F-Log2 | Formula |
 | Nikon | N-Log | Formula |
 | Apple | Apple Log (iPhone 15 Pro and later) | Formula |
-| DJI | D-Log / D-Gamut | Formula |
+| DJI | D-Log, D-Log 2 | Formula; recognised by itself on the Osmo Pocket 4P (below) |
 | DJI | D-Log M | Recognised by itself on some cameras (below); needs official LUT |
 | ARRI | LogC3 (EI 800), LogC4 | Formula |
 | RED | Log3G10 / REDWideGamutRGB | Formula |
@@ -69,7 +69,7 @@ siftcut color profiles
 
 - **Formula**: converted with the maths the manufacturer has published. No third-party LUT is involved.
 - **Needs official LUT**: the manufacturer has not published a formula (for example DJI D-Log M). Download the official log-to-Rec.709 LUT from the manufacturer's website, then tell SiftCut where it is with `--official-lut "dji-dlog-m=downloaded-file.cube"`. SiftCut applies the official LUT first, then your chosen look.
-  DJI files say Rec.709 in their colour tags even when shot in D-Log M; the colour mode is in DJI's own data track. SiftCut reads it for the Osmo Pocket 3, Osmo Nano, Osmo 360 and Osmo Action 6: normal, HLG or D-Log M, with nothing to set. Checked on 323 clips shot in normal colour with a Pocket 3 and a Nano; D-Log M's number comes from other projects' published findings and has not been checked on a D-Log M clip of our own. For other cameras, when a camera's clips look like log, `export` warns once per camera and leaves them as recorded until you say which format it is, e.g. `siftcut color detect <folder> --camera "DJI Mini4Pro=dji-dlog-m" --official-lut "dji-dlog-m=<DJI's LUT>.cube"`.
+  DJI files say Rec.709 in their colour tags even when shot in D-Log M; the colour mode is in DJI's own data track. SiftCut reads it for the Osmo Pocket 3, Osmo Nano, Osmo 360 and Osmo Action 6: normal, HLG or D-Log M, with nothing to set. Checked on 323 clips shot in normal colour with a Pocket 3 and a Nano; D-Log M's number comes from other projects' published findings and has not been checked on a D-Log M clip of our own. The Osmo Pocket 4P names its mode in a file tag, read the same way: D-Log (31 clips of our own) and HLG; D-Log 2 is built in but has not been checked on a clip. Next to DJI's own Pocket 4P D-Log LUT the built-in conversion looks the same, a little lighter in shadows and highlights. For other cameras, when a camera's clips look like log, `export` warns once per camera and leaves them as recorded until you say which format it is, e.g. `siftcut color detect <folder> --camera "DJI Mini4Pro=dji-dlog-m" --official-lut "dji-dlog-m=<DJI's LUT>.cube"`.
 
 ## Looks
 

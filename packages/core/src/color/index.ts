@@ -13,7 +13,7 @@ export type { Look, LookParams } from "./looks.ts";
 export { buildLut, buildEncodeLut, sampleLut, formatCube, parseCube, readCube, writeCube, compareLuts, sceneLinearFn } from "./lut.ts";
 export type { Lut3D, SignalRange, BuildLutOptions, LutDifference } from "./lut.ts";
 export * from "./schema.ts";
-export { parseDjiMeta, profileFromDji, readDjiMeta } from "./dji.ts";
+export { parseDjiMeta, profileFromDji, profileFromDjiTag, readDjiMeta } from "./dji.ts";
 export type { DjiMeta } from "./dji.ts";
 export { COLOR_PLAN_FILE, detectColor, isBeforeDjiMeta, readColorPlan, probeColor, readSonyMeta, profileFromMetadata, measureFlatness, looksLikeLog, cameraLooksLog, LOG_LOOK_THRESHOLDS } from "./detect.ts";
 export type { DetectOptions, StreamColor, SonyMeta, Flatness } from "./detect.ts";

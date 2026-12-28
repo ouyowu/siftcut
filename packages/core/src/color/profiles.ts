@@ -51,6 +51,7 @@ export const INPUT_PROFILES: readonly InputProfile[] = [
   p("nikon-nlog", "Nikon", "Nikon N-Log", "尼康 N-Log", "nlog", "rec2020"),
   p("apple-log", "Apple", "Apple Log (iPhone)", "苹果 Apple Log（iPhone）", "applelog", "rec2020"),
   p("dji-dlog", "DJI", "DJI D-Log / D-Gamut", "大疆 D-Log / D-Gamut", "dlog", "dgamut"),
+  p("dji-dlog2", "DJI", "DJI D-Log 2 / D-Gamut 2", "大疆 D-Log 2 / D-Gamut 2", "dlog2", "dgamut2"),
   official("dji-dlog-m", "DJI", "DJI D-Log M", "大疆 D-Log M", "DJI's D-Log M to Rec.709 LUT from the product's download page", "大疆官网对应机型的下载页里有 D-Log M 转 Rec.709 的 LUT"),
   p("arri-logc3", "ARRI", "ARRI LogC3 / AWG3 (EI 800)", "ARRI LogC3 / AWG3（EI 800）", "logc3", "awg3"),
   p("arri-logc4", "ARRI", "ARRI LogC4 / AWG4", "ARRI LogC4 / AWG4", "logc4", "awg4"),

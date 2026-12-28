@@ -14,7 +14,7 @@ for speech). Run each line once:
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.15/siftcut-0.1.15.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.16/siftcut-0.1.16.tgz
 ```
 
 Check the tools:
@@ -287,7 +287,7 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
 - A montage is never longer than its footage can fill without showing a shot twice, and what a shot shows is not
   judged: look through the cut. More, with the cameras that mark clips as turned: [the montage's limits](docs/montage.md#limits).
 - Over music whisper sometimes writes a subtitle credit nobody said ("中文字幕:CM 李宗盛"); SiftCut takes those out. When whisper gives the words one by one, a sentence that talks about subtitles ("今天教大家做中文字幕：第一步") loses "中文字幕：" the same way. The words alone do not tell the two apart.
-- Log footage whose files do not say which log it is gets no LUT until you name the format; DJI D-Log M is recognised on the Osmo Pocket 3, Nano, 360 and Action 6, but still needs DJI's LUT: `export` says which clips, once per camera.
+- Log footage whose files do not say which log it is gets no LUT until you name the format. D-Log from the Osmo Pocket 4P is recognised and converted by itself; DJI D-Log M is recognised on the Osmo Pocket 3, Nano, 360 and Action 6, but still needs DJI's LUT: `export` says which clips, once per camera.
 - How long things took, and on what: [measured times](docs/tested.md#speed).
 
 ## Docs
