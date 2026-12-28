@@ -4,7 +4,7 @@ import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { clipShots } from "../director/index.ts";
 import { musicRepeats } from "../director/compile.ts";
-import { BALANCE_FILE, COLOR_PLAN_FILE, detectColor, readBalance, readColorPlan, type ColorPlan } from "../color/index.ts";
+import { BALANCE_FILE, COLOR_PLAN_FILE, detectColor, isBeforeDjiMeta, readBalance, readColorPlan, type ColorPlan } from "../color/index.ts";
 import { noopProgress, type ProgressHandler } from "../events.ts";
 import type { Clip } from "../manifest/schema.ts";
 import { probeMedia } from "../media/probe.ts";
@@ -461,7 +461,7 @@ export async function colorPlanFor(manifestPath: string, workDir: string, used: 
   const path = join(workDir, COLOR_PLAN_FILE);
   if (existsSync(path)) {
     const saved = await readColorPlan(path);
-    if ([...used].every((id) => saved.clips.some((c) => c.clipId === id))) return saved;
+    if ([...used].every((id) => saved.clips.some((c) => c.clipId === id)) && !isBeforeDjiMeta(saved)) return saved;
   }
   return (await detectColor(manifestPath, { tools: o.tools, onProgress: o.onProgress })).plan;
 }

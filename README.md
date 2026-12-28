@@ -14,7 +14,7 @@ for speech). Run each line once:
 
 ```sh
 brew install node ffmpeg whisper-cpp
-npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.13/siftcut-0.1.13.tgz
+npm install -g https://github.com/ouyowu/siftcut/releases/download/v0.1.14/siftcut-0.1.14.tgz
 ```
 
 Check the tools:
@@ -277,7 +277,7 @@ siftcut color apply ~/Footage/tripod-video     # LUTs per camera profile + befor
 `siftcut color balance ~/Footage/tripod-video` brings the shots' exposure and colour close to each other first (towards the film's own
 median, gently; night shots and sunsets are left as they are). Converts S-Log3, V-Log, F-Log, Canon Log 3, N-Log, Apple Log, DJI D-Log, ARRI LogC, HLG and more to normal Rec.709 using the published formulas, with
 an optional creative look. Formats without a published formula (e.g. DJI D-Log M) need the manufacturer's LUT. See
-[`docs/color.md`](docs/color.md).
+[`docs/color.md`](docs/color.md). In one command: `siftcut go ~/Footage/tripod-video --look cinematic` (also with `--music`).
 
 ## Limits
 
@@ -286,7 +286,7 @@ an optional creative look. Formats without a published formula (e.g. DJI D-Log M
 - A montage is never longer than its footage can fill without showing a shot twice, and what a shot shows is not
   judged: look through the cut. More, with the cameras that mark clips as turned: [the montage's limits](docs/montage.md#limits).
 - Over music whisper sometimes writes a subtitle credit nobody said ("中文字幕:CM 李宗盛"); SiftCut takes those out. When whisper gives the words one by one, a sentence that talks about subtitles ("今天教大家做中文字幕：第一步") loses "中文字幕：" the same way. The words alone do not tell the two apart.
-- Log footage whose files do not say which log it is (DJI Pocket 3 files all say Rec.709, even when they look flat) gets no LUT until you name the format: `export` says which clips, once per camera.
+- Log footage whose files do not say which log it is gets no LUT until you name the format; DJI D-Log M is recognised on the Osmo Pocket 3, Nano, 360 and Action 6, but still needs DJI's LUT: `export` says which clips, once per camera.
 - How long things took, and on what: [measured times](docs/tested.md#speed).
 
 ## Docs

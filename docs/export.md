@@ -199,7 +199,7 @@ If there are no fades after import, select all the cuts in Resolve and add very 
 
 ## Colour: the LUTs in DaVinci Resolve
 
-In `preview.mp4`, Log, HLG and HDR10 footage automatically gets a LUT that converts it back to normal. **It only converts; it adds no look**, and it has nothing to do with the look saved in `color.json`. Footage whose Log profile cannot be identified, or that needs a manufacturer's official LUT that is missing, is left as it is, with a warning. Timeline files cannot attach LUTs, so without the next step such clips look washed out or, for HLG, yellowish in Resolve.
+In `preview.mp4`, Log, HLG and HDR10 footage automatically gets a LUT that converts it back to normal. If you chose a look (`siftcut go <folder> --look <id>`, or `siftcut color detect <folder> --look <id>`), it goes on every clip after the conversion; without one it only converts. Footage whose Log profile cannot be identified, or that needs a manufacturer's official LUT that is missing, is left as it is, with a warning. Timeline files cannot attach LUTs, so without the next step such clips look washed out or, for HLG, yellowish in Resolve.
 
 **On a Mac with DaVinci Resolve installed, `export` prepares this for you.** When a clip needs a LUT, it puts the preview's LUTs into Resolve's own LUT folder (`/Library/Application Support/Blackmagic Design/DaVinci Resolve/LUT/SiftCut/<folder>-<id>/`). The import script (see "Open in DaVinci Resolve") puts them on node 1 of every clip that needs one. For a timeline you imported by hand there is a second script: open the timeline, then choose **Workspace → Scripts → SiftCut LUT \<folder\>-\<id\>**; Resolve opens the Color page when it is done.
 

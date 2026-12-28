@@ -6,7 +6,7 @@ export * from "./tools.ts";
 export { run, mapLimit, ExecError } from "./util/exec.ts";
 export type { ExecResult } from "./util/exec.ts";
 
-export const VERSION = "0.1.13";
+export const VERSION = "0.1.14";
 
 export * from "./manifest/schema.ts";
 export { scanFolder, readManifest, manifestDir, DEFAULT_SCAN_SETTINGS } from "./scan.ts";

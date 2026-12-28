@@ -28,6 +28,8 @@ import {
   profileFromMetadata,
   readColorPlan,
   readCube,
+  parseDjiMeta,
+  profileFromDji,
   readSonyMeta,
   rec709ToHdr,
   rec709ToHlgScene,
@@ -254,6 +256,34 @@ function frame(cwd: string, args: string[]): Buffer {
   return execFileSync("ffmpeg", ["-v", "error", ...args, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { cwd });
 }
 const meanDiff = (a: Buffer, b: Buffer) => a.reduce((s, v, i) => s + Math.abs(v - b[i]!), 0) / a.length;
+
+describe("DJI colour mode", () => {
+  /** The first packet of a DJI "djmd" track, cut down to the fields read; `mode` undefined leaves out field 2.4. */
+  const packet = (proto: string, mode?: number[]) => {
+    const msg = (no: number, body: Buffer) => Buffer.concat([Buffer.from([no * 8 + 2, body.length]), body]);
+    const header = msg(1, msg(1, Buffer.concat([msg(1, Buffer.from(proto)), msg(10, Buffer.from("DJI OsmoPocket3"))])));
+    const video = msg(3, Buffer.from([0x08, 0x80, 0x1e, 0x1d, 0x8f, 0xc2, 0xef, 0x41])); // 3840, then 29.97 as a float
+    return Buffer.concat([header, msg(2, mode ? Buffer.concat([video, msg(4, Buffer.from(mode))]) : video)]);
+  };
+  const profile = (b: Buffer) => profileFromDji(parseDjiMeta(b)!)?.profile ?? null;
+
+  it("reads normal, HLG and D-Log M from an Osmo Pocket 3's own data", () => {
+    expect(profile(packet("dvtm_PP-101.proto", []))).toBe("rec709");
+    expect(profile(packet("dvtm_PP-101.proto", [8, 9]))).toBe("hlg");
+    expect(profile(packet("dvtm_PP-101.proto", [8, 19]))).toBe("dji-dlog-m");
+  });
+
+  it("claims nothing for a mode or a camera it does not know, or data that is not whole", () => {
+    expect(profile(packet("dvtm_PP-101.proto", [8, 77]))).toBeNull();
+    expect(profile(packet("dvtm_PP-101.proto"))).toBeNull();
+    expect(profile(packet("dvtm_AVATA2.proto", [8, 2]))).toBeNull();
+    const whole = packet("dvtm_PP-101.proto", [8, 19]);
+    for (let n = 0; n < whole.length; n++) {
+      const m = parseDjiMeta(whole.subarray(0, n));
+      expect(m && profileFromDji(m)).toBeNull();
+    }
+  });
+});
 
 describe("detect and apply on clips", () => {
   let dir: string;

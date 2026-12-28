@@ -1266,18 +1266,27 @@ describe("exportCutPlan on generated footage", () => {
     expect(loud(at, at + 0.15 * 48000)).toBeGreaterThan(600);
   }, 180_000);
 
-  it("converts HLG in the preview without a look, whatever look is saved", async () => {
+  it("converts HLG in the preview, and adds the look only when one is chosen", async () => {
     const hlg = expected.find((e) => e.hdr === "hlg")!;
     const { timeline: t, files } = await exportCutPlan(manifestPath, { formats: [] });
-    const colorPath = join(workDir, "color.json");
-    const color = JSON.parse(readFileSync(colorPath, "utf8")) as { look: string };
-    await writeFile(colorPath, JSON.stringify({ ...color, look: "bleach-bypass" }));
-    const second = await exportCutPlan(manifestPath, { formats: [] });
     const piece = t.pieces.find((p) => manifest.clips.find((c) => c.id === p.media.clipId)!.relPath === hlg.file)!;
     const middle = toNumber(framesToSeconds(piece.offset + piece.duration / 2n, t.fps));
-    for (const file of [files, second.files].map((fs) => fs.find((f) => f.endsWith("preview.mp4"))!)) {
+    // Every export writes the same preview.mp4: measured before the next one.
+    const measure = (fs: string[]) => {
+      const file = fs.find((f) => f.endsWith("preview.mp4"))!;
       const log = execFileSync("sh", ["-c", 'ffmpeg -hide_banner -ss "$1" -i "$0" -frames:v 1 -vf signalstats,metadata=mode=print -f null - 2>&1', file, String(middle)]).toString();
-      expect(Math.abs(Number(/YAVG=([\d.]+)/.exec(log)![1]) - hlg.sdrLuma!)).toBeLessThan(6);
+      return { luma: Number(/YAVG=([\d.]+)/.exec(log)![1]), saturation: Number(/SATAVG=([\d.]+)/.exec(log)![1]) };
+    };
+    const plain = measure(files);
+    expect(Math.abs(plain.luma - hlg.sdrLuma!)).toBeLessThan(6);
+    const colorPath = join(workDir, "color.json");
+    const color = readFileSync(colorPath, "utf8");
+    await writeFile(colorPath, JSON.stringify({ ...JSON.parse(color), look: "bleach-bypass" }));
+    try {
+      // Bleach bypass takes colour out.
+      expect(measure((await exportCutPlan(manifestPath, { formats: [] })).files).saturation).toBeLessThan(plain.saturation * 0.8);
+    } finally {
+      await writeFile(colorPath, color);
     }
   }, 180_000);
 

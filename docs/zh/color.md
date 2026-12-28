@@ -60,7 +60,7 @@ siftcut color profiles --lang zh
 | 尼康 | N-Log | 公式 |
 | 苹果 | Apple Log（iPhone 15 Pro 及以后） | 公式 |
 | 大疆 | D-Log / D-Gamut | 公式 |
-| 大疆 | D-Log M | 需官方 LUT |
+| 大疆 | D-Log M | 部分机型自动认出（见下）；需官方 LUT |
 | ARRI | LogC3（EI 800）、LogC4 | 公式 |
 | RED | Log3G10 / REDWideGamutRGB | 公式 |
 | Blackmagic | Film 第 5 代 | 公式 |
@@ -69,7 +69,7 @@ siftcut color profiles --lang zh
 
 - **公式**：按厂商公开发表的数学公式换算，不依赖任何第三方 LUT。
 - **需官方 LUT**：厂商没有公开公式（比如大疆 D-Log M），请到厂商官网下载官方的 Log 转 Rec.709 LUT，然后用 `--official-lut "dji-dlog-m=下载的文件.cube"` 告诉 SiftCut。SiftCut 先套官方 LUT，再叠你选的风格。
-  大疆的文件即使用 D-Log M 拍，色彩标签也写 Rec.709，SiftCut 从文件里分不出来。某台相机的片段看着像 Log 时，`export` 每台相机提示一次，这些片段按原样显示，直到你说明是哪种，比如 `siftcut color detect <素材文件夹> --camera "DJI OsmoPocket3=dji-dlog-m" --official-lut "dji-dlog-m=<大疆的 LUT>.cube"`。
+  大疆的文件即使用 D-Log M 拍，色彩标签也写 Rec.709，真正的拍摄模式写在大疆自己的数据轨里。Osmo Pocket 3、Osmo Nano、Osmo 360、Osmo Action 6 的普通、HLG、D-Log M 三种模式，SiftCut 直接读出来，不用设置。已用 Pocket 3 和 Nano 按普通模式拍的 323 条素材核对过；D-Log M 的编号来自其他开源项目公开的结果，还没有用自己的 D-Log M 素材验证。其他机型，某台相机的片段看着像 Log 时，`export` 每台相机提示一次，这些片段按原样显示，直到你说明是哪种，比如 `siftcut color detect <素材文件夹> --camera "DJI Mini4Pro=dji-dlog-m" --official-lut "dji-dlog-m=<大疆的 LUT>.cube"`。
 
 ## 风格
 
@@ -166,4 +166,4 @@ npx tsx scripts/hdr-compare.ts --out <目录> --frame 名字=<素材>@<秒>
 
 - 不重新编码原片，只生成 LUT 和预览图。
 - 除了上面的 `siftcut color balance`（把每个镜头的曝光和白平衡往全片的中位数靠一部分），不做别的自动调色。
-- FCPXML 没法把 LUT 挂到达芬奇的素材上。在 Mac 上，`siftcut export` 会往达芬奇的脚本菜单里放一个脚本，点一下就套上还原用的 LUT（不带风格），见 [export.md](export.md)。带风格的 LUT 还是要手动套。
+- FCPXML 没法把 LUT 挂到达芬奇的素材上。在 Mac 上，`siftcut export` 会往达芬奇的脚本菜单里放一个脚本，点一下就套上和预览一样的 LUT，选了风格也包含在内，见 [export.md](export.md)。带风格的这一步还没有在达芬奇里实测。

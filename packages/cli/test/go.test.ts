@@ -108,6 +108,13 @@ describe("siftcut go", () => {
     expect((await readCutPlan(join(workDir, "cut_plan.json"))).segments[0]!.reason).toBe("Edited by hand.");
   }, 180_000);
 
+  it("refuses an unknown --look before any work, naming the ones there are", async () => {
+    const run = await go(join(dir, "not-there"), "", ["--look", "nope"]);
+    expect(run.code).not.toBe(0);
+    expect(run.out).toMatch(/Unknown look "nope"\. Available looks: none, /);
+    expect(run.out).not.toContain("[1/");
+  });
+
   it("with --music, makes a montage and exports it", async () => {
     const footage = join(dir, "trip");
     await mkdir(footage);
@@ -124,7 +131,7 @@ describe("siftcut go", () => {
     const song = join(dir, "song.m4a");
     execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc='0.9*sin(2*PI*(50+120*exp(-25*mod(t,0.5)))*t)*exp(-12*mod(t,0.5))':s=44100:d=65", "-ac", "1", "-c:a", "aac", song]);
 
-    const run = await go(footage, "", ["--music", song, "--length", "8"]);
+    const run = await go(footage, "", ["--music", song, "--length", "8", "--look", "cinematic"]);
     expect(run.code, run.out).toBe(0);
     for (const n of [1, 2, 3, 4, 5, 6]) expect(run.out).toContain(`[${n}/6]`);
     expect(run.out).not.toContain("Edit brief");
@@ -134,7 +141,7 @@ describe("siftcut go", () => {
     expect(plan.kind).toBe("montage");
     expect(plan.totalDurationSec).toBeGreaterThan(7);
     expect(plan.totalDurationSec).toBeLessThanOrEqual(8.001);
-    expect(existsSync(join(workDir, "color.json"))).toBe(true);
+    expect(JSON.parse(await readFile(join(workDir, "color.json"), "utf8")).look).toBe("cinematic");
     const exported = await readdir(join(workDir, "export"));
     for (const f of ["timeline.fcpxml", "timeline.otio", "timeline.xml", "preview.mp4"]) expect(exported).toContain(f);
     expect(existsSync(join(footage, ".siftcut"))).toBe(false);

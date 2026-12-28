@@ -3,6 +3,19 @@
 What changed in each tagged build. The release pages on GitHub carry the same notes and the install package:
 https://github.com/ouyowu/siftcut/releases
 
+## 0.1.14 (2026-12-28)
+
+- **DJI colour mode, read from the file:** Osmo Pocket 3, Nano, 360 and Action 6 write how a clip was shot into their own
+  data track. SiftCut now reads it: normal, HLG or D-Log M, nothing to set. Flat scenes shot in normal colour are no
+  longer taken for log: of 323 such clips from a Pocket 3 and a Nano, 230 were left as "unknown" before, none now.
+  Projects made before are detected again by themselves. D-Log M still needs DJI's LUT to be converted.
+- **`go --look <id>`:** a colour look on the whole cut in one command, with or without `--music`. It is in the preview, on
+  the review page and in the LUTs for DaVinci Resolve; `color-balance.ccc` / `.edl` hold the balance alone.
+  A look saved earlier with `color detect --look` now shows there too; `--look none` takes it off.
+
+Not tried: a D-Log M clip of our own (the number that means D-Log M comes from other projects' published findings), and
+a cut with a look inside DaVinci Resolve.
+
 ## 0.1.13 (2026-12-28)
 
 - **Chinese subtitles:** when whisper writes a long stretch of Mandarin without punctuation, a line no longer ends with

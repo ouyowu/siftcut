@@ -101,6 +101,7 @@ program
   .option("--length <seconds>", "with --music: how long (default: all the songs, one after another)")
   .option("--aspect <ratio>", "with --music: 16:9 | 9:16 | 1:1")
   .option("--like <film>", "with --music: a finished film whose shot lengths the montage takes")
+  .option("--look <id>", "a colour look on every clip, after the conversion to normal colour (`siftcut color looks` lists them)")
   .option("--preset <id>", "the edit preset for the brief, when it is not asked (not in a terminal); a preset with required fields needs `siftcut brief <folder> --preset <id> --set <field>=<value> --yes` first")
   .option("--lang <code>", "language of the questions and messages: en | zh", "en")
   .description("the whole first pass in one command: scan, brief (asked once), transcribe, rough cut, then the review page; with --music, a montage")

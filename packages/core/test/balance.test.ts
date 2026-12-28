@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { balanceColor, balanceShots, shotStats } from "../src/color/balance.ts";
 import { detectColor } from "../src/color/detect.ts";
-import { buildLut, sampleLut } from "../src/color/lut.ts";
+import { buildLut, formatCube, sampleLut } from "../src/color/lut.ts";
 import { lutWriter, type PreviewWarning } from "../src/export/preview.ts";
 import { exportCutPlan } from "../src/export/index.ts";
 import { PACING_TABLE } from "../src/presets/index.ts";
@@ -113,6 +113,12 @@ describe("siftcut color balance", () => {
     await mkdir(tmpDir); // the preview makes it before writing LUTs
     const name = await lutWriter({ color: { clips: [], cameraRules: {}, clipRules: {}, officialLuts: {}, look: "none" } as never, tmpDir, workDir, balance }, [])(dark.clipId);
     expect(name).toMatch(/_balanced\.cube$/);
+    // With a look: another file, the look on top of the balance; also for a clip without a balance or a colour record.
+    const cinematic = lutWriter({ color: { clips: [], cameraRules: {}, clipRules: {}, officialLuts: {}, look: "cinematic" } as never, tmpDir, workDir, balance }, []);
+    expect(await cinematic(dark.clipId)).toBe(`${dark.clipId}_balanced_cinematic.cube`);
+    const cube = (f: string) => readFile(join(tmpDir, f), "utf8");
+    expect(await cube(`${dark.clipId}_balanced_cinematic.cube`)).toBe(formatCube(buildLut({ profileId: "rec709", lookId: "cinematic", range: "legal", size: 33, balance: dark.gains })));
+    expect(await cinematic("not-listed")).toBe("rec709_legal_cinematic.cube");
   }, 180_000);
 
   it("exports the balance as ASC CDL: a .ccc per clip and an EDL of the cut with ASC_SOP, slope = gain^(1/2.4)", async () => {
@@ -152,6 +158,16 @@ describe("siftcut color balance", () => {
     expect(edl).toContain(`*ASC_SOP (${slope(over)})(0.000000 0.000000 0.000000)(1.000000 1.000000 1.000000)`);
     expect(edl).toContain("* FROM CLIP NAME: clip13_overexposed.mp4");
   }, 180_000);
+
+  it("puts no look on log it cannot convert", async () => {
+    const clip = { clipId: "a", relPath: "a.MP4", camera: "DJI OsmoPocket3", range: "legal", looksLog: true, evidence: [] };
+    const warnings: PreviewWarning[] = [];
+    for (const profile of [null, "dji-dlog-m"]) {
+      const color = { clips: [{ ...clip, profile }], cameraRules: {}, clipRules: {}, officialLuts: {}, look: "cinematic" };
+      expect(await lutWriter({ color: color as never, tmpDir: "/nonexistent", workDir: "/nonexistent" }, warnings)("a")).toBeNull();
+    }
+    expect(warnings[1]!.message).toContain('--official-lut "dji-dlog-m=');
+  });
 
   it("names clips that look like log in no known format once per camera, with the command that tells SiftCut", async () => {
     const clip = (clipId: string, camera: string | null) =>

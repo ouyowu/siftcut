@@ -13,7 +13,7 @@ import type { Timeline } from "./timeline.ts";
 /**
  * What DaVinci Resolve does not take from a timeline file (LUTs, and in FCPXML the markers) a script in its Scripts menu
  * can put on, in the free version too (21.2.1). Such a script reads no files and finds only LUTs in Resolve's own LUT
- * folder. So an export writes into Resolve's folders: the LUTs of the preview (conversion and balance, no look), and two
+ * folder. So an export writes into Resolve's folders: the LUTs of the preview (conversion, balance and the look chosen, if any), and two
  * scripts that carry their data themselves: one makes a project of the export, one puts the LUTs on an open timeline.
  */
 export interface ResolveFolders {
@@ -109,7 +109,7 @@ export function lutsLua(folder: string, clips: readonly { path: string; lut: str
     known.set(path, lut);
     if (byName.get(basename(path))!.size === 1) known.set(basename(path), lut);
   }
-  return `-- The LUTs that turn log and HDR clips into normal colour, as in preview.mp4. They are in Resolve's LUT folder.
+  return `-- The LUTs that turn log and HDR clips into normal colour, with the balance and the look, as in preview.mp4. They are in Resolve's LUT folder.
 local folder = ${lua(folder)}
 local luts = {
 ${[...known].map(([key, lut]) => `  [${lua(key)}] = ${lua(lut)},\n`).join("")}}

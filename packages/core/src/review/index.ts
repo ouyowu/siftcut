@@ -74,7 +74,8 @@ export async function makeReviewCopies(manifestPath: string, o: ReviewCopiesOpti
       // Compared before the clip is probed: 74 copies already made took 10–17 s of ffprobe (REPORT-REVIEW-BROWSER).
       rejectLinkedOutput(out);
       const source = mediaPath(clip, workDir);
-      const fresh = existsSync(out) && existsSync(source) && (await stat(out)).mtimeMs >= (await stat(source)).mtimeMs;
+      const colorFile = join(workDir, "color.json");
+      const fresh = existsSync(out) && existsSync(source) && (await stat(out)).mtimeMs >= Math.max((await stat(source)).mtimeMs, existsSync(colorFile) ? (await stat(colorFile)).mtimeMs : 0);
       if (!fresh) {
         const m = await exportMedia(clip, workDir, tools);
         const short = Math.min(SHORT_SIDE, m.width, m.height) & ~1;

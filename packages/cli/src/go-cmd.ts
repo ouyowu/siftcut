@@ -16,7 +16,11 @@ import { tagCommand } from "./tag-cmd.ts";
  * Runs the same steps as the separate commands, reuses what is already done, asks only for the brief (once), never
  * replaces an existing cut_plan.json (it may hold the user's or the AI director's edits), and ends on the review page.
  */
-export async function goCommand(dir: string, opts: { port: string; open: boolean; model?: string; language?: string; music?: string[]; length?: string; aspect?: string; like?: string; lang?: string; preset?: string }): Promise<number | void> {
+export async function goCommand(dir: string, opts: { port: string; open: boolean; model?: string; language?: string; music?: string[]; length?: string; aspect?: string; like?: string; look?: string; lang?: string; preset?: string }): Promise<number | void> {
+  if (opts.look && !color.LOOKS.some((x) => x.id === opts.look)) {
+    const ids = color.LOOKS.map((x) => x.id).join(", ");
+    throw new Error(opts.lang === "zh" ? `无效的风格“${opts.look}”。可用风格：${ids}` : `Unknown look "${opts.look}". Available looks: ${ids}`);
+  }
   if (opts.music?.length) return goMontage(dir, { ...opts, music: opts.music });
   const zh = opts.lang === "zh";
   const step = (n: number, en: string, cn: string) => console.log(`\n[${n}/5] ${zh ? cn : en}`);
@@ -27,6 +31,7 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
   await scanCommand(dir, { fixVfr: true, lang: opts.lang });
   const manifest = resolveManifestPath(dir);
   const workDir = manifestDir(manifest);
+  if (opts.look) await colorDetectCommand(manifest, { look: opts.look, camera: [], clip: [], officialLut: [], lang: opts.lang, next: false });
 
   step(2, "Edit brief", "剪辑简报");
   if (existsSync(join(workDir, EDIT_BRIEF_FILE))) {
@@ -69,7 +74,7 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
  * read the songs' beats, cut the best shots to them (an existing cut_plan.json is kept), even out exposure and colour,
  * and write the timelines and the preview. No brief, no transcription and no review page: the page goes line by line.
  */
-async function goMontage(dir: string, opts: { music: string[]; length?: string; aspect?: string; like?: string; lang?: string }) {
+async function goMontage(dir: string, opts: { music: string[]; length?: string; aspect?: string; like?: string; look?: string; lang?: string }) {
   const zh = opts.lang === "zh";
   const step = (n: number, en: string, cn: string) => console.log(`\n[${n}/6] ${zh ? cn : en}`);
 
@@ -104,8 +109,10 @@ async function goMontage(dir: string, opts: { music: string[]; length?: string; 
   }
 
   step(5, "Colour: each clip's camera profile, then exposure and colour evened out", "调色：识别每条素材的色彩配置，再统一曝光和颜色");
-  if (existsSync(join(workDir, color.COLOR_PLAN_FILE))) console.log(zh ? "  沿用已有 color.json。" : "  Using the color.json from before.");
-  else await colorDetectCommand(manifest, { camera: [], clip: [], officialLut: [], lang: opts.lang, next: false });
+  const colorFile = join(workDir, color.COLOR_PLAN_FILE);
+  const savedColor = existsSync(colorFile) ? await color.readColorPlan(colorFile) : null;
+  if (savedColor && !color.isBeforeDjiMeta(savedColor) && (!opts.look || opts.look === savedColor.look)) console.log(zh ? "  沿用已有 color.json。" : "  Using the color.json from before.");
+  else await colorDetectCommand(manifest, { look: opts.look, camera: [], clip: [], officialLut: [], lang: opts.lang, next: false });
   await colorBalanceCommand(manifest, { lang: opts.lang });
 
   step(6, "Timelines for Resolve / Premiere / Final Cut, and a preview", "导出达芬奇 / Premiere / Final Cut 时间线和预览");

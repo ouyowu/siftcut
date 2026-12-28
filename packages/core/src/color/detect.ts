@@ -7,6 +7,7 @@ import type { Clip, Manifest } from "../manifest/schema.ts";
 import { manifestDir, readManifest } from "../scan.ts";
 import { resolveToolPaths, type ToolPaths } from "../tools.ts";
 import { mapLimit, run } from "../util/exec.ts";
+import { DJI_EVIDENCE, profileFromDji, readDjiMeta } from "./dji.ts";
 import { getLook } from "./looks.ts";
 import { getProfile } from "./profiles.ts";
 import { ColorPlanSchema, type ColorClip, type ColorPlan } from "./schema.ts";
@@ -150,6 +151,10 @@ export async function readColorPlan(path: string): Promise<ColorPlan> {
   return ColorPlanSchema.parse(JSON.parse(await readFile(path, "utf8")));
 }
 
+/** A plan from before SiftCut read DJI's own metadata, with DJI clips it could not tell: worth detecting again. */
+export const isBeforeDjiMeta = (plan: ColorPlan): boolean =>
+  plan.clips.some((c) => !c.profile && /dji/i.test(c.camera ?? "") && !c.evidence.some((e) => e.startsWith(DJI_EVIDENCE)));
+
 /** Detect each candidate clip's colour profile and write color.json (rules from a previous run are kept). */
 export async function detectColor(manifestPath: string, o: DetectOptions = {}): Promise<{ plan: ColorPlan; path: string }> {
   const emit = o.onProgress ?? noopProgress;
@@ -172,7 +177,8 @@ export async function detectColor(manifestPath: string, o: DetectOptions = {}): 
     const sony = await readSonyMeta(clip.file).catch(() => null);
     const flat = await measureFlatness(clip, tools);
     emit({ type: "progress", stage: "color", done: ++done, total: clips.length, item: clip.relPath });
-    return { clip, stream, camera: sony?.model ?? stream.camera, meta: profileFromMetadata(stream, sony), flat };
+    const dji = /dji/i.test(stream.camera ?? "") ? await readDjiMeta(clip.file, tools).catch(() => null) : null;
+    return { clip, stream, camera: sony?.model ?? stream.camera, meta: profileFromMetadata(stream, sony) ?? (dji && profileFromDji(dji)), flat };
   });
   // Only clips whose file does not name its profile say what the camera was set to.
   const byCamera = new Map<string, boolean[]>();
@@ -181,7 +187,8 @@ export async function detectColor(manifestPath: string, o: DetectOptions = {}): 
   const results = measured.map(({ clip, stream, camera, meta, flat }): ColorClip => {
     const flatLook = flat ? looksLikeLog(flat) : null;
     const flatScene = flatLook === true && !meta && camera !== null && !cameraLooksLog(byCamera.get(camera)!);
-    const looksLog = flatScene ? false : flatLook;
+    // A flat picture does not outweigh a file that says it was not shot in log.
+    const looksLog = flatScene || (flatLook && meta?.profile === "rec709") ? false : flatLook;
     const evidence: string[] = [];
     if (flat) evidence.push(`picture: shadows ${flat.lowLuma}, highlights ${flat.highLuma}, saturation ${flat.saturation.toFixed(1)}, darkest ${flat.darkest}, strongest colour ${flat.maxSaturation.toFixed(1)} (8-bit)${looksLog ? " — flat, looks like log" : ""}`);
     if (flatScene) evidence.push("flat, but most clips from this camera are not: taken as a flat scene, not log");
@@ -197,6 +204,7 @@ export async function detectColor(manifestPath: string, o: DetectOptions = {}): 
     else if (camRule) [profile, source, confidence] = [camRule, "camera-rule", 0.9];
     else if (looksLog === false) [profile, source, confidence] = ["rec709", "default", 0.6];
     if (meta) evidence.unshift(meta.evidence);
+    else if (/dji/i.test(camera ?? "")) evidence.unshift(`${DJI_EVIDENCE}: does not name the colour mode`);
     if (camRule && source === "camera-rule") evidence.unshift(`rule for camera ${camera}`);
     if (!profile && looksLog) evidence.push("looks like log but the file does not say which: set a rule for this camera");
 
@@ -215,7 +223,7 @@ export async function detectColor(manifestPath: string, o: DetectOptions = {}): 
     };
   });
 
-  const plan = ColorPlanSchema.parse({
+  let plan = ColorPlanSchema.parse({
     schema: "siftcut.color",
     version: 1,
     createdAt: o.createdAt ?? new Date().toISOString(),
@@ -225,7 +233,9 @@ export async function detectColor(manifestPath: string, o: DetectOptions = {}): 
     officialLuts,
     clips: results,
   });
-  await writeFile(out, `${JSON.stringify(plan, null, 2)}\n`);
+  // Left alone when nothing changed: the review copies are made again when this file is newer than they are.
+  if (prev && !o.createdAt && JSON.stringify({ ...prev, createdAt: "" }) === JSON.stringify({ ...plan, createdAt: "" })) plan = prev;
+  else await writeFile(out, `${JSON.stringify(plan, null, 2)}\n`);
   emit({ type: "stage", stage: "done", message: out });
   return { plan, path: out };
 }

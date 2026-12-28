@@ -87,7 +87,7 @@ written into `preview.mp4` and the FCPXML; the Premiere XML and the OTIO only sa
 ## 5. Colour and export
 
 `go --music` then finds each clip's camera profile (unless a `color.json` is there), balances the shots' colour and
-exports. On their own: `siftcut color detect`, then `siftcut color balance`, which stops without the `color.json`
+exports. Add `--look <id>` to put a colour look on every clip (`siftcut color looks` lists them). On their own: `siftcut color detect`, then `siftcut color balance`, which stops without the `color.json`
 that `detect` writes ([colour](color.md)); then `siftcut export` ([export](export.md)).
 
 ## A whole trip, several films

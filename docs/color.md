@@ -60,7 +60,7 @@ siftcut color profiles
 | Nikon | N-Log | Formula |
 | Apple | Apple Log (iPhone 15 Pro and later) | Formula |
 | DJI | D-Log / D-Gamut | Formula |
-| DJI | D-Log M | Needs official LUT |
+| DJI | D-Log M | Recognised by itself on some cameras (below); needs official LUT |
 | ARRI | LogC3 (EI 800), LogC4 | Formula |
 | RED | Log3G10 / REDWideGamutRGB | Formula |
 | Blackmagic | Film Gen 5 | Formula |
@@ -69,7 +69,7 @@ siftcut color profiles
 
 - **Formula**: converted with the maths the manufacturer has published. No third-party LUT is involved.
 - **Needs official LUT**: the manufacturer has not published a formula (for example DJI D-Log M). Download the official log-to-Rec.709 LUT from the manufacturer's website, then tell SiftCut where it is with `--official-lut "dji-dlog-m=downloaded-file.cube"`. SiftCut applies the official LUT first, then your chosen look.
-  DJI files say Rec.709 in their colour tags even when shot in D-Log M, so SiftCut cannot tell from the file. When a camera's clips look like log, `export` warns once per camera and leaves them as recorded until you say which format it is, e.g. `siftcut color detect <folder> --camera "DJI OsmoPocket3=dji-dlog-m" --official-lut "dji-dlog-m=<DJI's LUT>.cube"`.
+  DJI files say Rec.709 in their colour tags even when shot in D-Log M; the colour mode is in DJI's own data track. SiftCut reads it for the Osmo Pocket 3, Osmo Nano, Osmo 360 and Osmo Action 6: normal, HLG or D-Log M, with nothing to set. Checked on 323 clips shot in normal colour with a Pocket 3 and a Nano; D-Log M's number comes from other projects' published findings and has not been checked on a D-Log M clip of our own. For other cameras, when a camera's clips look like log, `export` warns once per camera and leaves them as recorded until you say which format it is, e.g. `siftcut color detect <folder> --camera "DJI Mini4Pro=dji-dlog-m" --official-lut "dji-dlog-m=<DJI's LUT>.cube"`.
 
 ## Looks
 
@@ -166,4 +166,4 @@ npx tsx scripts/hdr-compare.ts --out <dir> --frame name=<clip>@<seconds>
 
 - It doesn't re-encode your original files. It only makes LUTs and preview images.
 - No automatic grading beyond `siftcut color balance` (above), which moves each shot's exposure and white balance part of the way towards the film's own median.
-- FCPXML can't attach a LUT to a clip in DaVinci Resolve. On a Mac, `siftcut export` adds a script to Resolve's Scripts menu that puts the conversion LUTs on (no look); see [export.md](export.md). LUTs with a look are still applied by hand.
+- FCPXML can't attach a LUT to a clip in DaVinci Resolve. On a Mac, `siftcut export` adds a script to Resolve's Scripts menu that puts the same LUTs on as in the preview, the look included; see [export.md](export.md). The look on such clips has not been tried in Resolve itself yet.

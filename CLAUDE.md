@@ -199,7 +199,7 @@ reference data in `scripts/reference/` (dev only), committed to `packages/core/t
 - `core/src/color/` — one-click color (see `docs/color.md`): published log curves (`curves.ts`) and gamut primaries
   (`gamuts.ts`) → scene-linear Rec.709 → filmic display transform (`display.ts`, 18% grey → 0.42) → creative look
   (`looks.ts`), baked into `.cube` LUTs (`lut.ts`). `detect.ts` picks each clip's profile (clip rule > metadata incl.
-  Sony XML > camera rule > "looks flat" hint: darkest spot ≥ 23 as no published log curve goes below 23.7, no strong colour, more than half of the camera's clips; 2026-12-25, 383 → 0 of 424 ordinary clips) into `color.json`; `apply.ts` writes `color/luts/*.cube` + before|after
+  Sony XML and DJI's `djmd` track (`dji.ts`, only layouts known to hold the colour mode) > camera rule > "looks flat" hint: darkest spot ≥ 23 as no published log curve goes below 23.7, no strong colour, more than half of the camera's clips; 2026-12-25, 383 → 0 of 424 ordinary clips) into `color.json`; `apply.ts` writes `color/luts/*.cube` + before|after
   previews. HLG / PQ never use `display.ts`: `hdr.ts` converts `hlg` (camera originals, the detected default) by BT.2408
   scene light and `hlg-graded` / `pq` by BT.2446-1 Method A. Rename the `HdrMethod` when its maths changes, so `scan`
   re-measures those clips. Never re-encodes originals. Profiles without a published formula (D-Log M, S-Log2, …) need the

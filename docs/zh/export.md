@@ -199,7 +199,7 @@ AI 导演选的空镜（`cut_plan.cutaways`）放在**第二条视频轨**上，
 
 ## 调色：达芬奇里的 LUT
 
-`preview.mp4` 里的 Log、HLG 和 HDR10 素材会自动套上还原用的 LUT，**只做还原，不加风格**，和 `color.json` 里保存的风格无关。认不出是哪种 Log，或者缺少厂商官方 LUT 的素材，会保持原样并给出提醒。时间线文件带不了 LUT，所以少了下面这一步，这些片段在达芬奇里会发灰，HLG 会偏黄。
+`preview.mp4` 里的 Log、HLG 和 HDR10 素材会自动套上还原用的 LUT。选了风格（`siftcut go <素材文件夹> --look <id>` 或 `siftcut color detect <素材文件夹> --look <id>`），每条素材还原后再加上它；没选就只做还原。认不出是哪种 Log，或者缺少厂商官方 LUT 的素材，会保持原样并给出提醒。时间线文件带不了 LUT，所以少了下面这一步，这些片段在达芬奇里会发灰，HLG 会偏黄。
 
 **Mac 上装了达芬奇的话，`export` 会替你准备好。** 有片段需要 LUT 时，它把预览用的 LUT 放进达芬奇自己的 LUT 文件夹（`/Library/Application Support/Blackmagic Design/DaVinci Resolve/LUT/SiftCut/<文件夹名>-<编号>/`）。一键导入的脚本（见“在达芬奇里打开”）会把它们套在每个需要的片段的 1 号节点上。手动导入的时间线另有一个脚本：打开时间线，点 **Workspace → Scripts → SiftCut LUT \<文件夹名\>-\<编号\>**，套好后达芬奇跳到调色页。
 

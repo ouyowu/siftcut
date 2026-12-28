@@ -91,32 +91,35 @@ export function lutWriter(o: Pick<RenderPreviewOptions, "color" | "tmpDir" | "wo
   };
   return (clipId: string): Promise<string | null> => {
     const gains = o.balance?.clips.find((x) => x.clipId === clipId)?.gains;
-    const c = o.color.clips.find((x) => x.clipId === clipId) ?? (gains ? ({ clipId, profile: "rec709", range: "legal" } as ColorClip) : undefined);
+    const look = o.color.look ?? "none";
+    const c = o.color.clips.find((x) => x.clipId === clipId) ?? ((gains || look !== "none") ? ({ clipId, profile: "rec709", range: "legal" } as ColorClip) : undefined);
     if (!c) return Promise.resolve(null);
     if (!c.profile) return Promise.resolve(c.looksLog ? looksLog(c) : null);
-    const key = gains ? `${clipId.replace(/[^\w.-]/g, "_")}_balanced` : `${c.profile}_${c.range}`;
+    const base = gains ? `${clipId.replace(/[^\w.-]/g, "_")}_balanced` : `${c.profile}_${c.range}`;
+    const key = look === "none" ? base : `${base}_${look}`;
     if (!written.has(key)) written.set(key, write(c, key, gains));
     return written.get(key)!;
   };
   async function write(c: ColorClip, key: string, balance?: readonly [number, number, number]): Promise<string | null> {
+    const look = o.color.look ?? "none";
     const warn = (why: string) => {
       warnings.push({ code: "no_lut", message: `${c.relPath}${why} The preview shows such clips as recorded.` });
       return null;
     };
     const profile = getProfile(c.profile!);
-    if (profile.support === "none" && !balance) return null;
+    if (profile.support === "none" && !balance && look === "none") return null;
     const path = o.color.officialLuts[profile.id];
-    if (profile.support === "official-lut" && !path) return warn(` needs the manufacturer's LUT for ${profile.name.en}.`);
+    if (profile.support === "official-lut" && !path) return warn(` needs the manufacturer's LUT for ${profile.name.en}: \`siftcut color detect <folder> --official-lut "${profile.id}=<the .cube file>"\`.`);
     const officialLut = path && profile.support === "official-lut" ? await readCube(isAbsolute(path) ? path : resolve(o.workDir, path)) : undefined;
     const name = `${key}.cube`;
     rejectLinkedOutput(join(o.tmpDir, name));
-    await writeCube(join(o.tmpDir, name), buildLut({ profileId: profile.id, lookId: "none", range: c.range, size: balance ? 33 : (o.size ?? 33), officialLut, balance }));
+    await writeCube(join(o.tmpDir, name), buildLut({ profileId: profile.id, lookId: look, range: c.range, size: balance ? 33 : (o.size ?? 33), officialLut, balance }));
     return name;
   }
 }
 
 /**
- * The camera's files say nothing about a log format (DJI's say Rec.709 even in D-Log M), so SiftCut does not guess:
+ * The file does not name its log format (of DJI's cameras, only some layouts of their metadata are known), so SiftCut does not guess:
  * it names the clips and the command that tells it.
  */
 export function unknownLogMessage(camera: string | null, clips: readonly string[]): string {

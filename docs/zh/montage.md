@@ -52,7 +52,7 @@ siftcut montage ~/Footage/trip --length 60 --aspect 9:16   # 在 tag 和 music �
 
 ## 5. 色彩和导出
 
-`go --music` 接下来会识别每条素材的色彩配置（已有 `color.json` 就沿用）、统一各镜头的色彩，然后导出。单独运行：先 `siftcut color detect`，再 `siftcut color balance`（没有 `detect` 写出的 `color.json` 它会停下并提示）（[调色](color.md)）；然后 `siftcut export`（[导出](export.md)）。
+`go --music` 接下来会识别每条素材的色彩配置（已有 `color.json` 就沿用）、统一各镜头的色彩，然后导出。加 `--look <id>` 就给每个镜头套上一种风格（`siftcut color looks --lang zh` 列出全部）。单独运行：先 `siftcut color detect`，再 `siftcut color balance`（没有 `detect` 写出的 `color.json` 它会停下并提示）（[调色](color.md)）；然后 `siftcut export`（[导出](export.md)）。
 
 ## 一整趟旅行，剪成几条片子
 
