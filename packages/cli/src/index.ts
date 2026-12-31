@@ -55,21 +55,29 @@ program
 program
   .command("doctor")
   .description("check that ffmpeg, ffprobe and whisper.cpp are available")
-  .action(async () => {
+  .option("--lang <code>", "en | zh", "en")
+  .action(async (opts: { lang?: string }) => {
+    const zh = opts.lang === "zh";
+    const lacking = zh ? "缺少   " : "MISSING";
     const statuses = await checkTools(resolveToolPaths());
     for (const s of statuses) {
-      const mark = s.ok ? "ok     " : "MISSING";
+      const mark = s.ok ? "ok     " : lacking;
       console.log(`${mark} ${s.name.padEnd(8)} ${s.ok ? s.version : `${s.path}: ${s.error}`}`);
     }
     const home = siftcutHome();
-    console.log(`\ndata    models: ${defaultModelsDir()}`);
-    console.log(`        analysis: ${home ? `${home}/projects/<folder>-<id>` : "<footage folder>/.siftcut"}${home ? "" : "   (set SIFTCUT_HOME to keep both off the system disk)"}`);
+    if (zh) {
+      console.log(`\n数据    模型：${defaultModelsDir()}`);
+      console.log(`        分析：${home ? `${home}/projects/<文件夹名>-<编号>` : "<素材文件夹>/.siftcut   （设置 SIFTCUT_HOME 可以把两者都放到系统盘以外）"}`);
+    } else {
+      console.log(`\ndata    models: ${defaultModelsDir()}`);
+      console.log(`        analysis: ${home ? `${home}/projects/<folder>-<id>` : "<footage folder>/.siftcut"}${home ? "" : "   (set SIFTCUT_HOME to keep both off the system disk)"}`);
+    }
     let missing = false;
     try {
       checkSiftcutHome();
     } catch (e) {
       missing = true;
-      console.log(`\nMISSING ${(e as Error).message}`);
+      console.log(`\n${lacking} ${(e as Error).message}`);
     }
     const required = statuses.filter((s) => s.name !== "whisper");
     if (missing || required.some((s) => !s.ok)) process.exitCode = 1;

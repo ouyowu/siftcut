@@ -217,6 +217,19 @@ describe("siftcut go", () => {
     expect(missing.stdout).toContain("create the folder first");
     expect(existsSync(join(dir, "unplugged"))).toBe(false);
   });
+
+  it("doctor --lang zh says the same in Chinese, with the same exit codes", () => {
+    const doctor = (more: Record<string, string>) => spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "packages/cli/src/index.ts"), "doctor", "--lang", "zh"], { env: { ...env, ...more }, encoding: "utf8" });
+    const fine = doctor({ SIFTCUT_HOME: join(dir, "home") });
+    expect(fine.status, fine.stderr).toBe(0);
+    expect(fine.stdout).toContain(`模型：`);
+    expect(fine.stdout).toContain(`分析：${join(dir, "home")}/projects/`);
+    expect(doctor({ SIFTCUT_HOME: "" }).stdout).toContain("设置 SIFTCUT_HOME");
+    const missing = doctor({ SIFTCUT_FFMPEG: join(dir, "no-ffmpeg") });
+    expect(missing.status).toBe(1);
+    expect(missing.stdout).toMatch(/^缺少 +ffmpeg/m);
+    expect(missing.stdout).not.toContain("MISSING");
+  });
 });
 
 it("describes the playlist default and current selects preset", () => {
