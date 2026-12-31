@@ -78,11 +78,13 @@ export async function compareWithFinished(manifestPath: string, finishedPath: st
 }
 
 const KINDS = { line: "Lines", shot: "Shots", broll: "B-roll" } as const;
+const KINDS_ZH = { line: "对白", shot: "镜头", broll: "B-roll" } as const;
 
 /** One line per kind: "Shots: 41 of 53 stayed (77 %); 98.2 of 153.1 s". */
-export const retentionLines = (c: Comparison): string[] =>
+export const retentionLines = (c: Comparison, lang: "en" | "zh" = "en"): string[] =>
   (["shot", "line", "broll"] as const).flatMap((k) => {
     const r = c.retention[k];
+    if (r && lang === "zh") return [`${KINDS_ZH[k]}：${r.planned} 段留下 ${r.kept} 段（${Math.round((100 * r.kept) / r.planned)}%）；${r.plannedSec} 秒里留下 ${r.keptSec} 秒`];
     return r ? [`${KINDS[k]}: ${r.kept} of ${r.planned} stayed (${Math.round((100 * r.kept) / r.planned)} %); ${r.keptSec} of ${r.plannedSec} s`] : [];
   });
 

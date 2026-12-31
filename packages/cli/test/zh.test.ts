@@ -1,3 +1,4 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -6,12 +7,20 @@ import { exportCommand } from "../src/export-cmd.ts";
 import { scanCommand } from "../src/scan-cmd.ts";
 
 // What --lang zh prints, without exporting or scanning anything.
-const fake = vi.hoisted(() => ({ exported: null as unknown, scanned: null as unknown }));
+const fake = vi.hoisted(() => ({ exported: null as unknown, scanned: null as unknown, done: null as unknown }));
 vi.mock("@siftcut/core", async (original) => ({
   ...await original<typeof import("@siftcut/core")>(),
   exportCutPlan: async () => fake.exported,
   resolveFolders: () => null,
   scanFolder: async () => fake.scanned,
+  transcribeManifest: async () => fake.done,
+  findTakes: async () => fake.done,
+  createCutPlan: async () => fake.done,
+  preflightCutPlan: async () => fake.done,
+  makeCatalog: async () => fake.done,
+  saveSeries: async () => fake.done,
+  compareWithFinished: async () => fake.done,
+  recordLessons: async () => {},
 }));
 
 const out: string[] = [];
@@ -150,3 +159,83 @@ it("calls a shot taken by accident 误触 everywhere", async () => {
   expect(labelName("accident", "zh")).toBe("误触");
 });
 
+/** Runs a command in Chinese, then in English: both must say something, and only the second in English sentences. */
+const both = async (command: (lang: string) => Promise<unknown>) => {
+  await command("zh");
+  const zh = [...out];
+  out.length = 0;
+  await command("en");
+  expect.soft(zh.filter((l) => ENGLISH.test(l))).toEqual([]);
+  expect.soft(out.join("\n")).not.toMatch(/[\u4e00-\u9fff]/);
+  return zh.join("\n");
+};
+
+it("transcribe: Chinese messages, and that --lang zh is not the language of the speech", async () => {
+  const { transcribeCommand } = await import("../src/transcribe-cmd.ts");
+  const s = { cutIn: 0, cutOut: 1, text: "Hi." };
+  const clips = [{ id: "a", relPath: "a.mp4" }, { id: "b", relPath: "b.mp4" }];
+  fake.done = {
+    manifest: { clips }, transcribed: 2, reused: 1, vocabulary: "Mia", skipped: [{ clip: "c.mp4", reason: "mostly silent (B-roll)" }, { clip: "d.mp4", reason: "rejected" }, { clip: "e.mp4", reason: "no audio" }],
+    transcripts: new Map([["a", { sentences: [{ ...s, ng: true, ngReason: "false_start", retakeOf: "s2" }, { ...s, ng: false }], unheard: [{}], discarded: null }], ["b", { sentences: [], unheard: [], discarded: { reason: "r", sentences: [] } }]]),
+  };
+  const zh = await both((lang) => transcribeCommand("m", { language: "en", lang }));
+  expect.soft(zh).toMatch(/按英语转写.*-l zh/);
+  expect.soft(zh).toMatch(/2 句，其中 NG 1 句[\s\S]*NG:没说完 → s2[\s\S]*已弃用[\s\S]*1 句未采用[\s\S]*c\.mp4：大部分静音[\s\S]*d\.mp4：未入选[\s\S]*e\.mp4：无音轨[\s\S]*新转写 2 条素材，复用 1 条/);
+  out.length = 0;
+  await transcribeCommand("m", { language: "zh", lang: "zh" });
+  expect(out.join("\n")).not.toContain("按英语转写");
+});
+
+it("takes: Chinese messages", async () => {
+  const { takesCommand } = await import("../src/takes-cmd.ts");
+  const take = (rank: number) => ({ rank, total: 0.9, clipId: "a", sentenceId: "s1", start: 0, end: 1, reason: "r", scores: { completeness: 1, fluency: 1, audio: 1, picture: null } });
+  const group = (reviewReason: string | null) => ({ id: "t1", line: "Hi.", review: !!reviewReason, reviewReason, best: take(1), alternatives: [take(2)] });
+  fake.done = { sentences: 9, takesPath: "/w/takes.json", takes: { groups: [group("close"), group("no_complete_take"), group(null)] } };
+  expect.soft(await both((lang) => takesCommand("m", { lang }))).toMatch(/分数太接近[\s\S]*完整 1\.00[\s\S]*没有一遍是完整的[\s\S]*9 句里有 3 句说了不止一遍，2 句待核对/);
+  out.length = 0;
+  fake.done = { sentences: 0 };
+  expect(await both((lang) => takesCommand("m", { lang }))).toContain("siftcut transcribe");
+});
+
+it("plan and plan --check: Chinese messages, the same exit code", async () => {
+  const { planCommand } = await import("../src/plan-cmd.ts");
+  const pause = (at: number, keptSec: number) => ({ clipId: "a", start: at, end: at + 2, keptSec });
+  const segment = { sentenceIds: [], alternatives: [{}], review: true, start: 0, end: 5, clipId: "a", confidence: 1, reason: "r" };
+  const plan = { segments: [segment], dropped: [{ clipId: "b", sentenceIds: [], reason: "r" }], params: { maxPauseSec: 1 }, pauses: [pause(1, 2), pause(5, 1), pause(9, 1)], keepPauses: [{ clipId: "a", time: 6 }], totalDurationSec: 5 };
+  fake.done = { plan, planPath: "/w/cut_plan.json", backupPath: "/w/old.json", warnings: [{ code: "x", message: "m" }] };
+  const zh = await both((lang) => planCommand("m", { keepPause: [], lang }));
+  expect.soft(zh).toMatch(/整条素材  （另有 1 遍可选）/);
+  expect.soft(zh).toMatch(/未采用：[\s\S]*超过 1 秒的停顿[\s\S]*：保留[\s\S]*缩短到 1 秒，按你的标记[\s\S]*--force --keep-pause a@10\.0[\s\S]*警告 \[x\][\s\S]*1 段待核对[\s\S]*备份在/);
+  await expect(planCommand("m", { keepPause: ["bad"], lang: "zh" })).rejects.toThrow(/写法/);
+  await expect(planCommand("m", { keepPause: [], sort: "x", lang: "zh" })).rejects.toThrow(/只能是/);
+  out.length = 0;
+  fake.done = { report: exported("draft").preflight, checked: { plan } };
+  expect.soft(await planCommand("m", { keepPause: [], check: true, lang: "zh" })).toBe(2);
+  expect(out.join("\n")).toMatch(/预检：草稿（退出码 2）[\s\S]*1 段，5\.0 秒/);
+});
+
+it("check: a plan that cannot be exported, in Chinese", async () => {
+  const { checkCommand } = await import("../src/export-cmd.ts");
+  fake.done = { writable: false, report: { status: "invalid", exitCode: 1, plan: "cut_plan.json", invalid: [{ at: "x", message: "m", code: "c" }], gaps: [], checked: { segments: 0, clips: 0 } } };
+  expect.soft(await checkCommand("m", { lang: "zh" })).toBe(1);
+  expect(out.join("\n")).toMatch(/预检：无效（退出码 1），cut_plan\.json 里有 1 个问题/);
+});
+
+it("catalog and series: Chinese messages", async () => {
+  const { catalogCommand, seriesCommand } = await import("../src/series-cmd.ts");
+  const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+  fake.done = { path: "/w/catalog.json", catalog: { sheets: ["1"], clips: [{ id: "a", recordedAt: null, sheet: 1, tile: 2, durationSec: 60, copyOf: "b", opening: "" }] } };
+  expect.soft(await both((lang) => catalogCommand(tmpdir(), { lang }))).toMatch(/无拍摄时间.*b 的副本[\s\S]*1 条素材，共 1 分钟，1 张[\s\S]*下一步/);
+  stderr.mockRestore();
+  out.length = 0;
+  const file = join(await mkdtemp(join(tmpdir(), "series-zh-")), "plan.json");
+  await writeFile(file, "{}");
+  await expect(seriesCommand(tmpdir(), file, { lang: "zh" })).rejects.toThrow(/不是有效的分集方案/);
+});
+
+it("compare: Chinese messages", async () => {
+  const { compareCommand } = await import("../src/export-cmd.ts");
+  const r = { kept: 3, planned: 4, keptSec: 6, plannedSec: 8 };
+  fake.done = { files: ["/w/compare/film.md"], comparison: { retention: { shot: r, line: r, broll: null }, lessons: [{ id: "L1", chosen: r, others: r }], added: [{}], moved: 2, unread: [{}] } };
+  expect(await both((lang) => compareCommand("m", "film.fcpxml", { lang }))).toMatch(/镜头：4 段留下 3 段（75%）；8 秒里留下 6 秒[\s\S]*对白：[\s\S]*规则 L1：[\s\S]*新增 1 段，换了位置 2 段[\s\S]*警告：1 个/);
+});

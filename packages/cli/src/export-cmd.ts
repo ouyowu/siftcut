@@ -8,8 +8,13 @@ import { CUT_PLAN_FILE, SEAM_DIR, VERIFY_FILE, VERIFY_NOTE, VERIFY_NOTE_ZH, comp
 export const planFile = (manifest: string, plan: string) => (existsSync(resolve(plan)) ? resolve(plan) : join(dirname(resolveManifestPath(manifest)), plan));
 
 /** The preflight's answer as the commands print it; its gaps (or what makes the plan invalid) one a line. */
-export function printPreflight(r: PreflightReport, listed = true) {
+export function printPreflight(r: PreflightReport, listed = true, zh = false) {
   if (listed) for (const p of [...r.invalid, ...r.gaps]) console.log(`${p.at}: ${p.message}  [${p.code}]`);
+  if (zh) return console.log(r.status === "draft"
+    ? `预检：草稿（退出码 2），${r.plan} 里有 ${r.gaps.length} 个缺口，没有编内容去补。`
+    : r.status === "pass"
+      ? `预检通过（退出码 0）：${r.checked.segments} 段，来自 ${r.checked.clips} 条素材，每段都对得上素材文件。`
+      : `预检：无效（退出码 1），${r.plan} 里有 ${r.invalid.length} 个问题。`);
   const n = (count: number, what: string) => `${count} ${what}${count === 1 ? "" : "s"}`;
   console.log(
     r.status === "pass"
@@ -77,15 +82,10 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
   // The gaps the warnings above have not already said.
   const said = new Set(warnings.map((w) => w.message));
   for (const g of preflight.gaps) if (g.code !== "short_of_target" && !said.has(`${g.at}: ${g.message}`)) console.log(`${zh ? "缺口" : "gap"} [${g.code}] ${g.at}: ${g.message}`);
-  if (zh) console.log(preflight.status === "draft"
-    ? `预检：草稿（退出码 2），${preflight.plan} 里有 ${preflight.gaps.length} 个缺口，没有编内容去补。\n  详见 ${join(dirname(files[0]!), "preflight.json")} 和 decisions.md 的 Preflight 一节。`
-    : preflight.status === "pass"
-      ? `预检通过（退出码 0）：${preflight.checked.segments} 段，来自 ${preflight.checked.clips} 条素材，每段都对得上素材文件。`
-      : `预检：无效（退出码 1），${preflight.plan} 里有 ${preflight.invalid.length} 个问题。`);
-  else {
-    printPreflight(preflight, false);
-    if (preflight.status === "draft") console.log(`  Check ${join(dirname(files[0]!), "preflight.json")} and the Preflight section in decisions.md.`);
-  }
+  printPreflight(preflight, false, zh);
+  if (preflight.status === "draft") console.log(zh
+    ? `  详见 ${join(dirname(files[0]!), "preflight.json")} 和 decisions.md 的 Preflight 一节。`
+    : `  Check ${join(dirname(files[0]!), "preflight.json")} and the Preflight section in decisions.md.`);
   const wrote = (name: string) => files.some((f) => f.endsWith(name));
   console.log(zh ? "\n下一步：" : "\nNext:");
   if (wrote("preview.mp4")) console.log(zh ? "  先看预览 preview.mp4，选片理由和待核对项见 decisions.md。" : "  Watch preview.mp4. See decisions.md for the choices and what to check.");
@@ -104,7 +104,7 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
     console.log(zh ? "  Final Cut Pro：File（文件）→ Import（导入）→ XML，选 timeline.fcpxml。" : "  Final Cut Pro: File > Import > XML > timeline.fcpxml.");
   }
   if (wrote("timeline.xml")) console.log(zh ? "  Premiere Pro：File（文件）→ Import（导入），选 timeline.xml。尚未实测，欢迎在 https://github.com/ouyowu/siftcut/issues 告诉我们导入结果（标题写“Editor import report”）。" : '  Premiere Pro: File > Import > timeline.xml. Not tried yet: please say how it went (https://github.com/ouyowu/siftcut/issues, "Editor import report").');
-  console.log(zh ? `  成片剪完后，可用 siftcut compare ${JSON.stringify(manifestDir(manifest))} <成片导出的 .fcpxml> 对比粗剪和成片，看粗剪里留下了多少。` : `  Once the film is finished, \`siftcut compare ${JSON.stringify(manifestDir(manifest))} <the finished timeline as .fcpxml>\` shows how much of this cut you kept.`);
+  console.log(zh ? `  成片剪完后，可用 siftcut compare ${JSON.stringify(manifestDir(manifest))} <成片导出的 .fcpxml> --lang zh 对比粗剪和成片，看粗剪里留下了多少。` : `  Once the film is finished, \`siftcut compare ${JSON.stringify(manifestDir(manifest))} <the finished timeline as .fcpxml>\` shows how much of this cut you kept.`);
   if (preflight.gaps.some((g) => g.code === "short_of_target")) {
     const seconds = time.toNumber(time.framesToSeconds(t.duration, t.fps)).toFixed(1);
     const path = files.find((f) => f.endsWith("preview.mp4")) ?? dirname(files[0]!);
@@ -123,28 +123,29 @@ export async function exportCommand(manifest: string, opts: { plan?: string; fps
  * `siftcut check`: the preflight of a plan without exporting it (preflight.json goes where its export does), and, when
  * that folder has a preview.mp4, the check of it and the sheet of stills. Returns the preflight's exit code.
  */
-export async function checkCommand(manifest: string, opts: { plan?: string }): Promise<number> {
+export async function checkCommand(manifest: string, opts: { plan?: string; lang?: string }): Promise<number> {
+  const zh = opts.lang === "zh";
   const planPath = opts.plan ? planFile(manifest, opts.plan) : undefined;
   const { report, writable } = await preflightCutPlan(manifest, planPath);
   // No manifest or no plan there: say so, and leave the folder as it is.
   if (!writable) {
-    printPreflight(report);
+    printPreflight(report, true, zh);
     return report.exitCode;
   }
   const outDir = exportDir(manifest, planPath);
   await mkdir(outDir, { recursive: true });
   const file = await writePreflight(outDir, report);
-  printPreflight(report);
+  printPreflight(report, true, zh);
   console.log(file);
   const preview = join(outDir, "preview.mp4");
   if (!existsSync(preview)) {
-    console.log("verify stills: no preview.mp4 there yet; `siftcut export --verify-stills` makes it and checks it.");
+    console.log(zh ? "静帧校验：那里还没有 preview.mp4；运行 siftcut export --verify-stills 会生成并检查。" : "verify stills: no preview.mp4 there yet; `siftcut export --verify-stills` makes it and checks it.");
     return report.exitCode;
   }
   const plan = planPath ?? join(manifestDir(manifest), CUT_PLAN_FILE);
-  if (existsSync(plan) && statSync(plan).mtimeMs > statSync(preview).mtimeMs) console.log("warning: preview.mp4 is older than the plan; export again to check the cut as it is now.");
+  if (existsSync(plan) && statSync(plan).mtimeMs > statSync(preview).mtimeMs) console.log(zh ? "警告：preview.mp4 比剪辑表旧；请重新导出，再检查现在这一版。" : "warning: preview.mp4 is older than the plan; export again to check the cut as it is now.");
   const seams = await readSeams(join(outDir, SEAM_DIR));
-  printVerify(await verifyPreview(preview, { cutsAt: seams?.seams.map((s) => s.at) ?? [] }, join(outDir, VERIFY_FILE), resolveToolPaths()));
+  printVerify(await verifyPreview(preview, { cutsAt: seams?.seams.map((s) => s.at) ?? [] }, join(outDir, VERIFY_FILE), resolveToolPaths()), zh);
   return report.exitCode;
 }
 
@@ -161,12 +162,13 @@ export async function organizeCommand(manifest: string, opts: { lang?: string })
   );
 }
 
-export async function compareCommand(manifest: string, finished: string, opts: { plan?: string }) {
+export async function compareCommand(manifest: string, finished: string, opts: { plan?: string; lang?: string }) {
+  const zh = opts.lang === "zh";
   const { comparison: c, files } = await compareWithFinished(manifest, resolve(finished), { planPath: opts.plan && planFile(manifest, opts.plan) });
   await recordLessons(c);
-  for (const l of retentionLines(c)) console.log(l);
-  for (const l of c.lessons ?? []) console.log(`lesson ${l.id}: ${l.chosen.kept} of ${l.chosen.planned} shots stayed; other shots: ${l.others.kept} of ${l.others.planned}`);
-  console.log(`${c.added.length} added, ${c.moved} moved`);
-  if (c.unread.length) console.log(`warning ${c.unread.length} compound, multicam or synced clips were not read; what is inside them counts as gone`);
+  for (const l of retentionLines(c, zh ? "zh" : "en")) console.log(l);
+  for (const l of c.lessons ?? []) console.log(zh ? `规则 ${l.id}：按它选的镜头留下 ${l.chosen.kept} / ${l.chosen.planned} 个；其他镜头 ${l.others.kept} / ${l.others.planned} 个` : `lesson ${l.id}: ${l.chosen.kept} of ${l.chosen.planned} shots stayed; other shots: ${l.others.kept} of ${l.others.planned}`);
+  console.log(zh ? `新增 ${c.added.length} 段，换了位置 ${c.moved} 段` : `${c.added.length} added, ${c.moved} moved`);
+  if (c.unread.length) console.log(zh ? `警告：${c.unread.length} 个复合、多机位或同步片段没有读取，里面的内容按已删掉算` : `warning ${c.unread.length} compound, multicam or synced clips were not read; what is inside them counts as gone`);
   for (const f of files) console.log(f);
 }

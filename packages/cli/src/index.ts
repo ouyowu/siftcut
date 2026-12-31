@@ -88,6 +88,7 @@ program
   .description("look at a whole trip before cutting: every clip in recording order on contact sheets, with its first words (fast; nothing is scanned)")
   .argument("<dir>", "footage folder; folders inside it count too")
   .option("-l, --language <code>", "spoken language (en, zh, ...): also writes down the first 30 seconds said in each clip")
+  .option("--lang <code>", "language of the messages: en | zh", "en")
   .action(catalogCommand);
 
 program
@@ -96,6 +97,7 @@ program
   .argument("<dir>", "the catalogued footage folder")
   .argument("<plan>", "JSON with episodes and unused clips (docs/series.md)")
   .option("--check", "only report problems")
+  .option("--lang <code>", "language of the messages: en | zh", "en")
   .action(seriesCommand);
 
 program
@@ -138,6 +140,7 @@ program
   .option("--vocab <words>", 'names, brands and jargon in the footage, e.g. "DaVinci Resolve, Osmo Pocket 3, Mia"')
   .option("--force", "re-transcribe even if a fresh transcript exists")
   .description("word-level transcription, cut points snapped to silence, NG retake detection")
+  .option("--lang <code>", "language of the messages: en | zh", "en")
   .action(transcribeCommand);
 
 program
@@ -180,6 +183,7 @@ program
   .command("takes")
   .argument("<manifest>", "manifest.json, its work folder, or the footage folder", (v: string) => resolveManifestPath(v))
   .description("rank repeated takes of the same line (completeness, fluency, audio, picture), write takes.json")
+  .option("--lang <code>", "language of the messages: en | zh", "en")
   .action(takesCommand);
 
 program
@@ -249,6 +253,7 @@ program
   .option("--check", "only check the existing cut_plan.json, e.g. after editing it by hand")
   .option("--plan <file>", "with --check: check this plan instead of cut_plan.json")
   .description("generate cut_plan.json with rules, without AI: the fallback for the AI director (--mcp); needs edit_brief.json")
+  .option("--lang <code>", "language of the messages: en | zh", "en")
   .action(exits(planCommand));
 
 program
@@ -269,6 +274,7 @@ program
   .argument("<manifest>", "manifest.json, its work folder, or the footage folder", (v: string) => resolveManifestPath(v))
   .option("--plan <file>", "check this plan instead of cut_plan.json")
   .description("preflight a cut plan without exporting it (preflight.json; exit code 0 / 2 / 1 as export), and check an exported preview.mp4: decoding, frames, loudness, verify-stills.jpg")
+  .option("--lang <code>", "language of the messages: en | zh", "en")
   .action(exits(checkCommand));
 
 program
@@ -284,6 +290,7 @@ program
   .argument("<finished>", "the finished timeline as FCPXML, exported from Final Cut Pro or DaVinci Resolve")
   .option("--plan <file>", "the rough cut it was made from, if not cut_plan.json")
   .description("how much of the rough cut stayed in the film you made of it, what you took out and what you put in its place")
+  .option("--lang <code>", "language of the messages: en | zh", "en")
   .action(compareCommand);
 
 program

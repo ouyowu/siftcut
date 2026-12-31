@@ -274,7 +274,7 @@ export async function briefCommand(manifestPath: string, opts: { preset?: string
     if (names) console.log(lang === "zh" ? `  ${T.vocabulary.zh}：siftcut transcribe <素材文件夹> --vocab ${JSON.stringify(names)}` : `  ${T.vocabulary.en}: siftcut transcribe <footage folder> --vocab ${JSON.stringify(names)}`);
     if (opts.next !== false) {
       const file = JSON.stringify(manifestPath);
-      console.log(lang === "zh" ? `先运行 siftcut transcribe ${file}，再运行 siftcut plan ${file} 或让 AI 导演剪辑。`
+      console.log(lang === "zh" ? `先运行 siftcut transcribe ${file} --lang zh（素材里说中文再加 -l zh），再运行 siftcut plan ${file} --lang zh 或让 AI 导演剪辑。`
         : `Run siftcut transcribe ${file}, then siftcut plan ${file} or ask your AI director to cut it.`);
     }
   } catch (e) {

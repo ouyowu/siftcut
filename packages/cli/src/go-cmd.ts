@@ -59,7 +59,7 @@ export async function goCommand(dir: string, opts: { port: string; open: boolean
 
   step(4, "Rough cut", "生成粗剪");
   if (existsSync(join(workDir, CUT_PLAN_FILE))) {
-    console.log(zh ? `  保留已有剪辑表。要备份并重剪，请运行 siftcut plan ${JSON.stringify(dir)} --force。`
+    console.log(zh ? `  保留已有剪辑表。要备份并重剪，请运行 siftcut plan ${JSON.stringify(dir)} --force --lang zh。`
       : `  Keeping your cut_plan.json. To back it up and start over, run siftcut plan ${JSON.stringify(dir)} --force.`);
   } else {
     const { plan, warnings } = await createCutPlan(manifest);
